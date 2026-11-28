@@ -310,10 +310,13 @@ found it faster than a rail of areas with page tabs: every page is one click.
   colour (the other icons are dimmed), no brand colour. Folded (kept across launches) it is a 56px
   rail of icons with names as tooltips; on macOS folding hides it, as in Finder, and the toolbar
   offers it back.
-- **No explorer beside a page.** A page carries its own list and its way around: a list page, then
-  an item's page with "‹ All …" back; switching to a sibling (another session of this car here) is
-  a switcher on the item's name, not a list kept on screen. Settings alone keeps its section list
-  beside it (`shell/Explorer.tsx`), with a search.
+- **No explorer beside a page.** A page carries its own list: a list page, then an item's page;
+  switching to a sibling (another session of this car here) is a switcher on the item's name, not a
+  list kept on screen. Settings alone keeps its section list beside it (`shell/Explorer.tsx`), with a
+  search.
+- **Every page opens the same way:** one strip under a hairline, no big heading on the sheet. A
+  list page's strip is its tools (`shell/ListTools.tsx`: search, filter chips, count, sort); an
+  item's page's strip is its facts (car, track, day, glance readouts).
 - **Status bar** (24px, along the foot of the window): the game link (opens Help & diagnostics),
   the screen devices counted by state however many there are ("2 connected · 1 not found", each
   by name in the tooltip; opens Devices), then the account and the running build at the right.
@@ -330,7 +333,9 @@ caption buttons at its right end), 52px on macOS. The game link is not in the to
 the status bar, so page controls never compete with it.
 
 - Leading: the page's name as the title (on macOS while the sidebar is hidden, the button that
-  brings it back first). No back button: a deeper page carries its own way up (the lap page's back to its session), and Alt+Left / ⌘[ goes up a level.
+  brings it back first); on an item's page its path instead, "Analysis › Practice · 20:02 ⌄"
+  (`shell/PageCrumbs.tsx`): the levels above are links back, the item is last and strongest, its
+  sibling switcher beside it. No back button on the sheet; Alt+Left / ⌘[ goes up a level.
 - Trailing: the page's actions, then search. `PageHeader` moves its CommandBar here: secondary
   actions show icon-only with their label as tooltip (ghost icon buttons in the brand look, shared
   capsules on macOS), groups are split by fixed space instead of dividers, and the one primary is a

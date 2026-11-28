@@ -13,10 +13,6 @@
   margin-bottom: 0;
 }
 
-.setups-bar-skeleton {
-  height: 64px;
-}
-
 .setups-head-skeleton {
   height: 72px;
 }
@@ -42,11 +38,6 @@
   margin: 0;
   padding: 8px 4px;
   color: var(--label-secondary);
-}
-
-.button.setups-back {
-  align-self: flex-start;
-  margin: 0 0 -4px -8px;
 }
 
 /* ── The list ─────────────────────────────────────────────────────────────── */
@@ -270,6 +261,146 @@
 
 .setups-row-session {
   justify-self: start;
+}
+
+/* ── The list's two panes (Setups only; Analysis shares the rules above) ─────
+   Under the tool row (shell/ListTools.tsx) the panes run the sheet's full width: the car pane
+   edged on its right, the picked car's circuits beside it. Groups are headed by an 11px
+   uppercase label (the sidebar's category style); the class tag says the class, so no rail. */
+
+.setups-page > .browse {
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 0;
+  margin-inline: -20px;
+}
+
+.setups-page > .list-tools + .browse {
+  margin-top: -16px;
+}
+
+.setups-page .browse-cars {
+  padding: 4px 0 8px;
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+}
+
+.setups-page .browse-pane-head {
+  gap: 8px;
+  padding: 12px 16px 4px 12px;
+}
+
+.setups-page .browse-pane-head > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.setups-page .browse-pane-head-name {
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setups-page .browse-pane-head-count {
+  color: var(--label-tertiary);
+}
+
+.setups-page .browse-class-cars {
+  margin: 0;
+  padding: 0 8px;
+  border-left: 0;
+}
+
+.setups-page .list-row.browse-car {
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  margin: 1px 0 0;
+  padding: 0 8px 0 12px;
+}
+
+.setups-page .browse-car-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setups-page .browse-car[aria-selected='true'] .browse-car-name {
+  font-weight: 600;
+}
+
+.setups-page .browse-detail {
+  gap: 4px;
+  padding: 12px 0 0 20px;
+}
+
+.setups-page .browse-detail-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.setups-page .browse .setups-groups {
+  border-top: 0;
+}
+
+.setups-page .browse .setups-group-head {
+  padding: 12px 20px 4px 0;
+}
+
+.setups-page .browse .setups-group-head > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.setups-page .browse .setups-group-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.setups-page .browse .setups-group-text strong {
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setups-page .browse .setups-group-text .setups-dim {
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+.setups-page .browse .setups-group .list-rows {
+  padding: 0 20px 6px 0;
+}
+
+/* One line per setup: its tag, the name, when it was saved, its tags. */
+.setups-page .browse .list-row.setups-row {
+  width: 100%;
+  min-height: 28px;
+  margin: 1px 0 0;
+  padding-left: 8px;
+}
+
+.setups-page .browse .setups-row-open {
+  grid-template-columns: minmax(0, 1fr) 140px 14px;
+  padding: 0 8px 0 0;
+}
+
+.setups-page .browse .setups-row-open .setups-row-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  align-items: center;
+  gap: 12px;
+}
+
+.setups-page .browse .browse-layout-head {
+  margin: 4px 20px 0 0;
 }
 
 /* ── One setup ────────────────────────────────────────────────────────────── */

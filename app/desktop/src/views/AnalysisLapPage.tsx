@@ -1,6 +1,6 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DashColoursContext } from '@sprint/dashboard'
-import { Check, ChevronDown, ChevronLeft, Crosshair, GitCompareArrows, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, Crosshair, GitCompareArrows, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
 import { tyreHeat } from '../colours'
 import { SCHEMATIC_WHEELS, SchematicCar, type Wheel } from '../pitwall/tiles/SchematicCar'
@@ -47,9 +47,9 @@ export function LapPage({
   layout,
   onLayout,
   onCompare,
-  onBack,
   onTrain,
   onNote,
+  notices,
 }: {
   lap: CorpusLap
   session: CorpusSession
@@ -62,9 +62,10 @@ export function LapPage({
   layout: LapLayout
   onLayout: (layout: LapLayout) => void
   onCompare: (lap: CorpusLap | null) => void
-  onBack: () => void
   onTrain: (lap: CorpusLap) => void
   onNote: (command: SprintCommand) => Promise<boolean>
+  /** The page's notices (a change not applied, a lap saved), shown under the strip. */
+  notices: ReactNode
 }) {
   const lapTrace = useLapTrace(lap)
   const otherTrace = useLapTrace(compareWith)
@@ -82,9 +83,9 @@ export function LapPage({
         compareWith={compareWith}
         others={others}
         onCompare={onCompare}
-        onBack={onBack}
         onTrain={onTrain}
       />
+      {notices}
       {lapTrace.kind === 'loading' || lapTrace.kind === 'none' ? (
         <div className="card skeleton analysis-card-skeleton" />
       ) : lapTrace.kind === 'unavailable' ? (
@@ -118,6 +119,16 @@ export function lapName(lap: CorpusLap, session: CorpusSession): string {
   return `${kind === 'Qualify' ? 'Quali' : kind} lap ${lap.lapNumber}`.trim()
 }
 
+/** The lap's name in the toolbar's path: "Lap 5 · 2:05.263", or a shared lap by its driver. */
+export function lapTitle(lap: CorpusLap): string {
+  return `${lap.sharedFrom ? `${lap.sharedFrom}’s lap` : `Lap ${lap.lapNumber}`} · ${formatLapSeconds(lap.lapTimeSeconds)}`
+}
+
+/**
+ * The strip the lap's page opens with, under a hairline: its run, tyres, fuel and how it stands
+ * on the left; training and comparing (and, while comparing, which lap is faster) on the right.
+ * The lap's name and time are in the toolbar's path (`lapTitle`), so the sheet has no title.
+ */
 function LapHead({
   lap,
   session,
@@ -127,7 +138,6 @@ function LapHead({
   compareWith,
   others,
   onCompare,
-  onBack,
   onTrain,
 }: {
   lap: CorpusLap
@@ -138,7 +148,6 @@ function LapHead({
   compareWith: CorpusLap | null
   others: readonly CorpusLap[]
   onCompare: (lap: CorpusLap | null) => void
-  onBack: () => void
   onTrain: (lap: CorpusLap) => void
 }) {
   const run = runs.find((candidate) => candidate.outing === lap.outing && lap.outing !== 0)
@@ -157,42 +166,32 @@ function LapHead({
   const result = compareWith ? verdict(name, lap.lapTimeSeconds, lapName(compareWith, session), compareWith.lapTimeSeconds) : null
 
   return (
-    <div className="analysis-lap-head">
-      <button type="button" className="button subtle analysis-back" onClick={onBack}>
-        <ChevronLeft /> {session.label}
-      </button>
-      <div className="analysis-lap-headrow">
-        <div className="analysis-lap-title">
-          <h2 className="analysis-session-name">
-            {lap.sharedFrom ? `${lap.sharedFrom}’s lap` : `Lap ${lap.lapNumber}`} · <span className="tabular">{formatLapSeconds(lap.lapTimeSeconds)}</span>
-          </h2>
-          {line && <span className="analysis-secondary">{line}</span>}
-        </div>
-        <div className="analysis-lap-actions">
-          {compareWith ? (
-            <>
-              <ComparePicker lap={lap} session={session} others={others} chosen={compareWith} onPick={onCompare} />
-              <button type="button" className="button subtle" onClick={() => onCompare(null)}>
-                <X /> Stop comparing
+    <div className="analysis-strip">
+      <span className="analysis-strip-context tabular">{line}</span>
+      <div className="analysis-lap-actions">
+        {compareWith ? (
+          <>
+            <ComparePicker lap={lap} session={session} others={others} chosen={compareWith} onPick={onCompare} />
+            <button type="button" className="button subtle" onClick={() => onCompare(null)}>
+              <X /> Stop comparing
+            </button>
+            {result && (
+              <span className="analysis-verdict">
+                <span className="analysis-secondary">{result.faster} is faster by</span>
+                <strong className="tabular">{result.gap.toFixed(3)} s</strong>
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            {lap.hasChannels && (
+              <button type="button" className="button subtle" onClick={() => onTrain(lap)}>
+                <Crosshair /> Train against it
               </button>
-              {result && (
-                <span className="analysis-verdict">
-                  <span className="analysis-secondary">{result.faster} is faster by</span>
-                  <strong className="tabular">{result.gap.toFixed(3)} s</strong>
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              {lap.hasChannels && (
-                <button type="button" className="button subtle" onClick={() => onTrain(lap)}>
-                  <Crosshair /> Train against it
-                </button>
-              )}
-              <ComparePicker lap={lap} session={session} others={others} chosen={null} onPick={onCompare} />
-            </>
-          )}
-        </div>
+            )}
+            <ComparePicker lap={lap} session={session} others={others} chosen={null} onPick={onCompare} />
+          </>
+        )}
       </div>
     </div>
   )

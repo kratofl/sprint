@@ -259,6 +259,62 @@ a:hover {
   white-space: nowrap;
 }
 
+/* An open item's path (shell/PageCrumbs.tsx) stands in for the page's name: the levels above it
+   quiet links, the item last and strongest, its switcher beside it. */
+.titlebar-crumbs {
+  display: contents;
+}
+
+.titlebar-lead:has(.titlebar-crumbs > .titlebar-path) > .titlebar-page {
+  display: none;
+}
+
+/* A path holds names the driver typed: it gives way before the actions and search do. */
+.titlebar-lead:has(.titlebar-crumbs > .titlebar-path) {
+  min-width: 0;
+}
+
+.titlebar-path > .titlebar-path-level:last-of-type {
+  min-width: 0;
+}
+
+.titlebar-path .titlebar-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titlebar-path,
+.titlebar-path-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.titlebar-path-crumb {
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--label-secondary);
+  font: 500 15px/20px var(--font-display);
+}
+
+button.titlebar-path-crumb:hover {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.titlebar-path-sep {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--label-tertiary);
+}
+
 /* Trailing zone: the page's actions (PageHeader portals its CommandBar into the slot), then search. */
 .titlebar-trail {
   display: flex;
@@ -709,21 +765,6 @@ a:hover {
   padding-bottom: 4px;
 }
 
-.list-row.explorer-row[data-depth="1"] {
-  padding-left: 26px;
-}
-
-.list-row.explorer-row[data-depth="2"] {
-  padding-left: 42px;
-}
-
-.explorer-chevron {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--label-tertiary);
-}
-
 .explorer-row-text {
   display: flex;
   flex: 1;
@@ -731,17 +772,10 @@ a:hover {
   min-width: 0;
 }
 
-.explorer-row-title,
-.explorer-row-line {
+.explorer-row-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.explorer-row-line {
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 .explorer-row-meta {
@@ -752,39 +786,6 @@ a:hover {
 
 .list-row.selected .explorer-row-meta {
   color: var(--label);
-}
-
-/* A control at the top of a list (a search, a switch, the car picker), inset like the rows. */
-.explorer-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 12px 6px;
-}
-
-.explorer-tools .segmented {
-  align-self: stretch;
-}
-
-.explorer-tools > .button {
-  align-self: flex-start;
-}
-
-/* The car picker (views/CarPicker.tsx) under a list's first rows. */
-.explorer-tools.explorer-car {
-  padding-top: 10px;
-}
-
-/* A line of fine print under a list. */
-.explorer-note {
-  margin: 8px 16px 0;
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.explorer-tools .segmented-item {
-  flex: 1;
 }
 
 /* ── Status bar (24px) along the foot of the window (shell/StatusBar.tsx) ─── */
@@ -2509,3 +2510,101 @@ a:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+
+/* ── List tools (shell/ListTools.tsx): a list page's one tool row ─────────────
+   Search, the filter chips, the count and the order in one 40px row across the
+   whole sheet, a hairline under it. It opens the sheet: it pulls up over the
+   content's top padding and out over its side padding. */
+
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 40px;
+  margin: -16px -20px 0;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+/* When the toolbar has no room for the page's actions they sit at the top of the
+   content (PageHeader); the row then follows them instead of pulling up. */
+.page-header:has(> .command-bar) + .list-tools {
+  margin-top: 0;
+  border-top: 1px solid var(--divider);
+}
+
+/* The first section under the row needs no hairline of its own. */
+.content .list-tools + .card {
+  border-top-color: transparent;
+}
+
+/* A search field with its magnifier inside (ListTools, Settings' search): the label is the
+   `.input` box, the field inside draws nothing of its own. */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label-tertiary);
+}
+
+.list-tools-search {
+  flex: 0 1 240px;
+  min-width: 160px;
+}
+
+.search-field > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.search-field > input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--label);
+  font: inherit;
+}
+
+/* The wrapper draws the focus edge (.input:focus-within); the field itself draws none. */
+.search-field > input:focus,
+.search-field > input:focus-visible {
+  outline: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.search-field > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.list-tools-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+}
+
+.button.list-tools-clear {
+  height: 22px;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+/* The count and the order sit at the row's right end. */
+.list-tools-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+

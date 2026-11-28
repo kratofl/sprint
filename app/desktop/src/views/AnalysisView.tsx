@@ -3,18 +3,18 @@ import { BarChart3, Download, FolderOpen, X } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { LapExportResult, SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
+import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
-import { useExplorerShown } from '../shell/Explorer'
-import { AnalysisExplorer } from './AnalysisExplorer'
+import { viewLabel } from '../shell/nav'
 import { usePageUp } from '../shell/pageUp'
 import { EMPTY_ANALYSIS_STATE, buildAnalysisSelectSession, buildSetRunSetup, parseAnalysisState } from './AnalysisDomain'
 import type { AnalysisState, CorpusLap, LapFileNotice } from './AnalysisDomain'
 import { DEFAULT_LAP_LAYOUT, parseLapLayout } from './AnalysisLapLayout'
-import { LapPage, useStoredLapLayout } from './AnalysisLapPage'
+import { LapPage, lapTitle, useStoredLapLayout } from './AnalysisLapPage'
 import { AnalysisBrowse } from './AnalysisBrowse'
 import { SharedList } from './AnalysisSessionList'
 import { useLapFileImport } from './LapImportDialog'
-import { LapList, LapTimesCard, SessionHead } from './AnalysisSessionPage'
+import { LapList, LapTimesCard, SessionStrip, SessionSwitcher } from './AnalysisSessionPage'
 import type { LapOrder } from './AnalysisSessionPage'
 import { sessionsAlike, sessionsIn } from './AnalysisSessions'
 import type { ListScope } from './AnalysisSessions'
@@ -25,10 +25,9 @@ import type { LapKey } from './OnTrackLaps'
 import './AnalysisView.css'
 
 /**
- * Analysis: the laps Sprint recorded, imported or was sent, over three pages. The explorer lists
- * one car's sessions by circuit to switch between them (AnalysisExplorer.tsx). The list (pick a
- * car, then its sessions by circuit, AnalysisBrowse.tsx; or — Mine | Shared, in the explorer or,
- * while it is hidden, the header — the laps others shared with you, AnalysisSessionList.tsx), one session (its lap times and its laps by run,
+ * Analysis: the laps Sprint recorded, imported or was sent, over three pages. The list (pick a
+ * car, then its sessions by circuit, AnalysisBrowse.tsx; or — Mine | Shared, in the header — the
+ * laps others shared with you, AnalysisSessionList.tsx), one session (its lap times and its laps by run,
  * AnalysisSessionPage.tsx), and one lap on its own (the track map and its channels,
  * AnalysisLapPage.tsx), where comparing with another lap is the driver's choice. Any lap with a
  * line can also become On track's training target or be saved as a lap file.
@@ -80,7 +79,6 @@ export function AnalysisView({
   const [scope, setScope] = useState<ListScope>('mine')
   const [order, setOrder] = useState<LapOrder>('LapNumber')
   const [layout, setLayout] = useStoredLapLayout(parseLapLayout, DEFAULT_LAP_LAYOUT)
-  const explorer = useExplorerShown()
   const [actionError, setActionError] = useState<string | null>(null)
   const [lapFileNotice, setLapFileNotice] = useState<LapFileNotice | null>(null)
   const lapFileImport = useLapFileImport(setLapFileNotice)
@@ -157,17 +155,8 @@ export function AnalysisView({
     }
   }
 
-  return (
-    <div className="analysis-page">
-      <PageHeader title="Analysis">
-        {page === 'list' && (
-          <>
-            {!explorer && <ScopeSwitch scope={scope} sharedCount={sharedCount} onScope={setScope} />}
-            <ImportButton onLapFile={lapFileImport.open} onResults={onImportResults} />
-          </>
-        )}
-      </PageHeader>
-
+  const notices = (
+    <>
       {actionError && (
         <div className="infobar error" role="alert">
           <span className="infobar-icon">!</span>
@@ -196,6 +185,27 @@ export function AnalysisView({
           <span className="infobar-message">{analysis.notice}</span>
         </div>
       )}
+    </>
+  )
+
+  return (
+    <div className="analysis-page">
+      <PageHeader title="Analysis">
+        {page === 'list' && (
+          <>
+            <ScopeSwitch scope={scope} sharedCount={sharedCount} onScope={setScope} />
+            <ImportButton onLapFile={lapFileImport.open} onResults={onImportResults} />
+          </>
+        )}
+      </PageHeader>
+
+      {session && (
+        <PageCrumbs
+          root={{ label: viewLabel('Analysis'), go: () => openSession(null) }}
+          trail={lap ? [{ label: session.label, go: closeLap }, { label: lapTitle(lap) }] : [{ label: session.label }]}
+          switcher={lap ? undefined : <SessionSwitcher session={session} alike={sessionsAlike(analysis.sessions, session)} onOpen={(id) => openSession(id)} />}
+        />
+      )}
 
       {session && lap ? (
         <LapPage
@@ -209,13 +219,14 @@ export function AnalysisView({
           layout={layout}
           onLayout={setLayout}
           onCompare={(picked) => setCompare(picked ? { kind: 'lap', lap: lapKeyOf(picked) } : { kind: 'none' })}
-          onBack={closeLap}
           onTrain={(target) => void trainAgainst(target)}
           onNote={sendNote}
+          notices={notices}
         />
       ) : session ? (
         <>
-          <SessionHead session={session} alike={sessionsAlike(analysis.sessions, session)} onBack={() => openSession(null)} onOpen={(id) => openSession(id)} />
+          <SessionStrip session={session} laps={analysis.laps} runs={analysis.runs} yourBest={yourBest} />
+          {notices}
           <LapTimesCard laps={analysis.laps} runs={analysis.runs} yourBest={yourBest} onOpen={(picked) => setOpenLap(lapKeyOf(picked))} />
           <LapList
             laps={analysis.laps}
@@ -229,30 +240,25 @@ export function AnalysisView({
             onTrain={(target) => void trainAgainst(target)}
           />
         </>
-      ) : analysis.sessions.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <BarChart3 size={28} strokeWidth={1.5} />
-            <h2>No laps recorded yet</h2>
-            <p>Drive a session, or import one, and it will appear here.</p>
-          </div>
-        </div>
-      ) : scope === 'mine' ? (
-        <AnalysisBrowse sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
       ) : (
-        <SharedList sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
+        <>
+          {notices}
+          {analysis.sessions.length === 0 ? (
+            <div className="card">
+              <div className="empty-state">
+                <BarChart3 size={28} strokeWidth={1.5} />
+                <h2>No laps recorded yet</h2>
+                <p>Drive a session, or import one, and it will appear here.</p>
+              </div>
+            </div>
+          ) : scope === 'mine' ? (
+            <AnalysisBrowse sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
+          ) : (
+            <SharedList sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
+          )}
+        </>
       )}
       {lapFileImport.dialog}
-      <AnalysisExplorer
-        sessions={analysis.sessions}
-        open={session}
-        scope={scope}
-        onList={(next) => {
-          setScope(next)
-          if (session) openSession(null)
-        }}
-        onOpen={(id) => openSession(id)}
-      />
     </div>
   )
 }

@@ -1,10 +1,12 @@
 import { useContext, useEffect, useId, useLayoutEffect, useState } from 'react'
-import { ChevronLeft, Play, X } from 'lucide-react'
+import { Play, X } from 'lucide-react'
 import { DashColoursContext, DashUnitsContext, dashAlertDefaults, dashAlertFromSettings, previewAlertBanner, previewFrame, themedPalette } from '@sprint/dashboard'
 import type { DashAlertSettings, DashAlertType, DashLaunchWindow, DashLayout } from '@sprint/dashboard'
 import type { ButtonState, SprintCommand } from '../bridge'
 import { NumberBox } from '../designer/controls'
+import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
+import { viewLabel } from '../shell/nav'
 import { Slider } from '../shell/Slider'
 import { Status } from '../shell/Status'
 import { Switch } from '../shell/Switch'
@@ -77,8 +79,8 @@ export function DashSettings({
   alerts: readonly DashAlertSettings[]
   buttons: ButtonState
   send: (command: SprintCommand) => Promise<void>
-  /** "‹ All dashes"; absent while the explorer lists the way there. */
-  onBack?: () => void
+  /** Back to all dashes: the "Dashes" in the toolbar's path (Alt+Left is the parent's `usePageUp`). */
+  onBack: () => void
 }) {
   const [picked, setPicked] = useState<DashAlertType>('tc_change')
   const [error, setError] = useState<string | null>(null)
@@ -98,15 +100,8 @@ export function DashSettings({
   return (
     <div className="dash-settings">
       <PageHeader title="Dashes" />
-      {onBack && (
-        <button type="button" className="button subtle device-back" onClick={onBack}>
-          <ChevronLeft /> All dashes
-        </button>
-      )}
-      <header className="dash-settings-head">
-        <h2 className="dash-settings-title">Settings for every dash</h2>
-        <span className="muted">Alerts, the Ack button and the lap review show the same on every dash you drive with.</span>
-      </header>
+      <PageCrumbs root={{ label: viewLabel('Dashes'), go: onBack }} trail={[{ label: 'Settings for every dash' }]} />
+      <p className="muted dash-settings-intro">Alerts, the Ack button and the lap review show the same on every dash you drive with.</p>
 
       {error && (
         <div className="infobar error dash-settings-infobar" role="alert">

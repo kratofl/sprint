@@ -6,7 +6,7 @@
 // Query parameters (all optional):
 //   view=Devices          open that page (any AppView name) once the shell is up
 //   theme=dark|light      force a theme; omitted = follow the OS
-//   collapsed=1           start with the explorer hidden (the toolbar's list toggle)
+//   collapsed=1           start with the sidebar folded (to a rail of icons; hidden on macOS)
 //   palette=1             open the command palette
 //   update=available|downloading|ready|failed|unsupported
 //                         the self-update status (Settings row, the rail's Settings dot, notification);

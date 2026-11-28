@@ -560,8 +560,9 @@ svg.designer-node-stack {
 }
 
 .designer-choice[aria-checked='true'] {
-  border-color: var(--brand-500);
-  box-shadow: inset 0 0 0 1px var(--brand-500);
+  border-color: var(--label);
+  background: var(--subtle-selected);
+  box-shadow: inset 0 0 0 1px var(--label);
 }
 
 .designer-choice-name {
@@ -708,7 +709,7 @@ svg.designer-node-stack {
 }
 
 .designer-swatch[aria-checked='true'] {
-  outline: 2px solid var(--brand-500);
+  outline: 2px solid var(--label);
   outline-offset: 2px;
 }
 
@@ -833,7 +834,7 @@ svg.designer-node-stack {
 
 .designer-review-check {
   margin-left: auto;
-  color: var(--brand-500);
+  color: var(--label);
 }
 
 .designer-review-sep {

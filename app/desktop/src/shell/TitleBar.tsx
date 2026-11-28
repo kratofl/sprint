@@ -14,6 +14,8 @@ type TitleBarProps = {
   onShowSidebar: (() => void) | null
   /** The element the current page's actions render into (PageHeader portals them). */
   onActionsSlot: (slot: HTMLElement | null) => void
+  /** The element an open item's path renders into, in place of the title (shell/PageCrumbs.tsx). */
+  onCrumbsSlot: (slot: HTMLElement | null) => void
   /**
    * Hands up `measure`, which reads the room (px) the toolbar can give those actions
    * right now. Sent again, as a new object, whenever the toolbar resizes.
@@ -27,7 +29,7 @@ type TitleBarProps = {
 /**
  * The window's toolbar, right of the sidebar, in two zones (styles.css lays them out as one grid).
  * Leading: on macOS while the sidebar is hidden, the button that brings it back; then the page's
- * name. There is no back button: a deeper page carries its own way up, and
+ * name, or while an item is open its path (shell/PageCrumbs.tsx). There is no back button: a deeper page carries its own way up, and
  * Alt+Left / ⌘[ goes up a level (App.tsx). Trailing: the page's actions (PageHeader portals them
  * into the slot), the update button while there is an update (`UpdateIndicator`), then a search
  * field that opens the palette. The game link lives in the status bar (StatusBar.tsx), not here.
@@ -44,6 +46,7 @@ export function TitleBar({
   title,
   onShowSidebar,
   onActionsSlot,
+  onCrumbsSlot,
   onActionsRoom,
   update,
   onInstallUpdate,
@@ -87,10 +90,12 @@ export function TitleBar({
             <PanelLeft size={16} strokeWidth={1.7} />
           </button>
         ) : null}
-        {/* The page's own <h1> (visually hidden) stays the accessible title. */}
-        <span className="titlebar-title" aria-hidden="true">
+        {/* The page's own <h1> (visually hidden) stays the accessible title. While an item is open
+            its path ("Analysis › Practice · 20:02") fills the slot and stands in for the name. */}
+        <span className="titlebar-title titlebar-page" aria-hidden="true">
           {title}
         </span>
+        <div ref={onCrumbsSlot} className="titlebar-crumbs" />
       </div>
       <div ref={trailRef} className="titlebar-trail">
         <div ref={onActionsSlot} className="titlebar-actions" />

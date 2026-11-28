@@ -75,8 +75,8 @@
 }
 
 .designer-settings-size[aria-checked='true'] {
-  border-color: var(--brand-500);
-  background: color-mix(in srgb, var(--brand-500) 14%, transparent);
+  border-color: var(--label);
+  background: var(--subtle-selected);
 }
 
 .designer-settings-shape {

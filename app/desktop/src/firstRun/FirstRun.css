@@ -254,8 +254,8 @@
 }
 
 .first-run .onboarding-option.chosen {
-  border-color: var(--brand-500);
-  box-shadow: 0 0 0 1px var(--brand-500);
+  border-color: var(--label);
+  box-shadow: 0 0 0 1px var(--label);
 }
 
 @media (max-width: 560px) {

@@ -150,7 +150,7 @@ function SettingsExplorer({
   return (
     <Explorer label="Settings">
       <div className="explorer-band">
-        <label className="input settings-search">
+        <label className="input search-field settings-search">
           <Search aria-hidden="true" />
           <input
             ref={search}

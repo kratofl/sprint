@@ -88,26 +88,62 @@
 
 /* ── One session ────────────────────────────────────────────────────────── */
 
-.analysis-session-head {
+/* The strip a session's or a lap's page opens with (their name is in the toolbar's path): context
+   on the left, glance readouts or the lap's actions on the right, edge to edge under a hairline.
+   It is the page's first block, so it pulls up over the sheet's padding; the section under it
+   needs no hairline of its own. */
+.analysis-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 56px;
+  margin: -16px -20px 0;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.analysis-strip + .card {
+  border-top-color: transparent;
+}
+
+.analysis-strip-context {
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+
+.analysis-strip-dot {
+  color: var(--label-tertiary);
+}
+
+.analysis-strip-readouts {
+  display: flex;
+  gap: 28px;
+  margin: 0;
+}
+
+.analysis-readout {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
 }
 
-.analysis-back {
-  margin-left: -8px;
+.analysis-readout dt {
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.analysis-session-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.analysis-session-name {
+.analysis-readout dd {
   margin: 0;
-  font: 600 20px/28px var(--font-display);
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
 }
 
 /* Lap times: dots laid out as HTML over an SVG of bands, grid and lines, so they stay round at
@@ -459,28 +495,6 @@
 }
 
 /* ── One lap ────────────────────────────────────────────────────────────── */
-
-.analysis-lap-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.analysis-lap-headrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  width: 100%;
-}
-
-.analysis-lap-title {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  min-width: 0;
-}
 
 .analysis-lap-actions {
   display: flex;
@@ -1326,11 +1340,4 @@
 .analysis-lane-value.other {
   fill: var(--label-secondary);
   font-weight: 500;
-}
-
-/* The explorer (AnalysisExplorer.tsx): the session chips in one column. */
-.analysis-explorer-kind {
-  display: flex;
-  width: 58px;
-  flex: none;
 }

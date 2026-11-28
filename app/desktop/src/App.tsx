@@ -26,6 +26,7 @@ import { readSidebarCollapsed } from './shell/settings'
 import { PageUpContext, type PageUp } from './shell/pageUp'
 import { currentBuild } from './shell/BuildMark'
 import { ToolbarActionsContext, type ToolbarActions } from './shell/toolbarActions'
+import { ToolbarCrumbsContext } from './shell/PageCrumbs'
 
 export type { RuntimeState }
 
@@ -257,6 +258,8 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   // The toolbar slot the page's actions render into, and the room it has for them. Null until
   // the toolbar mounts, so PageHeader keeps its CommandBar in the content until then.
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  // The toolbar slot an open item's path renders into (shell/PageCrumbs.tsx).
+  const [crumbsSlot, setCrumbsSlot] = useState<HTMLElement | null>(null)
   const [actionsRoom, setActionsRoom] = useState<{ measure: () => number } | null>(null)
   const toolbarActions = useMemo<ToolbarActions | null>(
     () => (actionsSlot && actionsRoom ? { slot: actionsSlot, measureRoom: actionsRoom.measure } : null),
@@ -302,12 +305,14 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
         // On a Mac a folded sidebar is hidden entirely, so the toolbar offers it back.
         onShowSidebar={platform === 'mac' && collapsed ? toggleSidebar : null}
         onActionsSlot={setActionsSlot}
+        onCrumbsSlot={setCrumbsSlot}
         onActionsRoom={setActionsRoom}
         update={updateStatus}
         onInstallUpdate={() => void bridge.installUpdate()}
       />
       <main className="content">
         <ExplorerContext value={explorerShown ? explorerBody : null}>
+          <ToolbarCrumbsContext value={crumbsSlot}>
           <ToolbarActionsContext value={toolbarActions}>
             <PageUpContext value={setUp}>
               <DashUnitsContext value={units}>
@@ -331,6 +336,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
               </DashUnitsContext>
             </PageUpContext>
           </ToolbarActionsContext>
+          </ToolbarCrumbsContext>
         </ExplorerContext>
       </main>
       <StatusBar

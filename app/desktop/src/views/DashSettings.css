@@ -8,18 +8,8 @@
   container-type: inline-size;
 }
 
-.dash-settings-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 20px;
-}
-
-.dash-settings-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 24px;
+.dash-settings-intro {
+  margin: 0 0 20px;
 }
 
 .dash-settings-infobar {

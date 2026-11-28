@@ -174,11 +174,6 @@
 
 /* ── One device ───────────────────────────────────────────────────────────── */
 
-.device-back {
-  align-self: flex-start;
-  margin: 0 0 12px -8px;
-}
-
 .device-head {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);

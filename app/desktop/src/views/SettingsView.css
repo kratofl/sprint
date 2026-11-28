@@ -341,41 +341,10 @@
 }
 
 
-/* The explorer's search over the sections (SettingsExplorer): a magnifier, the field, the shortcut. */
+/* The explorer's search over the sections (SettingsExplorer): the shared `.search-field`
+   (styles.css), filling the band, with its shortcut. */
 .settings-search {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 6px;
-  color: var(--label-tertiary);
-}
-
-.settings-search > svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-
-.settings-search > input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--label);
-  font: inherit;
-}
-
-/* The wrapper draws the focus edge (.input:focus-within); the field itself draws none. */
-.settings-search > input:focus,
-.settings-search > input:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
-.settings-search > input::-webkit-search-cancel-button {
-  display: none;
 }
 
 .settings-search > kbd {

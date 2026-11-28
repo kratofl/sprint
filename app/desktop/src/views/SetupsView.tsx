@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react'
-import { ArrowUpDown, Check, ChevronDown, ChevronRight, GitCompareArrows, ListFilter, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, GitCompareArrows, X } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
-import { useExplorerShown } from '../shell/Explorer'
+import { ListTools, type SortOption } from '../shell/ListTools'
 import { PageHeader } from '../shell/PageHeader'
 import { usePageUp } from '../shell/pageUp'
-import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import {
   FILTERS,
   LIST_PAGE,
@@ -26,7 +25,6 @@ import { classTone } from '../carMarks'
 import { classSections } from './AnalysisBrowseDomain'
 import { FilterChip } from './FilterChip'
 import { ComparePage, SetupPage, SetupTags } from './SetupsPages'
-import { SetupsExplorer } from './SetupsExplorer'
 import { SetupTagButton } from './SetupTagMenu'
 import { useSetupLibrary } from './useSetups'
 import './SetupsView.css'
@@ -35,11 +33,11 @@ import './AnalysisBrowse.css'
 /**
  * Setups: the setups Le Mans Ultimate stores, read from its setup folder (SetupsDomain.ts). Values
  * are changed in the game; Sprint only adds the driver's tags (session, style). Three pages over
- * the whole content width: the list (Analysis's two panes: cars by class on the left, the picked
- * car's tracks on the right), one setup opened from it with its versions, and two setups compared
- * (SetupsPages.tsx). The explorer (SetupsExplorer.tsx) switches between one car's setups. Which
- * page is open, the filters and the sort are the only local state; the
- * list is fetched again each time it is shown and after each tag.
+ * the whole content width: the list (one tool row, then two panes: cars by class on the left, the
+ * picked car's tracks on the right), one setup opened from it with its versions, and two setups
+ * compared (SetupsPages.tsx), both with the toolbar's path back to the list. Which page is open,
+ * the filters and the sort are the only local state; the list is fetched again each time it is
+ * shown and after each tag.
  */
 export function SetupsView({ send }: { send: (command: SprintCommand) => Promise<void> }) {
   const [page, setPage] = useState<SetupsPage>(LIST_PAGE)
@@ -48,10 +46,6 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   const library = useSetupLibrary(shown)
   usePageUp(page.kind === 'list' ? null : 'All setups', () => toList())
   const setups = library.kind === 'ready' ? library.setups : []
-  const explorerShown = useExplorerShown()
-  const explorer = (
-    <SetupsExplorer setups={setups} list={page.kind === 'list'} openId={page.kind === 'setup' ? page.setup.id : null} onList={toList} onOpen={(id) => setPage({ kind: 'setup', setup: { id, version: null } })} />
-  )
 
   function toList() {
     setPage(LIST_PAGE)
@@ -83,84 +77,75 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
 
   if (page.kind === 'setup') {
     return (
-      <>
-        <SetupPage
-          setup={page.setup}
-          refresh={shown}
-          notice={errorBar}
-          onTag={tag}
-          canCompare={setups.length > 1}
-          onBack={explorerShown ? undefined : toList}
-          onVersion={(version) => setPage({ kind: 'setup', setup: { id: page.setup.id, version } })}
-          onCompare={(first: SetupRef, second: SetupRef | null) => {
-            const pair = comparePair(setups, first.id)
-            const other = second ?? pair?.second
-            if (other) setPage({ kind: 'compare', first, second: other })
-          }}
-        />
-        {explorer}
-      </>
+      <SetupPage
+        setup={page.setup}
+        name={setups.find((item) => item.id === page.setup.id)?.name ?? 'Setup'}
+        refresh={shown}
+        notice={errorBar}
+        onTag={tag}
+        canCompare={setups.length > 1}
+        onBack={toList}
+        onVersion={(version) => setPage({ kind: 'setup', setup: { id: page.setup.id, version } })}
+        onCompare={(first: SetupRef, second: SetupRef | null) => {
+          const pair = comparePair(setups, first.id)
+          const other = second ?? pair?.second
+          if (other) setPage({ kind: 'compare', first, second: other })
+        }}
+      />
     )
   }
 
   if (page.kind === 'compare') {
     return (
-      <>
-        <ComparePage
-          first={page.first}
-          second={page.second}
-          setups={setups}
-          onBack={toList}
-          onPick={(first, second) => setPage({ kind: 'compare', first, second })}
-        />
-        {explorer}
-      </>
+      <ComparePage
+        first={page.first}
+        second={page.second}
+        setups={setups}
+        onBack={toList}
+        onPick={(first, second) => setPage({ kind: 'compare', first, second })}
+      />
     )
   }
 
   return (
-    <>
-      <div className="setups-page">
-        <PageHeader title="Setups">
-          <button type="button" className="button" disabled={setups.length < 2} onClick={() => openCompare(null)}>
-            <GitCompareArrows /> Compare…
-          </button>
-        </PageHeader>
-        {errorBar}
-        {library.kind === 'loading' ? (
-          <>
-            <div className="card skeleton setups-bar-skeleton" />
-            <div className="card skeleton setups-list-skeleton" />
-          </>
-        ) : library.kind === 'unavailable' ? (
-          <div className="card setups-empty">
-            <div className="empty-state">
-              <h2>No Le Mans Ultimate setups found</h2>
-              <p>Sprint looks for the game in your Steam libraries and reads the setups saved in its garage.</p>
-            </div>
+    <div className="setups-page">
+      <PageHeader title="Setups">
+        <button type="button" className="button" disabled={setups.length < 2} onClick={() => openCompare(null)}>
+          <GitCompareArrows /> Compare…
+        </button>
+      </PageHeader>
+      {library.kind === 'loading' ? (
+        <>
+          {errorBar}
+          <div className="card skeleton setups-list-skeleton" />
+        </>
+      ) : library.kind === 'unavailable' ? (
+        <div className="card setups-empty">
+          <div className="empty-state">
+            <h2>No Le Mans Ultimate setups found</h2>
+            <p>Sprint looks for the game in your Steam libraries and reads the setups saved in its garage.</p>
           </div>
-        ) : library.kind === 'failed' ? (
-          <div className="card setups-empty">
-            <div className="empty-state">
-              <h2>The setups could not be read</h2>
-              <p>Sprint could not reach the game's setup folder just now.</p>
-              <button type="button" className="button" onClick={() => setShown((count) => count + 1)}>
-                Try again
-              </button>
-            </div>
+        </div>
+      ) : library.kind === 'failed' ? (
+        <div className="card setups-empty">
+          <div className="empty-state">
+            <h2>The setups could not be read</h2>
+            <p>Sprint could not reach the game's setup folder just now.</p>
+            <button type="button" className="button" onClick={() => setShown((count) => count + 1)}>
+              Try again
+            </button>
           </div>
-        ) : (
-          <SetupList setups={setups} onOpen={(id) => setPage({ kind: 'setup', setup: { id, version: null } })} onTag={tag} />
-        )}
-      </div>
-      {explorer}
-    </>
+        </div>
+      ) : (
+        <SetupList setups={setups} notice={errorBar} onOpen={(id) => setPage({ kind: 'setup', setup: { id, version: null } })} onTag={tag} />
+      )}
+    </div>
   )
 }
 
-const SORTS: ReadonlyArray<{ id: SetupSort; label: string }> = [
+const SORTS: ReadonlyArray<SortOption<SetupSort>> = [
   { id: 'newest', label: 'Newest first' },
-  { id: 'name', label: 'By name' },
+  { id: 'name', label: 'Name' },
 ]
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`
@@ -168,11 +153,12 @@ const plural = (count: number, one: string, many: string) => `${count.toLocaleSt
 const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' })
 
 /**
- * The list: search, the filter chips (Track, Session, Style, Season) and sort over two panes. The
- * car pane lists every car the matching setups are for, by class on its colour rail; the other
- * pane the picked car's circuits, each closed until opened, its layouts apart.
+ * The list: one tool row (search, the Track / Session / Style / Season chips, the count, the order)
+ * over two panes. The car pane lists every car the matching setups are for, under a heading per
+ * class (its tag and name), each class open until folded; the other pane the picked car's circuits,
+ * each closed until opened, its layouts apart. `notice` (a failed tag) sits under the tool row.
  */
-function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id: string) => void; onTag: TagSetup }) {
+function SetupList({ setups, notice, onOpen, onTag }: { setups: SetupItem[]; notice: ReactNode; onOpen: (id: string) => void; onTag: TagSetup }) {
   const [filters, setFilters] = useState<SetupFilters>(NO_FILTERS)
   const [sort, setSort] = useState<SetupSort>('newest')
   const [pickedKey, setPickedKey] = useState<string | null>(null)
@@ -188,12 +174,15 @@ function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id
 
   if (setups.length === 0) {
     return (
-      <div className="card setups-empty">
-        <div className="empty-state">
-          <h2>No setups saved yet</h2>
-          <p>Save a setup in the game's garage and it shows up here.</p>
+      <>
+        {notice}
+        <div className="card setups-empty">
+          <div className="empty-state">
+            <h2>No setups saved yet</h2>
+            <p>Save a setup in the game's garage and it shows up here.</p>
+          </div>
         </div>
-      </div>
+      </>
     )
   }
 
@@ -205,26 +194,9 @@ function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id
 
   return (
     <>
-      <div className="setups-bar">
-        <input
-          type="search"
-          className="setups-search"
-          placeholder="Search setup, car or track"
-          aria-label="Search setups"
-          value={filters.search}
-          onChange={(event) => setFilters({ ...filters, search: event.target.value })}
-        />
-        <span className="setups-count tabular">
-          {filtered
-            ? `${matching.length.toLocaleString()} of ${plural(setups.length, 'setup', 'setups')}`
-            : `${plural(setups.length, 'setup', 'setups')} in Le Mans Ultimate`}
-        </span>
-        <SortButton sort={sort} onSort={setSort} />
-      </div>
-
-      <div className="setups-chips" role="group" aria-label="Filters">
-        <ListFilter className="setups-chips-icon" aria-hidden="true" />
-        {FILTERS.map((filter) => (
+      <ListTools
+        search={{ value: filters.search, placeholder: 'Search setup, car or track', onChange: (search) => setFilters({ ...filters, search }) }}
+        chips={FILTERS.map((filter) => (
           <FilterChip
             key={filter.key}
             label={filter.label}
@@ -235,12 +207,15 @@ function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id
             icon={filter.key === 'track' ? (value) => <Flag country={countries.get(value) ?? null} /> : undefined}
           />
         ))}
-        {filtered && (
-          <button type="button" className="button subtle setups-clear" onClick={() => setFilters(NO_FILTERS)}>
-            Clear filters
-          </button>
-        )}
-      </div>
+        count={
+          filtered
+            ? `${matching.length.toLocaleString()} of ${plural(setups.length, 'setup', 'setups')}`
+            : `${plural(setups.length, 'setup', 'setups')} in Le Mans Ultimate`
+        }
+        sort={{ value: sort, options: SORTS, onChange: setSort }}
+        onClear={filtered ? () => setFilters(NO_FILTERS) : undefined}
+      />
+      {notice}
 
       {picked === null ? (
         <div className="card setups-empty">
@@ -277,11 +252,9 @@ function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id
                           className="list-row browse-car"
                           onClick={() => setPickedKey(car.key)}
                         >
-                          <MakerLogo make={car.make} />
-                          <span className="setups-row-name">
-                            <strong>{car.car}</strong>
-                            <span className="setups-dim">{plural(car.setups.length, 'setup', 'setups')}</span>
-                          </span>
+                          <MakerLogo make={car.make} small />
+                          <strong className="browse-car-name">{car.car}</strong>
+                          <span className="setups-dim tabular">{plural(car.setups.length, 'setup', 'setups')}</span>
                         </button>
                       ))}
                     </div>
@@ -292,52 +265,6 @@ function SetupList({ setups, onOpen, onTag }: { setups: SetupItem[]; onOpen: (id
           </nav>
           <CarSetups car={picked} sort={sort} open={open} onToggle={toggle} onOpen={onOpen} onTag={onTag} />
         </div>
-      )}
-    </>
-  )
-}
-
-function SortButton({ sort, onSort }: { sort: SetupSort; onSort: (sort: SetupSort) => void }) {
-  const [menu, setMenu] = useState<MenuAnchor | null>(null)
-  const button = useRef<HTMLButtonElement | null>(null)
-  const close = () => {
-    setMenu(null)
-    button.current?.focus()
-  }
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className="button subtle"
-        aria-haspopup="menu"
-        aria-expanded={menu !== null}
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect()
-          setMenu({ x: box.right - 180, y: box.bottom + 4 })
-        }}
-      >
-        <ArrowUpDown /> {SORTS.find((option) => option.id === sort)?.label}
-      </button>
-      {menu && (
-        <MenuLayer anchor={menu} label="Sort" width={180} onClose={close}>
-          {SORTS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={sort === option.id}
-              className="menu-item"
-              onClick={() => {
-                onSort(option.id)
-                close()
-              }}
-            >
-              <span className="setups-menu-check">{sort === option.id && <Check />}</span>
-              {option.label}
-            </button>
-          ))}
-        </MenuLayer>
       )}
     </>
   )

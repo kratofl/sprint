@@ -172,7 +172,7 @@
   height: 36px;
   border-radius: var(--radius-control);
   background: var(--subtle-selected);
-  color: var(--brand-500);
+  color: var(--label);
 }
 
 .onboarding-option:disabled .onboarding-option-icon {
@@ -251,7 +251,7 @@
 }
 
 .onboarding-found-row[aria-checked='true'] {
-  border-color: var(--brand-500);
+  border-color: var(--label);
 }
 
 .onboarding-found-url {
@@ -267,7 +267,7 @@
 }
 
 .onboarding-found-row svg:last-child {
-  color: var(--brand-500);
+  color: var(--label);
 }
 
 .onboarding-meter {

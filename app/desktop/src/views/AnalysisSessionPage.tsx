@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Crosshair, FileDown, MoreHorizontal, Warehouse } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Crosshair, FileDown, MoreHorizontal, Warehouse } from 'lucide-react'
 import { dayLabel, formatGap, formatLapSeconds, fuelText, lapTimeStats, lapsByRun, runLine, runTitle, tyreText } from './AnalysisDomain'
 import type { CorpusLap, CorpusRun, CorpusSession } from './AnalysisDomain'
 import { lapTimesPlot, tickLabel } from './AnalysisPlot'
@@ -10,26 +10,23 @@ import { TyreSet } from './TyreMark'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 
 /**
- * Analysis's second page: one session. Its head, every lap time on a chart with the runs side by
+ * Analysis's second page: one session. Its strip of context and readouts, every lap time on a chart with the runs side by
  * side, then the laps under their runs, each run with the setup the driver put on it. A lap with
  * a line opens the lap page; what else a lap can do sits behind its ⋯ menu.
  */
 
 /**
- * The session's kind and time, then its car (name and model), track and day, with "‹ All sessions"
- * over it. A switcher beside the name opens the other sessions with this car on this circuit
- * (`alike`, newest first, AnalysisSessions.ts `sessionsAlike`), so going to the next one is one
- * click and the list never has to stay on screen; it is absent when there is no other.
+ * Beside the session's name in the toolbar's path: the other sessions with this car on this
+ * circuit (`alike`, newest first, AnalysisSessions.ts `sessionsAlike`), so going to the next one is
+ * one click and the list never has to stay on screen. Nothing when there is no other.
  */
-export function SessionHead({
+export function SessionSwitcher({
   session,
   alike,
-  onBack,
   onOpen,
 }: {
   session: CorpusSession
   alike: readonly CorpusSession[]
-  onBack: () => void
   onOpen: (sessionId: string) => void
 }) {
   const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null)
@@ -38,69 +35,111 @@ export function SessionHead({
     setMenuAt(null)
     switcher.current?.focus()
   }
-  const marks = session.marks
+  if (alike.length < 2) return null
   return (
-    <div className="analysis-session-head">
-      <button type="button" className="button subtle analysis-back" onClick={onBack}>
-        <ChevronLeft /> All sessions
+    <>
+      <button
+        ref={switcher}
+        type="button"
+        className="icon-button"
+        aria-label="Other sessions with this car here"
+        title="Other sessions with this car here"
+        aria-haspopup="menu"
+        aria-expanded={menuAt !== null}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          setMenuAt({ x: box.left, y: box.bottom + 4 })
+        }}
+      >
+        <ChevronDown size={16} />
       </button>
-      <div className="analysis-session-heading">
-        <h2 className="analysis-session-name">{session.label}</h2>
-        {alike.length > 1 && (
-          <button
-            ref={switcher}
-            type="button"
-            className="icon-button analysis-session-switch"
-            aria-label="Other sessions with this car here"
-            title="Other sessions with this car here"
-            aria-haspopup="menu"
-            aria-expanded={menuAt !== null}
-            onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect()
-              setMenuAt({ x: box.left, y: box.bottom + 4 })
-            }}
-          >
-            <ChevronDown size={16} />
-          </button>
-        )}
-        {menuAt && (
-          <MenuLayer anchor={menuAt} label="Sessions with this car here" width={260} onClose={close}>
-            {alike.map((other) => (
-              <button
-                key={other.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={other.id === session.id}
-                className="menu-item"
-                onClick={() => {
-                  setMenuAt(null)
-                  if (other.id !== session.id) onOpen(other.id)
-                }}
-              >
-                <span className="menu-item-label">{other.label}</span>
-                <span className="menu-item-shortcut">{dayLabel(other.day ?? other.startedAt)}</span>
-                {other.id === session.id && <Check className="menu-item-check" />}
-              </button>
-            ))}
-          </MenuLayer>
-        )}
-        {session.origin !== 'Recorded' && <span className="chip chip-muted">{session.origin}</span>}
-      </div>
-      <span className="analysis-secondary">
+      {menuAt && (
+        <MenuLayer anchor={menuAt} label="Sessions with this car here" width={260} onClose={close}>
+          {alike.map((other) => (
+            <button
+              key={other.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={other.id === session.id}
+              className="menu-item"
+              onClick={() => {
+                setMenuAt(null)
+                if (other.id !== session.id) onOpen(other.id)
+              }}
+            >
+              <span className="menu-item-label">{other.label}</span>
+              <span className="menu-item-shortcut">{dayLabel(other.day ?? other.startedAt)}</span>
+              {other.id === session.id && <Check className="menu-item-check" />}
+            </button>
+          ))}
+        </MenuLayer>
+      )}
+    </>
+  )
+}
+
+/**
+ * The strip the session's page opens with, under a hairline: its car, track and day (and where it
+ * came from, when not recorded here) on the left, then Best, Median, Laps and Runs (when it knows
+ * them) at a glance.
+ * The session's name is in the toolbar's path, so the sheet carries no title of its own.
+ */
+export function SessionStrip({
+  session,
+  laps,
+  runs,
+  yourBest,
+}: {
+  session: CorpusSession
+  laps: readonly CorpusLap[]
+  runs: readonly CorpusRun[]
+  /** Your fastest lap with this car here, from any session; null when there is none. */
+  yourBest: CorpusLap | null
+}) {
+  const stats = lapTimeStats(laps)
+  const marks = session.marks
+  const best = stats.best
+  // How this session's best stands against your best here: "Yours" when it is that lap.
+  const toYourBest =
+    best === null || yourBest === null
+      ? null
+      : yourBest.sessionId === best.sessionId && yourBest.lapNumber === best.lapNumber
+        ? 'Yours'
+        : formatGap(best.lapTimeSeconds - yourBest.lapTimeSeconds)
+  const readouts = [
+    { label: 'Best', value: formatLapSeconds(best?.lapTimeSeconds ?? null) },
+    ...(toYourBest === null ? [] : [{ label: 'To your best', value: toYourBest }]),
+    { label: 'Median', value: formatLapSeconds(stats.medianSeconds) },
+    { label: 'Laps', value: String(stats.count) },
+    // A session that does not know its runs (imported, shared, older) shows no count of them.
+    ...(runs.length > 0 ? [{ label: 'Runs', value: String(runs.length) }] : []),
+  ]
+  return (
+    <div className="analysis-strip">
+      <span className="analysis-strip-context">
         {marks.car && (
           <>
             <CarName marks={marks} />
-            {' · '}
+            <span className="analysis-strip-dot">·</span>
           </>
         )}
         {session.context.trackCourse && (
           <>
             <TrackName track={session.context.trackCourse} country={marks.country} />
-            {' · '}
+            <span className="analysis-strip-dot">·</span>
           </>
         )}
-        {dayLabel(session.day ?? session.startedAt)}
+        <span>{dayLabel(session.day ?? session.startedAt)}</span>
+        {session.origin !== 'Recorded' && <span className="chip chip-muted">{session.origin}</span>}
       </span>
+      <dl className="analysis-strip-readouts">
+        {readouts.map((readout) => (
+          <div key={readout.label} className="analysis-readout">
+            <dt>{readout.label}</dt>
+            <dd className="tabular">{readout.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -126,20 +165,10 @@ export function LapTimesCard({
   const stats = lapTimeStats(laps)
   if (plot === null || stats.best === null) return null
 
-  const bestHere = yourBest !== null && yourBest.sessionId === stats.best.sessionId && yourBest.lapNumber === stats.best.lapNumber
-  const summary = [
-    `Best ${formatLapSeconds(stats.best.lapTimeSeconds)}`,
-    stats.medianSeconds === null ? null : `median ${formatLapSeconds(stats.medianSeconds)}`,
-    bestHere ? 'your best here' : yourBest ? `${formatGap(stats.best.lapTimeSeconds - yourBest.lapTimeSeconds)} to your best here` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ')
-
   return (
     <section className="card analysis-times" aria-label="Lap times">
       <div className="card-header">
         <h2 className="card-title">Lap times</h2>
-        <span className="analysis-secondary tabular">{summary}</span>
       </div>
       <div className="analysis-times-plot">
         <svg className="analysis-times-svg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
