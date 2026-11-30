@@ -54,7 +54,15 @@
   overflow: hidden;
 }
 
-.dashes-tile:hover {
+/* A framed box, as a device tile (DevicesView.css). */
+.card.dashes-tile,
+.card.skeleton.dashes-tile-skeleton {
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.card.dashes-tile:hover {
   border-color: var(--control-stroke);
 }
 

@@ -110,6 +110,19 @@
   background: var(--subtle-hover);
 }
 
+/* A tile is a thing to open, so it keeps its framed box where the page flattens cards into
+   sections (styles.css). Dashes' tiles share it. */
+.card.devices-tile,
+.card.skeleton.devices-tile-skeleton {
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.card.devices-tile:hover {
+  border-color: var(--control-stroke);
+}
+
 .devices-tile-image {
   height: 170px;
   padding: 16px 24px;

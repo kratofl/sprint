@@ -243,8 +243,28 @@
 
 .setups-page .browse-cars {
   padding: 4px 0 8px;
-  border-width: 0 1px 0 0;
   border-radius: 0;
+}
+
+/* The panes fill the sheet to its foot, so the edge between them runs to the bottom: the grid
+   stretches, the picked car's side carries the edge and the car pane keeps scrolling on its own. */
+.setups-page:has(> .browse) {
+  min-height: 100%;
+}
+
+.setups-page > .browse {
+  flex: 1;
+  align-items: stretch;
+  margin-bottom: -16px;
+}
+
+.setups-page .browse-cars {
+  align-self: start;
+  border-width: 0;
+}
+
+.setups-page .browse-detail {
+  border-left: 1px solid var(--divider);
 }
 
 .setups-page .browse-pane-head {
