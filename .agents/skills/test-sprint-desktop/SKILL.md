@@ -40,8 +40,9 @@ data, `REPLAY=<recording>` for live telemetry), driven with `app/desktop/scripts
 - (visible `make dev-app` only, the hidden run has no OS chrome) the window opens with its native chrome — Windows: the 48px toolbar with the caption buttons at its right end; macOS:
   the traffic lights over the sidebar's top band and the 52px toolbar — and telemetry status shows
   the real link state, never fake live data (on macOS that is `Unsupported`);
-- every navigation item and Alt+1…8 (⌘1…8) opens its view; Ctrl+K (⌘K) opens the command palette;
-  Alt+Left (⌘[) goes back;
+- every page in the sidebar and Alt+1…8 (⌘1…8) opens its view; the sidebar's toggle folds it to
+  icons and back (on macOS hides it, the toolbar's button brings it back); Ctrl+K (⌘K) opens the
+  command palette; Alt+Left (⌘[) goes back;
 - each action you touched round-trips: send it, then confirm `/api/state` changed and the view shows
   it — create/edit/delete a plan, arm and stop it; create, edit and delete a dash; add, disable and
   remove a device; duplicate a setup template and edit it;

@@ -742,8 +742,71 @@ export function headlineTarget(plan: SessionPlan): PlanTarget | null {
   return targetsFor(plan, kind)?.lapTime ?? null
 }
 
-/** The plan the list puts on top: the active one, else the newest open plan. */
-export const upNextPlan = (plans: readonly SessionPlan[]): SessionPlan | null => activePlan(plans) ?? groupPlans(plans).open[0] ?? null
+// ── The list's tools: search, filter chips, sort ───────────────────────────
+
+export type PlanSort = 'newest' | 'name'
+
+/** What the list is narrowed to. An empty list of choices means "any". Status holds status names. */
+export type PlanFilters = { search: string; car: string[]; track: string[]; status: string[] }
+
+export const NO_PLAN_FILTERS: PlanFilters = { search: '', car: [], track: [], status: [] }
+
+export type PlanFilterKey = Exclude<keyof PlanFilters, 'search'>
+
+/** The filter chips, in the order they are shown. */
+export const PLAN_FILTERS: ReadonlyArray<{ key: PlanFilterKey; label: string }> = [
+  { key: 'car', label: 'Car' },
+  { key: 'track', label: 'Track' },
+  { key: 'status', label: 'Status' },
+]
+
+/** A plan's value for a chip; '' for a plan with no car or track, which no chip offers. */
+const planValue = (plan: SessionPlan, key: PlanFilterKey): string => (key === 'status' ? plan.status : plan[key])
+
+/** Plans matching every chip, and every word of the search in their name, car or track. Keeps `plans`' order. */
+export function filterPlans(plans: readonly SessionPlan[], filters: PlanFilters): SessionPlan[] {
+  const words = filters.search.toLowerCase().split(/\s+/).filter(Boolean)
+  return plans.filter((plan) => {
+    for (const { key } of PLAN_FILTERS) {
+      if (filters[key].length > 0 && !filters[key].includes(planValue(plan, key))) return false
+    }
+    const haystack = `${plan.name} ${plan.car} ${plan.track}`.toLowerCase()
+    return words.every((word) => haystack.includes(word))
+  })
+}
+
+/**
+ * The choices a chip offers, with how many plans each has, among the plans the OTHER chips leave
+ * (Setups' rule: pick a car and Track offers only that car's tracks). A value already chosen stays,
+ * at 0 if the other chips rule it out, so it can still be unticked. Statuses in their lifecycle
+ * order, cars and tracks by name.
+ */
+export function planFilterChoices(plans: readonly SessionPlan[], key: PlanFilterKey, filters: PlanFilters): Array<{ value: string; count: number }> {
+  const counts = new Map<string, number>(filters[key].map((value) => [value, 0]))
+  for (const plan of filterPlans(plans, { ...filters, search: '', [key]: [] })) {
+    const value = planValue(plan, key)
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+  const statusOrder: readonly string[] = PLAN_STATUSES
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => (key === 'status' ? statusOrder.indexOf(a.value) - statusOrder.indexOf(b.value) : a.value.localeCompare(b.value)))
+}
+
+export const togglePlanFilter = (filters: PlanFilters, key: PlanFilterKey, value: string): PlanFilters => {
+  const chosen = filters[key]
+  return { ...filters, [key]: chosen.includes(value) ? chosen.filter((item) => item !== value) : [...chosen, value] }
+}
+
+export const hasPlanFilters = (filters: PlanFilters): boolean => filters.search.trim() !== '' || PLAN_FILTERS.some(({ key }) => filters[key].length > 0)
+
+/** Newest made first (as `parsePlans` orders them), or by name, numbers in order ("Stint 2" before "Stint 10"). */
+export function sortPlans(plans: readonly SessionPlan[], sort: PlanSort): SessionPlan[] {
+  const sorted = [...plans]
+  return sort === 'name'
+    ? sorted.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    : sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
 
 /** The one option a stored target points at, so the picker can mark it. */
 export const isPickedTarget = (target: PlanTarget | null, option: PlanTargetOption): boolean =>

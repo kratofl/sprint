@@ -34,8 +34,10 @@ public sealed class LmuPitWallTelemetryTests
         BitConverter.TryWriteBytes(buffer.AsSpan(other), 11);
         "Soft"u8.CopyTo(buffer.AsSpan(player + 620));
         "Medium"u8.CopyTo(buffer.AsSpan(other + 620));
-        // TelemInfoV01: mOverheating@541, mDetached@542, mDentSeverity[8]@544, mLastImpactET@552,
+        // TelemInfoV01: mElapsedTime@12 (past the impact, so the damage is this session's),
+        // mOverheating@541, mDetached@542, mDentSeverity[8]@544, mLastImpactET@552,
         // mLastImpactMagnitude@560, mFuelCapacity@608.
+        BitConverter.TryWriteBytes(buffer.AsSpan(player + 12), 600.0);
         buffer[player + 541] = 1;
         buffer[player + 542] = 1;
         new byte[] { 0, 1, 2, 0, 0, 0, 0, 1 }.CopyTo(buffer.AsSpan(player + 544));

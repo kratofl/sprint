@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  NO_PLAN_FILTERS,
   buildPlanSetTarget,
   choicesForGame,
   derivedPlanName,
+  filterPlans,
+  hasPlanFilters,
+  planFilterChoices,
+  sortPlans,
+  togglePlanFilter,
   detectedRaceFormat,
   figureSource,
   groupPlans,
@@ -79,6 +85,51 @@ test('plans split into open and finished, keeping their order', () => {
   const { open, finished } = groupPlans(plans)
   assert.deepEqual(open.map((item) => item.id), ['b', 'd'])
   assert.deepEqual(finished.map((item) => item.id), ['a', 'c'])
+})
+
+test('the list narrows by search and chips, and each chip counts what the other chips leave', () => {
+  const plans = [
+    plan({ id: 'spa', name: 'Spa 6h · Stint 2', car: 'Porsche 963', track: 'Spa', status: 'Armed', createdAt: '2026-10-03' }),
+    plan({ id: 'monza', name: 'Monza sprint', car: 'Ferrari 499P', track: 'Monza', status: 'Draft', createdAt: '2026-09-25' }),
+    plan({ id: 'lemans', name: 'Le Mans night test', car: 'Porsche 963', track: 'Le Mans', status: 'Completed', createdAt: '2026-09-20' }),
+    plan({ id: 'blank', name: 'Untitled', status: 'Draft', createdAt: '2026-09-01' }),
+  ]
+  const ids = (list: readonly SessionPlan[]) => list.map((item) => item.id)
+
+  // Every word must match the name, car or track.
+  assert.deepEqual(ids(filterPlans(plans, { ...NO_PLAN_FILTERS, search: 'porsche spa' })), ['spa'])
+  assert.deepEqual(ids(filterPlans(plans, { ...NO_PLAN_FILTERS, car: ['Porsche 963'] })), ['spa', 'lemans'])
+
+  const porsche = togglePlanFilter(NO_PLAN_FILTERS, 'car', 'Porsche 963')
+  assert.equal(hasPlanFilters(porsche), true)
+  assert.deepEqual(planFilterChoices(plans, 'track', porsche), [
+    { value: 'Le Mans', count: 1 },
+    { value: 'Spa', count: 1 },
+  ])
+  // A plan without a car is offered under no car; statuses come in lifecycle order.
+  assert.deepEqual(planFilterChoices(plans, 'car', NO_PLAN_FILTERS), [
+    { value: 'Ferrari 499P', count: 1 },
+    { value: 'Porsche 963', count: 2 },
+  ])
+  assert.deepEqual(planFilterChoices(plans, 'status', NO_PLAN_FILTERS).map((choice) => choice.value), ['Draft', 'Armed', 'Completed'])
+
+  // A chosen value the other chips rule out stays at 0 so it can be unticked; ticking it again clears it.
+  const ferrariAtSpa = togglePlanFilter(togglePlanFilter(NO_PLAN_FILTERS, 'car', 'Ferrari 499P'), 'track', 'Spa')
+  assert.deepEqual(planFilterChoices(plans, 'track', ferrariAtSpa), [
+    { value: 'Monza', count: 1 },
+    { value: 'Spa', count: 0 },
+  ])
+  assert.equal(hasPlanFilters(togglePlanFilter(porsche, 'car', 'Porsche 963')), false)
+})
+
+test('plans sort newest first or by name, numbers in order', () => {
+  const plans = [
+    plan({ id: 'a', name: 'Stint 10', createdAt: '2026-10-01' }),
+    plan({ id: 'b', name: 'Stint 2', createdAt: '2026-10-03' }),
+    plan({ id: 'c', name: 'Qualifying', createdAt: '2026-10-02' }),
+  ]
+  assert.deepEqual(sortPlans(plans, 'newest').map((item) => item.id), ['b', 'c', 'a'])
+  assert.deepEqual(sortPlans(plans, 'name').map((item) => item.id), ['c', 'b', 'a'])
 })
 
 test('the thumbnail strip holds the last valid laps, oldest first', () => {

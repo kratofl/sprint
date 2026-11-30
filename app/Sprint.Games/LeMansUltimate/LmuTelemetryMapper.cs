@@ -39,6 +39,13 @@ internal sealed class LmuTelemetryMapper
     // them: without that the car's identity would flip every time the driver steps out of it.
     private LmuCarIdentity? _lastCar;
 
+    // LMU keeps reporting the previous session's dents for a moment after a new one starts. From a
+    // session change (or damage that cannot be this session's) until this session's first impact,
+    // or until the game clears them, the dents are an old session's and are not shown. The impact
+    // time seen then tells the old damage from new.
+    private bool _damageFromLastSession;
+    private double _lastSessionImpactTime;
+
     // The field last mapped and the scoring it came from. Scoring changes ~5 times a second while
     // frames arrive ~60, so an unchanged vehicle array hands out the same list again: consumers
     // and the recorder can then tell "scoring updated" from "same snapshot" cheaply.
@@ -68,6 +75,8 @@ internal sealed class LmuTelemetryMapper
         this._validityLapValid = true;
         this._lastLapValid = true;
         this._lastCar = null;
+        this._damageFromLastSession = false;
+        this._lastSessionImpactTime = 0;
         this._fieldScoring = [];
         this._fieldCompounds = new Dictionary<int, string>();
         this._field = [];
@@ -84,6 +93,7 @@ internal sealed class LmuTelemetryMapper
         LmuVehicleTelemetry telemetry = parsed.Telemetry ?? throw new LmuDecodeException("LMU parsed frame is in-car but telemetry is missing");
         LmuVehicleScoring scoring = parsed.Scoring ?? throw new LmuDecodeException("LMU parsed frame is in-car but scoring is missing");
 
+        bool newSession = this.IsNewSession(parsed.ScoringInfo);
         string frontCompound = telemetry.FrontCompoundName;
         string rearCompound = telemetry.RearCompoundName;
         double currentLapTime = this.MonotonicCurrentLapTime(
@@ -238,7 +248,7 @@ internal sealed class LmuTelemetryMapper
                 ScheduledPitStops = telemetry.ScheduledStops
             },
             Conditions = MapConditions(parsed.ScoringInfo),
-            Damage = MapDamage(telemetry),
+            Damage = this.MapDamage(telemetry, newSession),
             Field = this.MapField(parsed.Vehicles, parsed.FrontCompounds)
         };
     }
@@ -398,17 +408,61 @@ internal sealed class LmuTelemetryMapper
     private static double? Temperature(double celsius) =>
         double.IsFinite(celsius) && celsius is > -60 and < 100 ? celsius : null;
 
-    /// <summary>The body's state from the telemetry block: dents, the last impact and the warnings.</summary>
-    private static DamageState MapDamage(LmuVehicleTelemetry telemetry) => new()
+    /// <summary>
+    /// Whether this in-car frame belongs to another session than the last one: the session changed,
+    /// or its clock went back (a restart). False for the first frame after <see cref="Reset"/>.
+    /// </summary>
+    private bool IsNewSession(LmuScoringInfo scoringInfo)
     {
-        Dents = [.. telemetry.DentSeverity.Take(8).Select(dent => Math.Min((int)dent, 2))],
-        LastImpactSessionTime = double.IsFinite(telemetry.LastImpactElapsedTime) && telemetry.LastImpactElapsedTime > 0
-            ? telemetry.LastImpactElapsedTime
-            : null,
-        LastImpactMagnitude = ToF64(telemetry.LastImpactMagnitude),
-        Overheating = telemetry.Overheating,
-        DetachedParts = telemetry.DetachedParts,
-    };
+        double sessionElapsed = ClampNonNegative(ToF64(scoringInfo.CurrentElapsedTime));
+        return this._lapTimeValid
+            && (scoringInfo.Session != this._lapTimeSession
+                || sessionElapsed + SessionTimeResetThreshold < this._lapTimeSessionElapsed);
+    }
+
+    /// <summary>
+    /// The body's state from the telemetry block: dents, the last impact and the warnings. Right after
+    /// a session change it reports an undamaged car until the game shows damage from this session.
+    /// </summary>
+    private DamageState MapDamage(LmuVehicleTelemetry telemetry, bool newSession)
+    {
+        double impactTime = telemetry.LastImpactElapsedTime;
+        bool damaged = telemetry.DetachedParts || telemetry.DentSeverity.Any(dent => dent > 0);
+        // Damage with no impact, or from an impact later than the session clock, is an old
+        // session's, even without a change seen here (Sprint started after it).
+        bool notThisSession = damaged
+            && (impactTime <= 0 || impactTime > telemetry.ElapsedTime + SessionTimeResetThreshold);
+        if (newSession || (notThisSession && !this._damageFromLastSession))
+        {
+            this._damageFromLastSession = true;
+            this._lastSessionImpactTime = impactTime;
+        }
+
+        if (this._damageFromLastSession)
+        {
+            bool impactThisSession = impactTime > 0
+                && impactTime != this._lastSessionImpactTime
+                && impactTime <= telemetry.ElapsedTime + SessionTimeResetThreshold;
+            if (impactThisSession || !damaged)
+            {
+                this._damageFromLastSession = false;
+            }
+        }
+
+        if (this._damageFromLastSession)
+        {
+            return new DamageState { Overheating = telemetry.Overheating };
+        }
+
+        return new DamageState
+        {
+            Dents = [.. telemetry.DentSeverity.Take(8).Select(dent => Math.Min((int)dent, 2))],
+            LastImpactSessionTime = double.IsFinite(impactTime) && impactTime > 0 ? impactTime : null,
+            LastImpactMagnitude = ToF64(telemetry.LastImpactMagnitude),
+            Overheating = telemetry.Overheating,
+            DetachedParts = telemetry.DetachedParts,
+        };
+    }
 
     /// <summary>A 0–1 reading, or null when it is not a usable fraction.</summary>
     private static double? Fraction(double value) =>

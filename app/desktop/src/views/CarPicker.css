@@ -1,0 +1,51 @@
+/* The control-filled picker button (designer/PagePicker.tsx): a name and a line under it. */
+
+.car-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  color: var(--label);
+  text-align: left;
+}
+
+.car-picker:hover {
+  background: var(--control-fill-hover);
+}
+
+.car-picker-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.car-picker-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.car-picker-line {
+  overflow: hidden;
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.car-picker-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--label-tertiary);
+}

@@ -12,8 +12,8 @@ use crate::bindings::{BindingContext, flag_summary, resolve_binding};
 use crate::chrome::{ChromeContext, WidgetFrame, widget_frame};
 use crate::draw::{Builder, Radii};
 use crate::format::{
-    Units, format_degrees, format_delta, format_front_brake_bias, format_fuel, format_fuel_per_lap, format_fuel_per_lap_target, format_gap, format_gear,
-    format_int, format_lap, format_pressure, format_setting, format_speed, js_number_string, to_fixed,
+    Units, format_degrees, format_delta, format_engine_map, format_front_brake_bias, format_fuel, format_fuel_per_lap, format_fuel_per_lap_target, format_gap,
+    format_gear, format_int, format_lap, format_pressure, format_setting, format_speed, js_number_string, to_fixed,
 };
 use crate::grid::PixelRect;
 use crate::model::{CarState, DashSettings, DashTargets, DashWidget, FieldCar, LapState, TelemetryFrame, TireState};
@@ -1662,24 +1662,43 @@ fn setting(b: &mut Builder, w: &WidgetContext) {
         "arb_rear" => (e.rear_anti_roll_bar, e.rear_anti_roll_bar_max, false),
         _ => return,
     };
-    let text = if max > 0.0 { format_setting(value, assist) } else { "-".to_owned() };
-    big_value(b, &text, "OFF", w.width, w.height, w.palette.neutral, VALUE_SHARE);
+    let (text, template) = match () {
+        _ if max <= 0.0 => ("-".to_owned(), "OFF"),
+        // The map as the car calls it: R or SC, or the hybrid's kW.
+        _ if w.widget.widget_type == "engine_map" => (format_engine_map(value, max), if max >= 5.0 { "000 kW" } else { "OFF" }),
+        _ => (format_setting(value, assist), "OFF"),
+    };
+    big_value(b, &text, template, w.width, w.height, w.palette.neutral, VALUE_SHARE);
 }
 
 fn brake_bias(b: &mut Builder, w: &WidgetContext) {
     big_value(b, &format_front_brake_bias(w.frame.car.brake_bias_rear), "00.0", w.width, w.height, w.palette.neutral, VALUE_SHARE);
 }
 
-/// The planned fuel per lap: green while the last lap used no more, red once it used more.
+/// The fuel per lap to aim at: the plan's, or in a race without one what reaches the flag
+/// (`fuel_to_flag`). Green while the last lap used no more, red once it used more.
 fn fuel_target(b: &mut Builder, w: &WidgetContext) {
     let (units, p) = (w.units(), w.palette);
-    let target = w.targets.and_then(|t| t.fuel_per_lap_liters);
+    let target = w.targets.and_then(|t| t.fuel_per_lap_liters).or_else(|| fuel_to_flag(w.frame));
     let color = match (target, w.frame.car.fuel_last_lap.filter(|l| *l > 0.0)) {
         (Some(target), Some(last)) if last <= target + 0.0005 => p.success,
         (Some(_), Some(_)) => p.critical,
         _ => p.foreground,
     };
     unit_value(b, w, &format_fuel_per_lap_target(target, units), &format!("{}/lap", units.fuel_unit()), 4.0, color);
+}
+
+/// In a race, the fuel per lap that reaches the flag: the tank plus a full one at each stop the
+/// game's strategy still plans, over the laps left. `None` outside a race, without the laps left,
+/// or with stops planned but no tank size.
+fn fuel_to_flag(f: &TelemetryFrame) -> Option<f64> {
+    if f.session.session_type != "race" {
+        return None;
+    }
+    let laps = race_laps_left(f).filter(|laps| *laps > 0.0)?;
+    let stops = stops_left(f);
+    let refuels = if stops > 0.0 { stops * f.car.fuel_capacity.filter(|tank| *tank > 0.0)? } else { 0.0 };
+    Some((f.car.fuel + refuels) / laps)
 }
 
 /// The player's place in its class and the cars in it, from the field.
@@ -2706,6 +2725,19 @@ mod tests {
         assert_eq!(fuel_target(Some(&targets), &frame)[0].1, P.success, "the last lap kept to it");
         frame.car.fuel_last_lap = Some(4.5);
         assert_eq!(fuel_target(Some(&targets), &frame)[0].1, P.critical);
+
+        // A race without a plan: 20 L and one stop to fill the 75 L tank, 30 laps to go.
+        let mut race = TelemetryFrame::default();
+        race.session.session_type = "race".to_owned();
+        (race.session.max_laps, race.lap.current_lap) = (32.0, 3.0);
+        (race.car.fuel, race.car.fuel_capacity) = (20.0, Some(75.0));
+        (race.penalties.scheduled_pit_stops, race.penalties.pit_stops) = (1.0, 0.0);
+        assert_eq!(fuel_target(None, &race)[0].0, "3.17", "(20 + 75) / 30");
+        assert_eq!(fuel_target(Some(&targets), &race)[0].0, "4.42", "a plan's figure wins");
+        race.penalties.pit_stops = 1.0;
+        assert_eq!(fuel_target(None, &race)[0].0, "0.67", "the stop is done: 20 / 30");
+        race.session.session_type = "practice".to_owned();
+        assert_eq!(fuel_target(None, &race)[0].0, "--", "no flag to reach outside a race");
 
         let shown = |t: &str| text_of(&draw(&widget(t, json!({})), &frame, 240.0, 100.0));
         assert_eq!((shown("gap_ahead"), shown("gap_behind")), (vec!["2.410".to_owned()], vec!["--".to_owned()]));

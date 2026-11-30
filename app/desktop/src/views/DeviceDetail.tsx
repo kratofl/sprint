@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, ChevronLeft, Copy, Layers, LayoutDashboard, Link, Monitor, Move, Power, Ratio, RotateCw, ScanLine, Square, Trash2 } from 'lucide-react'
+import { Activity, Copy, Layers, LayoutDashboard, Link, Monitor, Move, Power, Ratio, RotateCw, ScanLine, Square, Trash2 } from 'lucide-react'
 import type { DashAlertSettings } from '@sprint/dashboard'
 import type { ButtonFunction, DashMode, MultiDial, SprintCommand } from '../bridge'
 import { ConfirmDialog } from '../shell/ContentDialog'
+import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
+import { viewLabel } from '../shell/nav'
 import { InlineName } from '../shell/InlineName'
 import { Switch } from '../shell/Switch'
 import { SettingRow, SettingsGroup, blurOnEnter } from './SettingsLayout'
@@ -84,6 +86,7 @@ export function DeviceDetail({
   /** The function waiting for its button on this device, or null. */
   listening: string | null
   send: (command: SprintCommand) => Promise<void>
+  /** Back to all devices: the "Devices" in the toolbar's path (Alt+Left is the parent's `usePageUp`). */
   onBack: () => void
 }) {
   const [tab, setTab] = useState<DetailTab>('screen')
@@ -108,9 +111,7 @@ export function DeviceDetail({
         </button>
       </PageHeader>
 
-      <button type="button" className="button subtle device-back" onClick={onBack}>
-        <ChevronLeft /> All devices
-      </button>
+      <PageCrumbs root={{ label: viewLabel('Devices'), go: onBack }} trail={[{ label: device.name }]} />
       <header className="device-head">
         <DeviceImage image={image} dim={device.disabled} className="device-head-image" />
         <div className="device-head-text">
@@ -165,6 +166,7 @@ export function DeviceDetail({
           onConfirm={() => {
             void send({ type: 'devices.remove', deviceId: device.id })
             setConfirmRemove(false)
+            // Nothing is left to show: back to the overview.
             onBack()
           }}
           onCancel={() => setConfirmRemove(false)}

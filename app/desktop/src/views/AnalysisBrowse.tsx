@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Clock, ListFilter } from 'lucide-react'
+import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import type { CorpusSession } from './AnalysisDomain'
 import { dayLabel, formatGap, formatLapSeconds } from './AnalysisDomain'
 import {
@@ -27,6 +27,7 @@ import { ClassTag, Flag, MakerLogo } from './CarBadges'
 import { classTone } from '../carMarks'
 import { FilterChip } from './FilterChip'
 import { SessionChip } from './SessionChip'
+import { ListTools } from '../shell/ListTools'
 import './SetupsView.css'
 import './AnalysisBrowse.css'
 
@@ -38,10 +39,10 @@ const REGIONS = new Intl.DisplayNames(['en'], { type: 'region' })
  * circuits, each closed until opened, its layouts apart with their own best. Built for years of
  * racing: a class shows its most driven cars and "Show more", a layout its newest sessions and
  * "Show all". The search and the Track, Date and Session filters narrow both panes. Only your
- * sessions; shared laps have their own list (AnalysisSessionList). What is picked and open is
- * the only local state; the sums are AnalysisBrowseDomain.ts.
+ * sessions; shared laps have their own list (AnalysisSessionList). The page's `notice` sits under
+ * the tool row. What is picked and open is the only local state; the sums are AnalysisBrowseDomain.ts.
  */
-export function AnalysisBrowse({ sessions, onOpen }: { sessions: readonly CorpusSession[]; onOpen: (sessionId: string) => void }) {
+export function AnalysisBrowse({ sessions, notice, onOpen }: { sessions: readonly CorpusSession[]; notice?: ReactNode; onOpen: (sessionId: string) => void }) {
   const [now] = useState(() => Date.now())
   const [filters, setFilters] = useState<BrowseFilters>(NO_BROWSE_FILTERS)
   const [game, setGame] = useState<string | null>(null)
@@ -69,61 +70,53 @@ export function AnalysisBrowse({ sessions, onOpen }: { sessions: readonly Corpus
 
   if (mine.length === 0) {
     return (
-      <div className="card setups-empty">
-        <div className="empty-state">
-          <h2>No sessions of your own yet</h2>
-          <p>Drive a session, or import the game's results, and it appears here. Laps others sent you are under Shared.</p>
+      <>
+        {notice}
+        <div className="card setups-empty">
+          <div className="empty-state">
+            <h2>No sessions of your own yet</h2>
+            <p>Drive a session, or import the game's results, and it appears here. Laps others sent you are under Shared.</p>
+          </div>
         </div>
-      </div>
+      </>
     )
   }
 
   return (
     <>
-      <div className="setups-bar">
-        <input
-          type="search"
-          className="setups-search"
-          placeholder="Search car or track"
-          aria-label="Search sessions"
-          value={filters.search}
-          onChange={(event) => setFilters({ ...filters, search: event.target.value })}
-        />
-        <span className="setups-count tabular">
-          {plural(matching.length, 'session', 'sessions')} · {plural(laps, 'lap', 'laps')}
-        </span>
-      </div>
-      <div className="setups-chips" role="group" aria-label="Filters">
-        <ListFilter className="setups-chips-icon" aria-hidden="true" />
-        <FilterChip
-          label="Track"
-          choices={circuitChoices(inGame, filters, now)}
-          chosen={filters.circuits}
-          onToggle={(value) => toggleIn('circuits', value)}
-          onClear={() => setFilters({ ...filters, circuits: [] })}
-          icon={(value) => <Flag country={countries.get(value) ?? null} />}
-        />
-        <FilterChip
-          label="Date"
-          single
-          choices={dateChoices(inGame, filters, now)}
-          chosen={dateLabel ? [dateLabel] : []}
-          onToggle={(value) => setFilters({ ...filters, date: DATE_RANGES.find((range) => range.label === value)?.id ?? null })}
-          onClear={() => setFilters({ ...filters, date: null })}
-        />
-        <FilterChip
-          label="Session"
-          choices={kindChoices(inGame, filters, now)}
-          chosen={filters.kinds}
-          onToggle={(value) => toggleIn('kinds', value)}
-          onClear={() => setFilters({ ...filters, kinds: [] })}
-        />
-        {hasBrowseFilters(filters) && (
-          <button type="button" className="button subtle setups-clear" onClick={() => setFilters(NO_BROWSE_FILTERS)}>
-            Clear filters
-          </button>
-        )}
-      </div>
+      <ListTools
+        search={{ value: filters.search, placeholder: 'Search car or track', onChange: (search) => setFilters({ ...filters, search }) }}
+        chips={
+          <>
+            <FilterChip
+              label="Track"
+              choices={circuitChoices(inGame, filters, now)}
+              chosen={filters.circuits}
+              onToggle={(value) => toggleIn('circuits', value)}
+              onClear={() => setFilters({ ...filters, circuits: [] })}
+              icon={(value) => <Flag country={countries.get(value) ?? null} />}
+            />
+            <FilterChip
+              label="Date"
+              single
+              choices={dateChoices(inGame, filters, now)}
+              chosen={dateLabel ? [dateLabel] : []}
+              onToggle={(value) => setFilters({ ...filters, date: DATE_RANGES.find((range) => range.label === value)?.id ?? null })}
+              onClear={() => setFilters({ ...filters, date: null })}
+            />
+            <FilterChip
+              label="Session"
+              choices={kindChoices(inGame, filters, now)}
+              chosen={filters.kinds}
+              onToggle={(value) => toggleIn('kinds', value)}
+              onClear={() => setFilters({ ...filters, kinds: [] })}
+            />
+          </>
+        }
+        count={`${plural(matching.length, 'session', 'sessions')} · ${plural(laps, 'lap', 'laps')}`}
+        onClear={hasBrowseFilters(filters) ? () => setFilters(NO_BROWSE_FILTERS) : undefined}
+      />
+      {notice}
 
       {picked === null ? (
         <div className="card setups-empty">

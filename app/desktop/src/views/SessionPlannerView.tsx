@@ -1,18 +1,24 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, CircleDot, CircleOff, Download, Flag, ListChecks, NotebookPen, Pencil, Play, Plus, Route, Settings, Square, Timer, Trash2, Zap } from 'lucide-react'
+import { Check, ChevronRight, CircleDot, CircleOff, Download, Flag, ListChecks, NotebookPen, Pencil, Play, Plus, Route, Settings, Square, Timer, Trash2, Zap } from 'lucide-react'
 import { bridge } from '../bridge'
 import { parseCarMarks, type CarMarks } from '../carMarks'
 import type { EstimateFigure, PlanContextChoices, PlanDetection, PlanFuelPreview, PlanFuelRequest, PlanTargetOption, PlanTargetScopeGroup, RaceFuelEstimate, SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog, ContentDialog } from '../shell/ContentDialog'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
+import { ListTools, type SortOption } from '../shell/ListTools'
+import { PageCrumbs } from '../shell/PageCrumbs'
+import { viewLabel } from '../shell/nav'
 import { usePageUp } from '../shell/pageUp'
 import { Status } from '../shell/Status'
 import { SuggestBox } from '../shell/SuggestBox'
 import { Switch } from '../shell/Switch'
 import { ListRow } from './SettingsLayout'
-import { CarName, TrackName } from './CarBadges'
+import { CarName, Flag as CountryFlag, MakerLogo, TrackName } from './CarBadges'
+import { FilterChip } from './FilterChip'
 import {
+  NO_PLAN_FILTERS,
+  PLAN_FILTERS,
   PLAN_STATUS_TONE,
   activePlan,
   buildPlanArm,
@@ -45,14 +51,17 @@ import {
   typedFigure,
   detectedRaceFormat,
   figureSource,
+  filterPlans,
   formatLapTime,
   groupPlans,
+  hasPlanFilters,
   headlineTarget,
   isPickedTarget,
   nextSegment,
   nextStepLabel,
   openSegment,
   parsePlans,
+  planFilterChoices,
   planLapStats,
   practiceSummary,
   formatRaceLength,
@@ -67,15 +76,16 @@ import {
   reserveLabel,
   reserveNote,
   sessionState,
+  sortPlans,
   startingRaceSkipsQualifying,
   stintsLabel,
   targetSummary,
   targetTierNote,
   targetsFor,
-  upNextPlan,
+  togglePlanFilter,
   weekendTimeline,
 } from './SessionPlannerDomain'
-import type { CreatePlanInput, FigureField, FuelHistoryChoice, PlanContextNames, PlanFigures, PlanSegment, PlanStatus, PlanTarget, PlannerSettings, PracticeSummary, QuickPlanAnswers, RaceLengthFormat, SegmentKind, SessionPlan } from './SessionPlannerDomain'
+import type { CreatePlanInput, FigureField, FuelHistoryChoice, PlanContextNames, PlanFigures, PlanFilterKey, PlanFilters, PlanSegment, PlanSort, PlanStatus, PlanTarget, PlannerSettings, PracticeSummary, QuickPlanAnswers, RaceLengthFormat, SegmentKind, SessionPlan } from './SessionPlannerDomain'
 import { presetChoices } from './choices'
 import { commandErrorMessage } from './DevicesDomain'
 import './SessionPlannerView.css'
@@ -83,9 +93,10 @@ import './SessionPlannerView.css'
 /**
  * Session planner: a race weekend's plan (docs/internals/session-planner.md).
  *
- * The page lands on the plan list (the plan that's next on top); a plan opens on an explicit
- * click and "All plans" leads back. Leaving the page closes the plan, because the router
- * remounts the view.
+ * The page lands on the plan list, opened by one tool row (search, Car / Track / Status chips, the
+ * count, the order); the armed or live plan sits in it with its status like any other. A plan opens
+ * on an explicit click in the list, and the toolbar's path ("Session planner › plan") leads back.
+ * Leaving the page closes the plan, because the router remounts the view.
  *
  * An opened plan is the weekend as a lap: practice → qualifying → race → finish, a card per
  * session saying what it chases. The plan follows the game: once armed, the host opens
@@ -122,6 +133,8 @@ export function SessionPlannerView({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [confirm, setConfirm] = useState<PlannerConfirm | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [filters, setFilters] = useState<PlanFilters>(NO_PLAN_FILTERS)
+  const [sort, setSort] = useState<PlanSort>('newest')
 
   // `focusPlanId` only ever names a live plan for one render (the shell clears it right
   // after handing it off — see App.tsx), so this only ever opens the plan once; the
@@ -137,7 +150,6 @@ export function SessionPlannerView({
     return (
       <div className="planner-page">
         <PageHeader title="Session planner" />
-        <div className="card skeleton planner-upnext-skeleton" />
         <div className="card skeleton planner-card-skeleton" />
       </div>
     )
@@ -225,6 +237,8 @@ export function SessionPlannerView({
         )}
       </PageHeader>
 
+      {!opened && plans.length > 0 && <PlanTools plans={plans} marks={planMarks} filters={filters} sort={sort} onFilters={setFilters} onSort={setSort} />}
+
       {actionError && (
         <div className="infobar error" role="alert">
           <span className="infobar-icon">!</span>
@@ -254,7 +268,13 @@ export function SessionPlannerView({
           </div>
         </div>
       ) : (
-        <PlanLists plans={plans} marks={planMarks} onOpen={setOpenId} />
+        <PlanLists
+          plans={sortPlans(filterPlans(plans, filters), sort)}
+          filtered={hasPlanFilters(filters)}
+          marks={planMarks}
+          onOpen={setOpenId}
+          onClear={() => setFilters(NO_PLAN_FILTERS)}
+        />
       )}
 
       {(form?.kind === 'create' || form?.kind === 'quick') && (
@@ -382,11 +402,11 @@ function PlanCommands({
  * Practice → the plan's sessions → the finish, drawn like the first-run timeline: the line
  * fills in brand orange up to the dot, which sits on the session being driven or coming next.
  */
-function WeekendTimeline({ plan, compact = false }: { plan: SessionPlan; compact?: boolean }) {
+function WeekendTimeline({ plan }: { plan: SessionPlan }) {
   const { stops, at } = weekendTimeline(plan)
   const position = (index: number) => `${(index / (stops.length - 1)) * 100}%`
   return (
-    <div className={compact ? 'planner-timeline compact' : 'planner-timeline'} role="img" aria-label={`At ${stops[at]}`}>
+    <div className="planner-timeline" role="img" aria-label={`At ${stops[at]}`}>
       <div className="planner-timeline-track">
         <div className="planner-timeline-done" style={{ width: position(at) }} />
         {stops.slice(0, -1).map((stop, index) => (
@@ -422,49 +442,97 @@ function PlanContext({ plan, marks }: { plan: SessionPlan; marks: CarMarks }) {
   )
 }
 
-function PlanLists({ plans, marks, onOpen }: { plans: readonly SessionPlan[]; marks: Record<string, CarMarks>; onOpen: (planId: string) => void }) {
-  const { open, finished } = groupPlans(plans)
-  const upNext = upNextPlan(plans)
+const PLAN_SORTS: ReadonlyArray<SortOption<PlanSort>> = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'name', label: 'Name' },
+]
 
+const plansCount = (count: number) => `${count} ${count === 1 ? 'plan' : 'plans'}`
+
+/** The list's tool row: search over name, car and track, the Car / Track / Status chips (SessionPlannerDomain.ts), the count and the order. */
+function PlanTools({
+  plans,
+  marks,
+  filters,
+  sort,
+  onFilters,
+  onSort,
+}: {
+  plans: readonly SessionPlan[]
+  marks: Record<string, CarMarks>
+  filters: PlanFilters
+  sort: PlanSort
+  onFilters: (filters: PlanFilters) => void
+  onSort: (sort: PlanSort) => void
+}) {
+  const filtered = hasPlanFilters(filters)
+  const shown = filterPlans(plans, filters).length
+  // What names a car or a track at a glance in its chip's menu: the maker's logo, the country's flag.
+  const makes = new Map(plans.map((plan) => [plan.car, marksOf(marks, plan).make]))
+  const countries = new Map(plans.map((plan) => [plan.track, marksOf(marks, plan).country]))
+  const icon = (key: PlanFilterKey): ((value: string) => ReactNode) | undefined =>
+    key === 'car'
+      ? (value: string) => <MakerLogo make={makes.get(value) ?? null} small />
+      : key === 'track'
+        ? (value: string) => <CountryFlag country={countries.get(value) ?? null} />
+        : undefined
   return (
-    <>
-      {upNext && <UpNextCard plan={upNext} marks={marksOf(marks, upNext)} onOpen={() => onOpen(upNext.id)} />}
-      <PlanListCard title="Open" plans={open} marks={marks} emptyText="No open plans. Arm a finished plan again, or create a new one." onOpen={onOpen} />
-      {finished.length > 0 && <PlanListCard title="Done" plans={finished} marks={marks} onOpen={onOpen} />}
-    </>
+    <ListTools
+      search={{ value: filters.search, placeholder: 'Search plan, car or track', onChange: (search) => onFilters({ ...filters, search }) }}
+      chips={PLAN_FILTERS.map((filter) => (
+        <FilterChip
+          key={filter.key}
+          label={filter.label}
+          choices={planFilterChoices(plans, filter.key, filters)}
+          chosen={filters[filter.key]}
+          onToggle={(value) => onFilters(togglePlanFilter(filters, filter.key, value))}
+          onClear={() => onFilters({ ...filters, [filter.key]: [] })}
+          icon={icon(filter.key)}
+        />
+      ))}
+      count={filtered ? `${shown} of ${plansCount(plans.length)}` : plansCount(plans.length)}
+      sort={{ value: sort, options: PLAN_SORTS, onChange: onSort }}
+      onClear={filtered ? () => onFilters(NO_PLAN_FILTERS) : undefined}
+    />
   )
 }
 
-/** The plan that's next: its name, how far along the weekend it is, and what it chases. */
-function UpNextCard({ plan, marks, onOpen }: { plan: SessionPlan; marks: CarMarks; onOpen: () => void }) {
-  const target = headlineTarget(plan)
-  const kind = openSegment(plan)?.kind ?? nextSegment(plan)
+/** The plans the tools leave, open ones first; a search or chips that leave none say so and offer a reset. */
+function PlanLists({
+  plans,
+  filtered,
+  marks,
+  onOpen,
+  onClear,
+}: {
+  plans: readonly SessionPlan[]
+  filtered: boolean
+  marks: Record<string, CarMarks>
+  onOpen: (planId: string) => void
+  onClear: () => void
+}) {
+  if (filtered && plans.length === 0) {
+    return (
+      <div className="card">
+        <div className="empty-state">
+          <h2>No plans match</h2>
+          <p>Try another search, or clear the filters.</p>
+          <button type="button" className="button" onClick={onClear}>
+            Clear filters
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const { open, finished } = groupPlans(plans)
   return (
-    <section className="card planner-upnext" aria-label="Up next">
-      <div className="planner-upnext-main">
-        <span className="planner-kicker">{plan.status === 'Tracking' ? 'Live' : 'Up next'}</span>
-        <span className="planner-upnext-name">{plan.name}</span>
-        {(plan.car || plan.track) && (
-          <span className="muted">
-            <PlanContext plan={plan} marks={marks} />
-          </span>
-        )}
-      </div>
-      <WeekendTimeline plan={plan} compact />
-      <div className="planner-upnext-facts">
-        <span>
-          <span className="muted">{kind} target</span>
-          <b className="tabular">{target ? formatLapTime(target.lapTimeSeconds) : '—'}</b>
-        </span>
-        <span>
-          <span className="muted">Race</span>
-          <b>{raceLengthShort(plan)}</b>
-        </span>
-      </div>
-      <button type="button" className="button" onClick={onOpen}>
-        Open plan <ChevronRight />
-      </button>
-    </section>
+    <>
+      {(open.length > 0 || !filtered) && (
+        <PlanListCard title="Open" plans={open} marks={marks} emptyText="No open plans. Arm a finished plan again, or create a new one." onOpen={onOpen} />
+      )}
+      {finished.length > 0 && <PlanListCard title="Done" plans={finished} marks={marks} onOpen={onOpen} />}
+    </>
   )
 }
 
@@ -604,6 +672,7 @@ function PlanDetail({
   fuel: RaceFuelEstimate | null
   marks: CarMarks
   blockedBy: SessionPlan | null
+  /** Back to the list: the page's name in the toolbar's path. */
   onBack: () => void
   onCommand: (command: SprintCommand) => void
 }) {
@@ -617,10 +686,8 @@ function PlanDetail({
 
   return (
     <>
+      <PageCrumbs root={{ label: viewLabel('SessionPlanner'), go: onBack }} trail={[{ label: plan.name }]} />
       <div className="planner-plan-head">
-        <button type="button" className="button subtle planner-back" onClick={onBack}>
-          <ChevronLeft /> All plans
-        </button>
         <div className="planner-plan-heading">
           <h2 className="planner-plan-name">{plan.name}</h2>
           <PlanStatusLabel status={plan.status} />

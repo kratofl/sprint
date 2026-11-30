@@ -37,9 +37,8 @@ type Send = (command: SprintCommand) => Promise<void>
 
 /**
  * On track: training against an older lap, yours or a friend's (docs/internals/live-compare.md).
- * Three pages over the whole content width: the list (the lap being chased, then the laps on this
- * track in this car), one lap opened from it (Chase this lap is picked there), and two laps
- * compared (OnTrackPages.tsx). The HUD itself is never drawn here: Arrange HUD puts its windows up
+ * Three pages: the list (the lap being chased, the laps on this track in this car and the HUD's range), one lap opened from
+ * them (Chase this lap is picked there), and two laps compared (OnTrackPages.tsx). The HUD itself is never drawn here: Arrange HUD puts its windows up
  * on the monitor, unlocked, where they are moved, sized, added and removed; Start training puts
  * them up click-through. All of it is host state (`state.compare`); this view renders it and
  * sends `compare.*`. Which page is open is the only local state.
@@ -220,7 +219,7 @@ function ChasingCard({ compare, onCourse }: { compare: CompareState; onCourse: (
           <>
             <span className="ontrack-kicker">Chasing</span>
             <span className="ontrack-hero-none">No lap picked</span>
-            <span className="ontrack-hero-detail">Open one of the laps below and chase it.</span>
+            <span className="ontrack-hero-detail">Open one of the laps here and chase it.</span>
           </>
         )}
       </div>

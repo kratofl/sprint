@@ -183,7 +183,9 @@ setting changes on the next poll.
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
   `fuel_target` binds to the planned value, not actual consumption — a target that follows the burn
-  can never be missed.
+  can never be missed. In a race without a plan it shows what reaches the flag instead: the tank
+  plus a full one per stop the game's strategy still plans, over the laps left (renderer
+  `fuel_to_flag`); the `target.fuelPerLapLiters` binding itself stays the plan's.
 
 ## Results import
 

@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Check, ChevronDown, ChevronLeft, GitCompareArrows, History } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, GitCompareArrows, History } from 'lucide-react'
 import { Popover } from '../shell/Menu'
+import { PageCrumbs } from '../shell/PageCrumbs'
+import { viewLabel } from '../shell/nav'
 import { PageHeader } from '../shell/PageHeader'
 import { formatLapSeconds, fuelText } from './AnalysisDomain'
 import { TABS, compareBlocks, dateTime, differenceCounts, drivenRows, lapsLine, searchSetups, sheetBlocks, shortDate, tyresLine } from './SetupsDomain'
@@ -12,13 +14,9 @@ import { moveInSearchList } from './searchListKeys'
 import { useSetupDriven, useSetupSheet } from './useSetups'
 import type { SheetState } from './useSetups'
 
-/** Back up to the list; the toolbar keeps the page's name, as on every detail page. */
-function BackToSetups({ onBack }: { onBack: () => void }) {
-  return (
-    <button type="button" className="button subtle setups-back" onClick={onBack}>
-      <ChevronLeft /> All setups
-    </button>
-  )
+/** Where a setup's page and compare sit in the toolbar: "Setups › Race v3", the page's name a link back to the list. */
+function SetupsCrumbs({ label, onBack }: { label: string; onBack: () => void }) {
+  return <PageCrumbs root={{ label: viewLabel('Setups'), go: onBack }} trail={[{ label }]} />
 }
 
 /** What a setup's name says: its session (unless the row shows it apart), style and version, as small tags. */
@@ -57,6 +55,7 @@ function SetupTabs({ tab, onTab, counts }: { tab: SetupTab; onTab: (tab: SetupTa
  */
 export function SetupPage({
   setup,
+  name,
   refresh,
   notice,
   onTag,
@@ -66,12 +65,15 @@ export function SetupPage({
   onCompare,
 }: {
   setup: SetupRef
+  /** The setup's name, from the list, for the toolbar's path while its sheet loads. */
+  name: string
   /** Changes after a tag, so the sheet is read again. */
   refresh: number
   /** Shown under the header: why the last tag was not saved. */
   notice: ReactNode
   onTag: TagSetup
   canCompare: boolean
+  /** Back to the list: the page's name in the toolbar's path. */
   onBack: () => void
   onVersion: (version: string | null) => void
   onCompare: (first: SetupRef, second: SetupRef | null) => void
@@ -87,7 +89,7 @@ export function SetupPage({
           <GitCompareArrows /> Compare with…
         </button>
       </PageHeader>
-      <BackToSetups onBack={onBack} />
+      <SetupsCrumbs label={state.kind === 'ready' ? state.sheet.setup.name : name} onBack={onBack} />
       {notice}
       {state.kind === 'loading' ? (
         <>
@@ -288,7 +290,7 @@ export function ComparePage({
   return (
     <div className="setups-page">
       <PageHeader title="Setups" />
-      <BackToSetups onBack={onBack} />
+      <SetupsCrumbs label="Compare" onBack={onBack} />
       <div className="setups-picks">
         <SetupPicker label="First setup" current={first} state={a} other={second} setups={setups} onPick={(ref) => onPick(ref, second)} />
         <button type="button" className="icon-button" aria-label="Swap the two setups" title="Swap" onClick={() => onPick(second, first)}>
