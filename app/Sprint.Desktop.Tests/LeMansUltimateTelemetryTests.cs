@@ -422,6 +422,43 @@ public sealed class LeMansUltimateTelemetryTests
     }
 
     [Fact]
+    public void Lmu_mapper_hides_the_last_sessions_dents_until_this_session_has_an_impact()
+    {
+        LmuTelemetryMapper mapper = new();
+        byte[] oldDents = [0, 0, 0, 0, 0, 2, 0, 0];
+        LmuParsedFrame Frame(int session, double time, byte[] dents, double impactTime)
+        {
+            LmuParsedFrame frame = CreateInCarParsedFrame(lapNumber: 1, elapsedTime: time, lapStartElapsedTime: 0, sessionTime: time);
+            return frame with
+            {
+                ScoringInfo = frame.ScoringInfo with { Session = session },
+                Telemetry = (frame.Telemetry ?? new LmuVehicleTelemetry()) with { DentSeverity = dents, LastImpactElapsedTime = impactTime },
+            };
+        }
+
+        // Practice: an impact at 900 s dents the rear right.
+        Assert.Equal(oldDents.Select(dent => (int)dent), mapper.Map(Frame(1, 950, oldDents, 900)).Damage?.Dents);
+
+        // The race starts and LMU still reports practice's dents and impact: an undamaged car.
+        DamageState carried = Assert.IsType<DamageState>(mapper.Map(Frame(10, 5, oldDents, 900)).Damage);
+        Assert.All(carried.Dents, dent => Assert.Equal(0, dent));
+        Assert.Null(carried.LastImpactSessionTime);
+        Assert.All(mapper.Map(Frame(10, 6, oldDents, 0)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
+
+        // A first impact in the race shows its damage again.
+        byte[] raceDents = [1, 0, 0, 0, 0, 2, 0, 0];
+        DamageState race = Assert.IsType<DamageState>(mapper.Map(Frame(10, 40, raceDents, 38)).Damage);
+        Assert.Equal(raceDents.Select(dent => (int)dent), race.Dents);
+        Assert.Equal(38, race.LastImpactSessionTime);
+
+        // Sprint starts after the change: an impact later than the clock, or dents with no impact, are old.
+        LmuTelemetryMapper started = new();
+        Assert.All(started.Map(Frame(10, 5, oldDents, 900)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
+        Assert.All(new LmuTelemetryMapper().Map(Frame(10, 5, oldDents, 0)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
+        Assert.Equal(raceDents.Select(dent => (int)dent), started.Map(Frame(10, 40, raceDents, 38)).Damage?.Dents);
+    }
+
+    [Fact]
     public void Lmu_mapper_keeps_the_car_model_when_the_driver_steps_out_to_the_garage_screen()
     {
         LmuTelemetryMapper mapper = new();
