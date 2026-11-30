@@ -7,7 +7,9 @@ export type SortOption<S extends string> = { id: S; label: string }
 
 /**
  * The one tool row a list page's sheet opens with, under the toolbar that names the page and holds
- * its actions: a search field, the list's filter chips, how many items it shows, and its order.
+ * its actions: a search field, the list's filters, how many items it shows, and its order. A short
+ * list (Devices, Dashes) leaves out the search and the order and passes one segmented "Show"
+ * control as its filters.
  * 40px, full sheet width, a hairline under it (`.list-tools` in styles.css). Put it right after the
  * page's `PageHeader`; the list follows. The view owns the state and the filtering (pure functions
  * in its domain file); this only draws it.
@@ -21,7 +23,7 @@ export type SortOption<S extends string> = { id: S; label: string }
  *   />
  *
  * Esc in the search field empties it. `onClear` shows "Clear filters" after the chips; pass it only
- * while the list is narrowed.
+ * while the list is narrowed. Anything that belongs above the list (an infobar) goes after the row.
  */
 export function ListTools<S extends string>({
   search,
@@ -30,31 +32,33 @@ export function ListTools<S extends string>({
   sort,
   onClear,
 }: {
-  search: { value: string; placeholder: string; onChange: (value: string) => void }
-  /** The list's `FilterChip`s, in the order to show them. */
+  search?: { value: string; placeholder: string; onChange: (value: string) => void }
+  /** The list's `FilterChip`s in the order to show them, or one segmented "Show" control. */
   chips?: ReactNode
   /** "3 plans", or "2 of 3 plans" while narrowed. */
   count: string
-  sort: { value: S; options: ReadonlyArray<SortOption<S>>; onChange: (value: S) => void }
+  sort?: { value: S; options: ReadonlyArray<SortOption<S>>; onChange: (value: S) => void }
   onClear?: () => void
 }) {
   return (
-    <div className="list-tools" role="search">
-      <label className="input search-field list-tools-search">
-        <Search aria-hidden="true" />
-        <input
-          type="search"
-          placeholder={search.placeholder}
-          aria-label={search.placeholder}
-          value={search.value}
-          onChange={(event) => search.onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || search.value === '') return
-            event.stopPropagation()
-            search.onChange('')
-          }}
-        />
-      </label>
+    <div className="list-tools" role={search ? 'search' : undefined}>
+      {search && (
+        <label className="input search-field list-tools-search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            placeholder={search.placeholder}
+            aria-label={search.placeholder}
+            value={search.value}
+            onChange={(event) => search.onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || search.value === '') return
+              event.stopPropagation()
+              search.onChange('')
+            }}
+          />
+        </label>
+      )}
       {chips && (
         <div className="list-tools-chips" role="group" aria-label="Filters">
           {chips}
@@ -68,7 +72,7 @@ export function ListTools<S extends string>({
       <span className="list-tools-count tabular" aria-live="polite">
         {count}
       </span>
-      <SortMenu {...sort} />
+      {sort && <SortMenu {...sort} />}
     </div>
   )
 }

@@ -242,19 +242,21 @@ export function AnalysisView({
         </>
       ) : (
         <>
-          {notices}
           {analysis.sessions.length === 0 ? (
-            <div className="card">
-              <div className="empty-state">
-                <BarChart3 size={28} strokeWidth={1.5} />
-                <h2>No laps recorded yet</h2>
-                <p>Drive a session, or import one, and it will appear here.</p>
+            <>
+              {notices}
+              <div className="card">
+                <div className="empty-state">
+                  <BarChart3 size={28} strokeWidth={1.5} />
+                  <h2>No laps recorded yet</h2>
+                  <p>Drive a session, or import one, and it will appear here.</p>
+                </div>
               </div>
-            </div>
+            </>
           ) : scope === 'mine' ? (
-            <AnalysisBrowse sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
+            <AnalysisBrowse sessions={analysis.sessions} notice={notices} onOpen={(id) => openSession(id)} />
           ) : (
-            <SharedList sessions={analysis.sessions} onOpen={(id) => openSession(id)} />
+            <SharedList sessions={analysis.sessions} notice={notices} onOpen={(id) => openSession(id)} />
           )}
         </>
       )}

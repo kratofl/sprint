@@ -1,5 +1,5 @@
 /* Dashes (DashesView.tsx), its menus (DashesMenus.tsx) and dialogs (DashesDialogs.tsx). The
-   overview wears the Devices overview's layout (.devices-filter, .devices-group, .devices-grid,
+   overview wears the Devices overview's layout (.devices-group, .devices-grid,
    .devices-tile-text, … in DevicesView.css); this file only adds what a dash needs on top. Tokens
    come from @sprint/tokens/desktop.css only. The still pictures are hardware output
    (packages/dashboard) and keep their own colours in both app themes. */

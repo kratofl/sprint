@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronDown, ChevronRight, ListFilter } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formatLapSeconds } from './AnalysisDomain'
 import type { CorpusSession } from './AnalysisDomain'
 import {
@@ -18,6 +18,7 @@ import type { SessionFilters, SharedPerson } from './AnalysisSessions'
 import { Flag, MakerLogo } from './CarBadges'
 import { FilterChip } from './FilterChip'
 import { FriendBadge, shortDay } from './OnTrackPages'
+import { ListTools } from '../shell/ListTools'
 import './SetupsView.css'
 
 // Shared laps are all "Shared" and in someone else's classes: car and track narrow them.
@@ -26,9 +27,10 @@ const SHARED_FILTERS = SESSION_FILTERS.filter((filter) => filter.key === 'car' |
 /**
  * Analysis's Shared list (the toolbar's Mine | Shared; your own sessions are AnalysisBrowse): the
  * laps others shared with you, under who sent them, each against your best there. Every person
- * starts closed. The search, filters and open people are the only local state.
+ * starts closed. The page's `notice` sits under the tool row. The search, filters and open people
+ * are the only local state.
  */
-export function SharedList({ sessions, onOpen }: { sessions: readonly CorpusSession[]; onOpen: (sessionId: string) => void }) {
+export function SharedList({ sessions, notice, onOpen }: { sessions: readonly CorpusSession[]; notice?: ReactNode; onOpen: (sessionId: string) => void }) {
   const [filters, setFilters] = useState<SessionFilters>(NO_SESSION_FILTERS)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
 
@@ -45,23 +47,9 @@ export function SharedList({ sessions, onOpen }: { sessions: readonly CorpusSess
 
   return (
     <>
-      <div className="setups-bar">
-        <input
-          type="search"
-          className="setups-search"
-          placeholder="Search name, car or track"
-          aria-label="Search shared laps"
-          value={filters.search}
-          onChange={(event) => setFilters({ ...filters, search: event.target.value })}
-        />
-        <span className="setups-count">
-          {filtered ? `${matching.length} of ${listed.length} shared laps` : listed.length === 1 ? '1 shared lap' : `${listed.length} shared laps`}
-        </span>
-      </div>
-
-      <div className="setups-chips" role="group" aria-label="Filters">
-        <ListFilter className="setups-chips-icon" aria-hidden="true" />
-        {SHARED_FILTERS.map((filter) => (
+      <ListTools
+        search={{ value: filters.search, placeholder: 'Search name, car or track', onChange: (search) => setFilters({ ...filters, search }) }}
+        chips={SHARED_FILTERS.map((filter) => (
           <FilterChip
             key={filter.key}
             label={filter.label}
@@ -72,12 +60,10 @@ export function SharedList({ sessions, onOpen }: { sessions: readonly CorpusSess
             icon={filter.key === 'car' ? (value) => <MakerLogo make={badges.make.get(value) ?? null} small /> : (value) => <Flag country={badges.country.get(value) ?? null} />}
           />
         ))}
-        {filtered && (
-          <button type="button" className="button subtle setups-clear" onClick={() => setFilters(NO_SESSION_FILTERS)}>
-            Clear filters
-          </button>
-        )}
-      </div>
+        count={filtered ? `${matching.length} of ${listed.length} shared laps` : listed.length === 1 ? '1 shared lap' : `${listed.length} shared laps`}
+        onClear={filtered ? () => setFilters(NO_SESSION_FILTERS) : undefined}
+      />
+      {notice}
 
       {listed.length === 0 ? (
         <div className="card setups-empty">

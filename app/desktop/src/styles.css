@@ -2593,6 +2593,11 @@ button.titlebar-path-crumb:hover {
   margin-left: 4px;
 }
 
+/* A row without a search (Devices, Dashes) starts with its filters. */
+.list-tools-chips:first-child {
+  margin-left: 0;
+}
+
 .button.list-tools-clear {
   height: 22px;
   color: var(--label-secondary);

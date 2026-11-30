@@ -42,43 +42,6 @@
 
 /* ── The list ─────────────────────────────────────────────────────────────── */
 
-.setups-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.setups-search {
-  flex: 1;
-  min-width: 0;
-}
-
-.setups-count {
-  flex: none;
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.setups-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: -4px;
-}
-
-.setups-chips-icon {
-  width: 14px;
-  height: 14px;
-  color: var(--label-secondary);
-}
-
-.button.setups-clear {
-  height: 24px;
-  font-size: 12px;
-}
-
 /* Filter and sort menus: a check column, the choice, its count. */
 .setups-menu-scroll {
   display: flex;
@@ -713,7 +676,4 @@
     margin-left: 0;
   }
 
-  .setups-count {
-    display: none;
-  }
 }

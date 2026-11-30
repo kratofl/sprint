@@ -6,6 +6,7 @@ import type { ButtonState, DashCategoryLists, DashRefitLosses, SprintCommand, Sp
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog } from '../shell/ContentDialog'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
+import { ListTools } from '../shell/ListTools'
 import { usePageUp } from '../shell/pageUp'
 import {
   ALL_DASHES,
@@ -183,6 +184,7 @@ export function DashesView({
   }
 
   const visible = visibleDashGroups(groups, filter)
+  const shownCount = visible.reduce((sum, group) => sum + group.dashes.length, 0)
   // Headings name the groups under All; a custom category keeps its heading (and its ⋯) even alone.
   const showHeading = (group: DashGroup): boolean => group.custom || (filter.kind === 'all' && groups.length > 1)
   const viewMode = pendingViewMode ?? state.viewMode
@@ -268,43 +270,41 @@ export function DashesView({
         </button>
       </PageHeader>
 
-      {actionError && (
-        <div className="infobar error dashes-infobar" role="alert">
-          <span className="infobar-icon">!</span>
-          <strong className="infobar-title">Dash not updated</strong>
-          <span className="infobar-message">{actionError}</span>
-          <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setActionError(null)}>
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
       {layouts.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <LayoutDashboard size={28} strokeWidth={1.5} />
-            <h2>No dashes yet</h2>
-            <p>Create a dash to design what your wheel screen shows.</p>
+        <>
+          {actionError && <DashActionError message={actionError} onDismiss={() => setActionError(null)} />}
+          <div className="card">
+            <div className="empty-state">
+              <LayoutDashboard size={28} strokeWidth={1.5} />
+              <h2>No dashes yet</h2>
+              <p>Create a dash to design what your wheel screen shows.</p>
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <>
-          {filterOptions && (
-            <div className="segmented devices-filter" role="radiogroup" aria-label="Show">
-              {filterOptions.map((option) => (
-                <button
-                  key={option.filter.kind === 'category' ? `category:${option.filter.name}` : option.filter.kind}
-                  type="button"
-                  role="radio"
-                  className="segmented-item"
-                  aria-checked={sameDashesFilter(option.filter, filter)}
-                  onClick={() => setChosenFilter(option.filter)}
-                >
-                  {option.label} <span className="devices-filter-count tabular">{option.count}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <ListTools
+            chips={
+              filterOptions && (
+                <div className="segmented" role="radiogroup" aria-label="Show">
+                  {filterOptions.map((option) => (
+                    <button
+                      key={option.filter.kind === 'category' ? `category:${option.filter.name}` : option.filter.kind}
+                      type="button"
+                      role="radio"
+                      className="segmented-item"
+                      aria-checked={sameDashesFilter(option.filter, filter)}
+                      onClick={() => setChosenFilter(option.filter)}
+                    >
+                      {option.label} <span className="devices-filter-count tabular">{option.count}</span>
+                    </button>
+                  ))}
+                </div>
+              )
+            }
+            count={filter.kind === 'all' ? plural(layouts.length) : `${shownCount} of ${plural(layouts.length)}`}
+          />
+          {actionError && <DashActionError message={actionError} onDismiss={() => setActionError(null)} />}
           {visible.length === 0 && <p className="muted devices-none">No dashes in this category.</p>}
           {visible.map((group) => (
             <section key={group.title} className="devices-group" aria-label={group.title}>
@@ -497,6 +497,22 @@ function DashTile({ layout, onOpen, onDelete, onMenu }: DashItemProps) {
       </button>
       <button type="button" className="icon-button dashes-tile-more" aria-label={`${layout.name} actions`} title="More" onClick={(event) => onMenu(event, true)}>
         <MoreHorizontal size={16} />
+      </button>
+    </div>
+  )
+}
+
+const plural = (count: number) => `${count} ${count === 1 ? 'dash' : 'dashes'}`
+
+/** A dash action the host refused, under the tool row until dismissed. */
+function DashActionError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  return (
+    <div className="infobar error dashes-infobar" role="alert">
+      <span className="infobar-icon">!</span>
+      <strong className="infobar-title">Dash not updated</strong>
+      <span className="infobar-message">{message}</span>
+      <button type="button" className="icon-button" aria-label="Dismiss" onClick={onDismiss}>
+        <X size={14} />
       </button>
     </div>
   )

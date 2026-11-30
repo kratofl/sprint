@@ -18,8 +18,11 @@
   padding: 0;
 }
 
-.devices-filter {
-  margin-bottom: 16px;
+/* The groups and the empty line start a little under the tool row (ListTools). */
+.list-tools + .devices-group,
+.list-tools + .devices-none,
+.list-tools + .dashes-infobar {
+  margin-top: 16px;
 }
 
 .devices-filter-count {

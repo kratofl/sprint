@@ -4,6 +4,7 @@ import { dashAlertDefaults, type DashAlertSettings } from '@sprint/dashboard'
 import type { ButtonState, DashMode, MultiDial, SprintCommand, SprintState } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
+import { ListTools } from '../shell/ListTools'
 import { usePageUp } from '../shell/pageUp'
 import {
   buildDevicesViewMode,
@@ -194,7 +195,10 @@ export function DevicesView({
         </div>
       ) : (
         <>
-          <DevicesFilterBar devices={state.devices} screens={state.screens} filter={filter} onFilter={setFilter} />
+          <ListTools
+            chips={<DevicesFilterBar devices={state.devices} screens={state.screens} filter={filter} onFilter={setFilter} />}
+            count={filter === 'all' ? plural(state.devices.length, 'device', 'devices') : `${visible.length} of ${plural(state.devices.length, 'device', 'devices')}`}
+          />
           {groups.length === 0 && <p className="muted devices-none">No devices match this filter.</p>}
           {groups.map((group) => (
             <section key={group.kind} className="devices-group" aria-label={group.title}>
@@ -249,7 +253,7 @@ const FILTERS: ReadonlyArray<{ id: DevicesFilter; label: string }> = [
 ]
 
 /**
- * One filter at a time, each with its count. A filter that would show nothing is left out
+ * The list's "Show" control in its tool row (ListTools): one filter at a time, each with its count. A filter that would show nothing is left out
  * (unless it is the current one), and so are Wheels / Screens while every device is one kind.
  */
 function DevicesFilterBar({
@@ -274,7 +278,7 @@ function DevicesFilterBar({
   )
 
   return (
-    <div className="segmented devices-filter" role="radiogroup" aria-label="Show">
+    <div className="segmented" role="radiogroup" aria-label="Show">
       {options.map((option) => (
         <button key={option.id} type="button" role="radio" className="segmented-item" aria-checked={filter === option.id} onClick={() => onFilter(option.id)}>
           {option.label} <span className="devices-filter-count tabular">{option.count}</span>
@@ -283,6 +287,8 @@ function DevicesFilterBar({
     </div>
   )
 }
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** Dimmed when it should be showing something and is not: turned off, or a screen that is not connected. */
 const isDimmed = (device: Device, screen: ScreenOutput | undefined): boolean =>

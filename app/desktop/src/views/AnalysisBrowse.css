@@ -10,6 +10,11 @@
   align-items: start;
 }
 
+/* Right under the tool row (ListTools) a pane needs no hairline of its own, as a card there. */
+.list-tools + .browse > .card {
+  border-top-color: transparent;
+}
+
 .browse-cars {
   position: sticky;
   top: 0;
