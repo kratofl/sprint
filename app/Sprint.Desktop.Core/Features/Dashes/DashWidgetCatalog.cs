@@ -99,8 +99,10 @@ public static class DashWidgetCatalog
             ["arb_rear"] = Definition("arb_rear", "ARB Rear", idleCapable: false, "electronics.rearAntiRollBar"),
             ["lights"] = Definition("lights", "Lights", idleCapable: false, "car.headlights", "car.wiperState"),
             // The plan's figure, not the car's: actual consumption is what the "fuel" widget
-            // already shows, and a target that followed it could never be missed (#189).
-            ["fuel_target"] = Definition("fuel_target", "Fuel Target", idleCapable: false, "target.fuelPerLapLiters"),
+            // already shows, and a target that followed it could never be missed (#189). In a race
+            // without a plan, what reaches the flag: the tank plus a full one per stop the game's
+            // strategy still plans, over the laps left.
+            ["fuel_target"] = Definition("fuel_target", "Fuel Target", idleCapable: false, "target.fuelPerLapLiters", "car.fuelLiters", "car.fuelCapacityLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
             // Race-context and hybrid readouts real dashboards expose (US30). Each binds to
             // the unified TelemetryFrame and degrades to "--" when its channel is absent.
             ["position"] = Definition("position", "Position", idleCapable: false, "race.position", "race.totalPositions"),
