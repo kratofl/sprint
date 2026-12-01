@@ -27,7 +27,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
-    "@graphql-codegen/cli": "^7.4.6",
+    "@graphql-codegen/cli": "^8.0.0",
     "@graphql-codegen/typescript-operations": "^6.1.10",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.6",
