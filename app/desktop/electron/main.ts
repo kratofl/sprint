@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, type BrowserWindowConstructorOptions, Menu, nativeTheme, screen, shell, type IpcMainInvokeEvent, type IpcMainEvent, type WebContents } from 'electron'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,7 +17,7 @@ import { readDashIds, readDesignerDashId } from './designerRoute.js'
 import { PitWallWindows } from './pitWallWindows.js'
 import { pitWallQuery, readPitWallTarget, readPitWallWindows, readTraceLap } from './pitWallRoute.js'
 import { Updates } from './updates.js'
-import { nextZoomFactor, zoomStepFor, type ZoomStep } from './uiZoom.js'
+import { nextZoomFactor, readSavedZoom, zoomStepFor, type ZoomStep } from './uiZoom.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const desktopRoot = path.resolve(__dirname, '..')
@@ -417,11 +417,39 @@ function isOpenDebugKey(input: Electron.Input): boolean {
 const appWindows = new Set<BrowserWindow>()
 
 /**
+ * The UI zoom, kept by Sprint itself in `<userData>/ui-zoom.json` and written the moment it changes.
+ * Chromium remembers a zoom per page too, but writes it to its profile late: an update quits into
+ * the installer before it does, so a reset to 100% was lost and the old zoom came back after every
+ * update. Every page load sets this one instead (`createAppWindow`).
+ */
+const ZOOM_FILE = 'ui-zoom.json'
+let uiZoom: number | undefined
+
+function savedZoom(): number {
+  if (uiZoom === undefined) {
+    let text: string | null
+    try {
+      text = readFileSync(path.join(app.getPath('userData'), ZOOM_FILE), 'utf8')
+    } catch {
+      text = null
+    }
+    uiZoom = readSavedZoom(text)
+  }
+  return uiZoom
+}
+
+/**
  * One zoom step for the app windows: see `createAppWindow`. Chromium zooms every one of them (same
- * origin), so each one's caption buttons follow their toolbar.
+ * origin), so each one's caption buttons follow their toolbar. The new zoom is saved at once.
  */
 function zoomUi(contents: WebContents, step: ZoomStep): void {
-  contents.setZoomFactor(nextZoomFactor(contents.getZoomFactor(), step))
+  uiZoom = nextZoomFactor(contents.getZoomFactor(), step)
+  contents.setZoomFactor(uiZoom)
+  try {
+    writeFileSync(path.join(app.getPath('userData'), ZOOM_FILE), JSON.stringify({ factor: uiZoom }))
+  } catch (error) {
+    console.error('[sprint] could not save the UI zoom:', error)
+  }
   for (const window of appWindows) fitCaptionButtons(window)
 }
 
@@ -596,10 +624,13 @@ function createAppWindow({ size, title, query }: AppWindowOptions): BrowserWindo
     event.preventDefault()
     zoomUi(window.webContents, step)
   })
-  // A window opened while zoomed takes the zoom on load; its caption buttons follow.
+  // Every page load takes Sprint's saved zoom, whatever Chromium remembered; its caption buttons follow.
   appWindows.add(window)
   window.once('closed', () => appWindows.delete(window))
-  window.webContents.on('did-finish-load', () => fitCaptionButtons(window))
+  window.webContents.on('did-finish-load', () => {
+    window.webContents.setZoomFactor(savedZoom())
+    fitCaptionButtons(window)
+  })
 
   // The background and caption buttons follow the OS light/dark switch, and the macOS
   // vibrancy follows "Reduce transparency", live.
