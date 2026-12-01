@@ -80,6 +80,7 @@ fn every_field_of_the_hosts_frame_reaches_the_model() {
             fuel_last_lap: Some(2.875),
             fuel_this_lap: Some(1.125),
             fuel_stint_per_lap: Some(2.625),
+            fuel_per_lap_estimate: Some(2.6875),
         },
         // Listed RearRight, FrontLeft, RearLeft, FrontRight on the wire: placed by name.
         tires: [tire(0.0, "Compound FrontLeft"), tire(1.0, "Compound FrontRight"), tire(2.0, "Compound RearLeft"), tire(3.0, "Compound RearRight")],

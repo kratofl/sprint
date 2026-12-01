@@ -326,6 +326,13 @@ public sealed record CarState
     /// lane and no yellow, safety car or full course yellow, litres; null until there is one.
     /// </summary>
     public float? FuelStintPerLapLiters { get; init; }
+
+    /// <summary>
+    /// The fuel per lap to plan the rest of a race with, litres: this session's clean laps weighed
+    /// with the median Sprint's lap history holds for this car and track, which counts as up to
+    /// five laps so the day's own laps soon lead. Null until either has a figure.
+    /// </summary>
+    public float? FuelPerLapEstimateLiters { get; init; }
     /// <summary>World position in the game's own frame, for track maps. <see cref="Pose"/> is the frame-neutral one.</summary>
     public float PositionX { get; init; }
     public float PositionY { get; init; }

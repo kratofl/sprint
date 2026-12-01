@@ -7,7 +7,7 @@ function liveFrame(): TelemetryFrame {
   return {
     timestamp: 123,
     session: { game: 'LMU', track: 'Le Mans', trackLengthMeters: null, car: '', carClass: '', sessionType: 'race', sessionTime: 0, totalSessionTime: null, sessionTimeRemaining: null, bestLapTime: 0, maxLaps: 0, inCar: true },
-    car: { speedMS: 0, gear: 0, rpm: 0, maxRPM: 0, waterTemp: null, oilTemp: null, throttle: 0, brake: 0, clutch: 0, steering: 0, fuel: 0, fuelPerLap: 0, positionX: 0, positionY: 0, positionZ: 0, brakeBiasRear: 0.5, inGarage: null, inPitLane: null, pitState: null, pitLimiter: null, engineTorque: null, turboBoost: null, headlights: null, wiperState: null, fuelLastLap: null, fuelThisLap: null, fuelStintPerLap: null },
+    car: { speedMS: 0, gear: 0, rpm: 0, maxRPM: 0, waterTemp: null, oilTemp: null, throttle: 0, brake: 0, clutch: 0, steering: 0, fuel: 0, fuelPerLap: 0, positionX: 0, positionY: 0, positionZ: 0, brakeBiasRear: 0.5, inGarage: null, inPitLane: null, pitState: null, pitLimiter: null, engineTorque: null, turboBoost: null, headlights: null, wiperState: null, fuelLastLap: null, fuelThisLap: null, fuelStintPerLap: null, fuelPerLapEstimate: null },
     tires: [
       { position: TirePosition.FrontLeft, tempInner: 0, tempMiddle: 0, tempOuter: 0, tempSurface: 0, tempCore: 0, pressureKPa: 0, wearPercent: 0, compound: '', brakeTemp: 0, optimalTemp: 0, wearLastLap: null, avgTempLastLap: null, flat: false, detached: false },
       { position: TirePosition.FrontRight, tempInner: 0, tempMiddle: 0, tempOuter: 0, tempSurface: 0, tempCore: 0, pressureKPa: 0, wearPercent: 0, compound: '', brakeTemp: 0, optimalTemp: 0, wearLastLap: null, avgTempLastLap: null, flat: false, detached: false },

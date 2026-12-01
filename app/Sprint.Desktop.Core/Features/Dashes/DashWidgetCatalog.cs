@@ -73,7 +73,6 @@ public static class DashWidgetCatalog
             ["text"] = Definition("text", "Text", idleCapable: true, config: TextConfig, "profile.driverName", "profile.driverNumber"),
             ["rpm_bar"] = Definition("rpm_bar", "RPM Bar", idleCapable: false, "car.rpm", "car.maxRpm"),
             ["gear"] = Definition("gear", "Gear", idleCapable: true, GearConfig, "car.gear", "car.rpm", "car.maxRpm", "car.speed", "inputs.throttle", "inputs.brake", "inputs.clutch"),
-            ["gear_speed"] = Definition("gear_speed", "Gear + Speed", idleCapable: true, "car.gear", "car.speed"),
             ["input_trace"] = Definition("input_trace", "Input Trace", idleCapable: false, "inputs.throttle", "inputs.brake", "inputs.clutch", "inputs.steering"),
             // One lap time each. A current or last lap that does not count shows "-:--.---".
             ["current_lap"] = Definition("current_lap", "Current Lap", idleCapable: false, "lap.current", "lap.isValid"),
@@ -98,11 +97,11 @@ public static class DashWidgetCatalog
             ["arb_front"] = Definition("arb_front", "ARB Front", idleCapable: false, "electronics.frontAntiRollBar"),
             ["arb_rear"] = Definition("arb_rear", "ARB Rear", idleCapable: false, "electronics.rearAntiRollBar"),
             ["lights"] = Definition("lights", "Lights", idleCapable: false, "car.headlights", "car.wiperState"),
-            // The plan's figure, not the car's: actual consumption is what the "fuel" widget
-            // already shows, and a target that followed it could never be missed (#189). In a race
-            // without a plan, what reaches the flag: the tank plus a full one per stop the game's
-            // strategy still plans, over the laps left.
-            ["fuel_target"] = Definition("fuel_target", "Fuel Target", idleCapable: false, "target.fuelPerLapLiters", "car.fuelLiters", "car.fuelCapacityLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
+            // How far off the fuel is, signed: never against the burn itself, which could never be
+            // missed (#189). In a race, the litres to spare at the flag on the stops the game's
+            // strategy still plans, a full tank each, at the usual burn; elsewhere the last lap
+            // against the plan's figure.
+            ["fuel_target"] = Definition("fuel_target", "Fuel Target", idleCapable: false, "target.fuelPerLapLiters", "car.fuelLastLapLiters", "car.fuelLiters", "car.fuelPerLapEstimateLiters", "car.fuelCapacityLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
             // Race-context and hybrid readouts real dashboards expose (US30). Each binds to
             // the unified TelemetryFrame and degrades to "--" when its channel is absent.
             ["position"] = Definition("position", "Position", idleCapable: false, "race.position", "race.totalPositions"),
@@ -153,11 +152,12 @@ public static class DashWidgetCatalog
             ["ve_last_lap"] = Definition("ve_last_lap", "VE Last Lap", idleCapable: false, "energy.lastLap"),
             ["ve_stint_avg"] = Definition("ve_stint_avg", "VE Stint Average", idleCapable: false, "energy.stintPerLap"),
             ["ve_refuel"] = Definition("ve_refuel", "VE Refuel", idleCapable: false, "energy.virtual", "energy.perLap", "penalties.scheduledPitStops"),
-            // The hybrid: the battery's charge, what the motor deploys and regenerates and what it is
-            // doing (lit while deploying or regenerating), and the game's lift-and-coast cue.
+            // The hybrid: the battery's charge, what the motor deploys and what it is doing (lit
+            // while deploying or regenerating), and the game's lift-and-coast cue. No regen widget:
+            // LMU publishes what the motor recovers, not the car's regen setting, which is what a
+            // driver wants to see.
             ["battery"] = Definition("battery", "Battery", idleCapable: false, "energy.soc"),
             ["deploy"] = Definition("deploy", "Deploy", idleCapable: false, "energy.deploy"),
-            ["regen"] = Definition("regen", "Regen", idleCapable: false, "energy.regen"),
             ["motor_state"] = Definition("motor_state", "Motor State", idleCapable: false, "energy.motorState"),
             ["lift_coast"] = Definition("lift_coast", "Lift & Coast", idleCapable: false, "energy.liftAndCoast"),
             // The cars round ours on the road and the car's bodywork: the renderer reads the frame's
@@ -201,7 +201,9 @@ public static class DashWidgetCatalog
             ["pit_window"] = Definition("pit_window", "Pit Window", idleCapable: false, "car.fuelLiters", "car.fuelCapacityLiters", "car.fuelPerLapLiters", "energy.virtual", "energy.perLap", "session.maxLaps", "session.timeRemaining"),
             ["fuel_time"] = Definition("fuel_time", "Fuel Time Left", idleCapable: false, "car.fuelLiters", "car.fuelPerLapLiters", "lap.last"),
             ["laps_left"] = Definition("laps_left", "Race Laps Left", idleCapable: false, "session.maxLaps", "session.timeRemaining", "lap.last"),
-            ["refuel"] = Definition("refuel", "Refuel", idleCapable: false, "car.fuelLiters", "car.fuelPerLapLiters", "session.timeRemaining", "penalties.scheduledPitStops"),
+            // What goes in at the next stop to reach the flag, at the usual burn (this session's
+            // clean laps weighed with lap history).
+            ["refuel"] = Definition("refuel", "Refuel", idleCapable: false, "car.fuelLiters", "car.fuelPerLapEstimateLiters", "car.fuelPerLapLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
             ["clock"] = Definition("clock", "Clock", idleCapable: true, "frame.timestamp"),
             ["air_temp"] = Definition("air_temp", "Air Temperature", idleCapable: true, "conditions.airTemperature"),
             ["track_temp"] = Definition("track_temp", "Track Temperature", idleCapable: true, "conditions.trackTemperature"),

@@ -9,7 +9,7 @@ namespace Sprint.Desktop.Tests;
 /// <summary>
 /// The lap figures the telemetry engine works out for the dash from the player's own frames:
 /// what each lap uses (<see cref="LapUsageTracker"/>), lap averages and the all-time best
-/// (<see cref="LapPaceTracker"/>, <see cref="StoredBestLapDelivery"/>) and what a stop costs
+/// (<see cref="LapPaceTracker"/>, <see cref="StoredLapFiguresDelivery"/>) and what a stop costs
 /// (<see cref="PitLossTracker"/>).
 /// </summary>
 public sealed class LapFiguresTests
@@ -56,6 +56,52 @@ public sealed class LapFiguresTests
         Assert.Null(refuelled.Car.FuelThisLapLiters);
         Assert.Null(lap6.Car.FuelLastLapLiters);
         Assert.Null(lap6.Car.FuelStintPerLapLiters);
+    }
+
+    [Fact]
+    public void TheFuelEstimateWeighsTheSessionsCleanLapsWithHistoryWorthFiveLaps()
+    {
+        LapUsageTracker tracker = new();
+        Assert.Null(tracker.Augment(InCar(lap: 1, fuel: 60)).Car.FuelPerLapEstimateLiters);
+
+        // History's median of 4.0 over 40 laps counts as five; it applies to this car only.
+        tracker.SetStoredFigures(new StoredLapFigures("LMU", "Spa", "Entry #7", 98.5, 4.0, 40));
+        Assert.Equal(4.0f, tracker.Augment(InCar(lap: 1, fuel: 60)).Car.FuelPerLapEstimateLiters);
+        Assert.Null(tracker.Augment(InCar(lap: 1, fuel: 60) with { Session = InCar(1, 60).Session with { Car = "Entry #8" } }).Car.FuelPerLapEstimateLiters);
+
+        // Five clean laps at 3.4 here (one start, then a lap each): (5 x 4.0 + 5 x 3.4) / 10.
+        tracker.Augment(InCar(lap: 2, fuel: 59));
+        for (int lap = 3; lap <= 7; lap++)
+        {
+            tracker.Augment(InCar(lap: lap, fuel: 59 - ((lap - 2) * 3.4f)));
+        }
+
+        Assert.Equal(3.7f, tracker.Augment(InCar(lap: 7, fuel: 42)).Car.FuelPerLapEstimateLiters!.Value, 3);
+
+        // A stop starts a new stint, not a new estimate: the session's laps still count.
+        TelemetryFrame stopped = tracker.Augment(InCar(lap: 7, fuel: 40) with { Car = new CarState { FuelLiters = 40, PitState = PitState.Stopped } });
+        Assert.Null(stopped.Car.FuelStintPerLapLiters);
+        Assert.Equal(3.7f, stopped.Car.FuelPerLapEstimateLiters!.Value, 3);
+    }
+
+    [Fact]
+    public void TheStoredFiguresCarryTheMedianFuelPerLapOfTheContext()
+    {
+        LapHistorySession session = new()
+        {
+            Context = new LapHistoryContext { Game = "LMU", TrackCourse = "Spa", CarModel = "Entry #7" },
+            Laps =
+            [
+                new LapHistoryRecord { LapTimeSeconds = 99.0, IsValid = true, FuelUsedLiters = 3.9 },
+                new LapHistoryRecord { LapTimeSeconds = 98.0, IsValid = true, FuelUsedLiters = 4.1 },
+                new LapHistoryRecord { LapTimeSeconds = 97.0, IsValid = true, FuelUsedLiters = 4.4 },
+                new LapHistoryRecord { LapTimeSeconds = 95.0, IsValid = false, FuelUsedLiters = 2.0 },
+            ],
+        };
+        List<StoredLapFigures?> delivered = [];
+        new StoredLapFiguresDelivery(new CountingStore([session]), delivered.Add).Observe(InCar(lap: 1, fuel: 60));
+
+        Assert.Equal(new StoredLapFigures?[] { new("LMU", "Spa", "Entry #7", 97.0, 4.1, 3) }, delivered);
     }
 
     [Fact]
@@ -138,11 +184,11 @@ public sealed class LapFiguresTests
     public void TheAllTimeBestIsTheStoredBestForThisTrackAndCarUnlessThisSessionWasFaster()
     {
         LapPaceTracker tracker = new();
-        tracker.SetStoredBest(new StoredBestLap("LMU", "Spa", "Entry #7", 98.5));
+        tracker.SetStoredFigures(new StoredLapFigures("LMU", "Spa", "Entry #7", 98.5, null, 0));
         Assert.Equal(98.5, tracker.Augment(Lap(3, last: 0, lastValid: true)).Lap.AllTimeBestLapTime);
         Assert.Equal(97.25, tracker.Augment(Lap(3, last: 0, lastValid: true) with { Lap = new LapState { CurrentLap = 3, BestLapTime = 97.25 } }).Lap.AllTimeBestLapTime);
 
-        tracker.SetStoredBest(new StoredBestLap("LMU", "Spa", "Another car", 90));
+        tracker.SetStoredFigures(new StoredLapFigures("LMU", "Spa", "Another car", 90, null, 0));
         Assert.Null(tracker.Augment(Lap(3, last: 0, lastValid: true)).Lap.AllTimeBestLapTime);
     }
 
@@ -150,7 +196,7 @@ public sealed class LapFiguresTests
     public void TheAllTimeBestKeepsALapFromAnEarlierSessionUntilTheCarChanges()
     {
         LapPaceTracker tracker = new();
-        tracker.SetStoredBest(new StoredBestLap("LMU", "Spa", "Entry #7", 99));
+        tracker.SetStoredFigures(new StoredLapFigures("LMU", "Spa", "Entry #7", 99, null, 0));
         tracker.Augment(Lap(1, last: 0, lastValid: true));
         tracker.Augment(Lap(2, last: 0, lastValid: true));
         Assert.Equal(97.5, tracker.Augment(Lap(2, last: 97.5, lastValid: true)).Lap.AllTimeBestLapTime);
@@ -173,14 +219,14 @@ public sealed class LapFiguresTests
             Session("Spa", "Entry #7", (99.0, true), (95.0, false), (97.5, true)),
             Session("Spa", "Another car", (90.0, true)),
         ]);
-        List<StoredBestLap?> delivered = [];
-        StoredBestLapDelivery delivery = new(store, delivered.Add);
+        List<StoredLapFigures?> delivered = [];
+        StoredLapFiguresDelivery delivery = new(store, delivered.Add);
 
         delivery.Observe(InCar(lap: 1, fuel: 60));
         delivery.Observe(InCar(lap: 2, fuel: 59));
         delivery.Observe(InCar(lap: 2, fuel: 59) with { Session = new SessionInfo { Game = "LMU", Track = "Monza", Car = "Entry #7" } });
 
-        Assert.Equal(new StoredBestLap?[] { new("LMU", "Spa", "Entry #7", 97.5), null }, delivered);
+        Assert.Equal(new StoredLapFigures?[] { new("LMU", "Spa", "Entry #7", 97.5, null, 0), null }, delivered);
         Assert.Equal(2, store.Loads);
     }
 

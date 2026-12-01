@@ -12,7 +12,7 @@ public sealed class DashWidgetCatalogTests
         {
             "text",
             "rpm_bar",
-            "gear_speed",
+            "gear",
             "input_trace",
             "current_lap",
             "last_lap",
@@ -31,10 +31,8 @@ public sealed class DashWidgetCatalogTests
             Assert.True(DashWidgetCatalog.IsKnown(type), $"Expected widget catalog to include '{type}'.");
         }
 
-        DashWidgetDefinition gearSpeed = DashWidgetCatalog.Get("gear_speed");
-        Assert.Equal("Gear + Speed", gearSpeed.Name);
-        Assert.Contains("car.gear", gearSpeed.Bindings);
-        Assert.Contains("car.speed", gearSpeed.Bindings);
+        // The gear and speed is gone; saved dashes get the gear (DashWidgetTypeMigration).
+        Assert.False(DashWidgetCatalog.IsKnown("gear_speed"));
 
         // The gear's parts round its digit are switches the inspector offers, on but the flip.
         Assert.Equal([("inputs", "on"), ("readouts", "on"), ("flip", "off")], DashWidgetCatalog.Get("gear").Config.Select(field => (field.Key, field.Default)));
@@ -56,14 +54,15 @@ public sealed class DashWidgetCatalogTests
     }
 
     [Fact]
-    public void FuelTargetDeclaresAPlannedTargetNotActualConsumption()
+    public void FuelTargetMeasuresTheBurnAgainstThePlanOrTheGamesStopsNotAgainstItself()
     {
-        // #189: the widget used to read car.fuelPerLapLiters, which is what the car is
-        // burning — a "target" nobody set and nobody can miss.
+        // #189: a target that followed the burn could never be missed. The burn is measured
+        // against something fixed: the plan's figure, or in a race a full tank per planned stop.
         DashWidgetDefinition fuelTarget = DashWidgetCatalog.Get("fuel_target");
 
         Assert.Contains("target.fuelPerLapLiters", fuelTarget.Bindings);
-        Assert.DoesNotContain("car.fuelPerLapLiters", fuelTarget.Bindings);
+        Assert.Contains("penalties.scheduledPitStops", fuelTarget.Bindings);
+        Assert.Contains("car.fuelCapacityLiters", fuelTarget.Bindings);
     }
 
     [Fact]

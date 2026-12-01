@@ -62,6 +62,9 @@ export interface CarState {
   fuelLastLap: number | null
   fuelThisLap: number | null
   fuelStintPerLap: number | null
+  // The fuel per lap to plan the rest of a race with: this session's clean laps weighed with lap
+  // history (the host works it out), litres; null until known.
+  fuelPerLapEstimate: number | null
 }
 
 export enum TirePosition {

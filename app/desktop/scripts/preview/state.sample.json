@@ -338,7 +338,7 @@
     }
   ],
   "dashLayouts": [
-    {"id":"zoned-race","name":"Zoned race (sample)","category":"Endurance","mode":"basic","gridCols":11,"gridRows":9,"colSizes":[40,68,68,68,68,176,68,68,68,68,40],"rowSizes":[36,55.5,55.5,55.5,55.5,55.5,55.5,55.5,55.5],"alerts":[],"pages":[{"id":"race","name":"Race","groups":[{"id":"tyres","name":"Tyres","mode":"together","framed":true}],"widgets":[{"id":"gear","type":"gear","col":5,"row":1,"colSpan":1,"rowSpan":3},{"id":"rpm","type":"rpm_bar","col":1,"row":0,"colSpan":9,"rowSpan":1},{"id":"ve","type":"ve_bar","col":0,"row":0,"colSpan":1,"rowSpan":9},{"id":"fuel","type":"fuel_bar","col":10,"row":0,"colSpan":1,"rowSpan":9},{"id":"tc","type":"tc","col":1,"row":1,"colSpan":2,"rowSpan":2},{"id":"abs","type":"abs","col":3,"row":1,"colSpan":2,"rowSpan":2},{"id":"slip","type":"tc_slip","col":1,"row":3,"colSpan":2,"rowSpan":1},{"id":"cut","type":"tc2","col":3,"row":3,"colSpan":2,"rowSpan":1},{"id":"map","type":"engine_map","col":1,"row":4,"colSpan":2,"rowSpan":1},{"id":"bias","type":"brake_bias","col":3,"row":4,"colSpan":2,"rowSpan":1},{"id":"fl","type":"tyre","col":1,"row":5,"colSpan":2,"rowSpan":2,"config":{"corner":"fl"},"group":"tyres","style":{"label":"off"}},{"id":"fr","type":"tyre","col":3,"row":5,"colSpan":2,"rowSpan":2,"config":{"corner":"fr"},"group":"tyres","style":{"label":"off"}},{"id":"rl","type":"tyre","col":1,"row":7,"colSpan":2,"rowSpan":2,"config":{"corner":"rl"},"group":"tyres","style":{"label":"off"}},{"id":"rr","type":"tyre","col":3,"row":7,"colSpan":2,"rowSpan":2,"config":{"corner":"rr"},"group":"tyres","style":{"label":"off"}},{"id":"delta","type":"delta","col":5,"row":4,"colSpan":1,"rowSpan":2},{"id":"sectors","type":"sectors","col":5,"row":6,"colSpan":1,"rowSpan":1},{"id":"last","type":"last_lap","col":5,"row":7,"colSpan":1,"rowSpan":1},{"id":"time-left","type":"time_left","col":5,"row":8,"colSpan":1,"rowSpan":1},{"id":"pos","type":"position","col":6,"row":1,"colSpan":2,"rowSpan":1},{"id":"lap","type":"laps","col":8,"row":1,"colSpan":2,"rowSpan":1},{"id":"best","type":"best_lap","col":6,"row":2,"colSpan":4,"rowSpan":2},{"id":"ahead","type":"gap_ahead","col":6,"row":4,"colSpan":2,"rowSpan":2},{"id":"behind","type":"gap_behind","col":8,"row":4,"colSpan":2,"rowSpan":2},{"id":"fuel-laps","type":"fuel_laps","col":6,"row":6,"colSpan":2,"rowSpan":1},{"id":"ve-laps","type":"ve_laps","col":8,"row":6,"colSpan":2,"rowSpan":1},{"id":"soc","type":"battery","col":6,"row":7,"colSpan":2,"rowSpan":1},{"id":"speed","type":"speed","col":8,"row":7,"colSpan":2,"rowSpan":1},{"id":"target","type":"fuel_target","col":6,"row":8,"colSpan":4,"rowSpan":1}]}]},
+    {"id":"zoned-race","name":"Zoned race (sample)","category":"Endurance","mode":"basic","gridCols":12,"gridRows":9,"colSizes":[40,68,68,68,68,88,88,68,68,68,68,40],"rowSizes":[36,55.5,55.5,55.5,55.5,55.5,55.5,55.5,55.5],"alerts":[],"pages":[{"id":"race","name":"Race","groups":[{"id":"tyres","name":"Tyres","mode":"together","framed":true}],"widgets":[{"id":"gear","type":"gear","col":5,"row":1,"colSpan":2,"rowSpan":3},{"id":"rpm","type":"rpm_bar","col":1,"row":0,"colSpan":10,"rowSpan":1},{"id":"ve","type":"ve_bar","col":0,"row":0,"colSpan":1,"rowSpan":9},{"id":"fuel","type":"fuel_bar","col":11,"row":0,"colSpan":1,"rowSpan":9},{"id":"tc","type":"tc","col":1,"row":1,"colSpan":2,"rowSpan":2},{"id":"abs","type":"abs","col":3,"row":1,"colSpan":2,"rowSpan":2},{"id":"slip","type":"tc_slip","col":1,"row":3,"colSpan":2,"rowSpan":1},{"id":"cut","type":"tc2","col":3,"row":3,"colSpan":2,"rowSpan":1},{"id":"map","type":"engine_map","col":1,"row":4,"colSpan":2,"rowSpan":1},{"id":"bias","type":"brake_bias","col":3,"row":4,"colSpan":2,"rowSpan":1},{"id":"fl","type":"tyre","col":1,"row":5,"colSpan":2,"rowSpan":2,"config":{"corner":"fl"},"group":"tyres","style":{"label":"off"}},{"id":"fr","type":"tyre","col":3,"row":5,"colSpan":2,"rowSpan":2,"config":{"corner":"fr"},"group":"tyres","style":{"label":"off"}},{"id":"rl","type":"tyre","col":1,"row":7,"colSpan":2,"rowSpan":2,"config":{"corner":"rl"},"group":"tyres","style":{"label":"off"}},{"id":"rr","type":"tyre","col":3,"row":7,"colSpan":2,"rowSpan":2,"config":{"corner":"rr"},"group":"tyres","style":{"label":"off"}},{"id":"delta","type":"delta","col":5,"row":4,"colSpan":2,"rowSpan":2},{"id":"sectors","type":"sectors","col":5,"row":6,"colSpan":2,"rowSpan":1},{"id":"last","type":"last_lap","col":5,"row":7,"colSpan":2,"rowSpan":1},{"id":"time-left","type":"time_left","col":5,"row":8,"colSpan":2,"rowSpan":1},{"id":"pos","type":"position","col":7,"row":1,"colSpan":2,"rowSpan":1},{"id":"lap","type":"laps","col":9,"row":1,"colSpan":2,"rowSpan":1},{"id":"best","type":"best_lap","col":7,"row":2,"colSpan":4,"rowSpan":2},{"id":"ahead","type":"gap_ahead","col":7,"row":4,"colSpan":2,"rowSpan":2},{"id":"behind","type":"gap_behind","col":9,"row":4,"colSpan":2,"rowSpan":2},{"id":"fuel-laps","type":"fuel_laps","col":7,"row":6,"colSpan":2,"rowSpan":1},{"id":"ve-laps","type":"ve_laps","col":9,"row":6,"colSpan":2,"rowSpan":1},{"id":"soc","type":"battery","col":7,"row":7,"colSpan":2,"rowSpan":1},{"id":"speed","type":"speed","col":9,"row":7,"colSpan":2,"rowSpan":1},{"id":"target","type":"fuel_target","col":7,"row":8,"colSpan":4,"rowSpan":1}]}]},
     {
       "id": "default",
       "name": "Driver Focus",
@@ -470,7 +470,7 @@
             },
             {
               "id": "driving-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 5,
               "row": 3,
               "colSpan": 10,
@@ -548,7 +548,7 @@
           "widgets": [
             {
               "id": "endurance-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 1,
               "colSpan": 7,
@@ -650,7 +650,7 @@
             },
             {
               "id": "timing-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 7,
               "row": 1,
               "colSpan": 6,
@@ -714,7 +714,7 @@
           "widgets": [
             {
               "id": "vehicle-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 1,
               "colSpan": 6,
@@ -964,7 +964,7 @@
             },
             {
               "id": "driving-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 5,
               "row": 3,
               "colSpan": 10,
@@ -1007,7 +1007,7 @@
             },
             {
               "id": "timing-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 7,
               "row": 1,
               "colSpan": 6,
@@ -1092,7 +1092,7 @@
             },
             {
               "id": "timing-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 7,
               "row": 1,
               "colSpan": 6,
@@ -1234,7 +1234,7 @@
             },
             {
               "id": "driving-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 5,
               "row": 3,
               "colSpan": 10,
@@ -1280,7 +1280,7 @@
           "widgets": [
             {
               "id": "endurance-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 1,
               "colSpan": 7,
@@ -1373,7 +1373,7 @@
           "widgets": [
             {
               "id": "vehicle-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 1,
               "colSpan": 6,
@@ -1573,7 +1573,7 @@
             },
             {
               "id": "driving-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 5,
               "row": 3,
               "colSpan": 10,
@@ -1619,7 +1619,7 @@
           "widgets": [
             {
               "id": "vehicle-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 1,
               "colSpan": 6,
@@ -1753,7 +1753,7 @@
           "widgets": [
             {
               "id": "gear-speed",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 0,
               "row": 0,
               "colSpan": 12,
@@ -1918,7 +1918,7 @@
             },
             {
               "id": "driving-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 5,
               "row": 3,
               "colSpan": 10,
@@ -2009,7 +2009,7 @@
             },
             {
               "id": "practice-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 6,
               "row": 0,
               "colSpan": 8,
@@ -2117,7 +2117,7 @@
             },
             {
               "id": "tyres-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 10,
               "row": 8,
               "colSpan": 10,
@@ -2186,7 +2186,7 @@
             },
             {
               "id": "outlap-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 7,
               "row": 0,
               "colSpan": 6,
@@ -2236,7 +2236,7 @@
             },
             {
               "id": "push-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 6,
               "row": 2,
               "colSpan": 8,
@@ -2297,7 +2297,7 @@
             },
             {
               "id": "race-gear",
-              "type": "gear_speed",
+              "type": "gear",
               "col": 6,
               "row": 0,
               "colSpan": 8,
@@ -5180,7 +5180,7 @@
               },
               {
                 "id": "driving-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 5,
                 "row": 3,
                 "colSpan": 10,
@@ -5214,7 +5214,7 @@
             "widgets": [
               {
                 "id": "endurance-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 0,
                 "row": 1,
                 "colSpan": 7,
@@ -5316,7 +5316,7 @@
               },
               {
                 "id": "timing-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 7,
                 "row": 1,
                 "colSpan": 6,
@@ -5380,7 +5380,7 @@
             "widgets": [
               {
                 "id": "vehicle-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 0,
                 "row": 1,
                 "colSpan": 6,
@@ -5690,7 +5690,7 @@
               },
               {
                 "id": "driving-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 5,
                 "row": 3,
                 "colSpan": 10,
@@ -5724,7 +5724,7 @@
             "widgets": [
               {
                 "id": "endurance-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 0,
                 "row": 1,
                 "colSpan": 7,
@@ -5826,7 +5826,7 @@
               },
               {
                 "id": "timing-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 7,
                 "row": 1,
                 "colSpan": 6,
@@ -5890,7 +5890,7 @@
             "widgets": [
               {
                 "id": "vehicle-gear",
-                "type": "gear_speed",
+                "type": "gear",
                 "col": 0,
                 "row": 1,
                 "colSpan": 6,

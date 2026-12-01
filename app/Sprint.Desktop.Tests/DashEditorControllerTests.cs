@@ -22,10 +22,10 @@ public sealed class DashEditorControllerTests
         int saves = 0;
         DashEditorController controller = new DashEditorController(NewLayout(), _ => saves++);
 
-        Assert.True(controller.AddWidget("gear_speed"));
+        Assert.True(controller.AddWidget("gear"));
 
         DashWidget widget = Assert.Single(controller.ActivePage!.Widgets);
-        Assert.Equal("gear_speed", widget.Type);
+        Assert.Equal("gear", widget.Type);
         Assert.Equal(widget.Id, controller.SelectedWidgetId);
         Assert.Equal(1, saves);
     }
@@ -80,7 +80,7 @@ public sealed class DashEditorControllerTests
     {
         int saves = 0;
         DashEditorController controller = new DashEditorController(NewLayout(), _ => saves++);
-        controller.AddWidget("gear_speed");
+        controller.AddWidget("gear");
         Assert.NotNull(controller.SelectedWidgetId);
         saves = 0;
 

@@ -184,6 +184,11 @@ impl Default for LapReview {
 /// lap history's own wait in the desktop host). Past this, the time is not coming.
 const LAP_TIME_WAIT_MS: f64 = 3000.0;
 
+/// The game can also publish a finished lap's time a frame or so before the lap counter moves. A
+/// time that appeared up to this long before the line is the finished lap's; one there longer is
+/// an older lap's, however long its own lap took to be matched.
+const LAP_TIME_LEAD_MS: f64 = 1000.0;
+
 /// What Le Mans Ultimate reports as the lap limit of a session that has none (`int.MaxValue`).
 /// The host's LMU mapper turns it into 0, but a replayed recording (`app/recordings`) plays back
 /// frames as they were recorded, without the mapper, and recordings made before it carry this.
@@ -215,6 +220,9 @@ struct PendingLap {
     /// Out laps are tracked only to absorb their lap time, never reported.
     report: bool,
     since: f64,
+    /// The last lap time the frame already held at the line when it had been there longer than
+    /// `LAP_TIME_LEAD_MS`: an older lap's, never this one's. `None` when it is fresh enough.
+    stale: Option<f64>,
 }
 
 /// The parts of the previous frame the watcher compares against.
@@ -237,6 +245,9 @@ pub struct LapSummaryWatcher {
     best: f64,
     /// The last lap time already matched to a lap, so a stale one is never reported again.
     matched_lap_time: f64,
+    /// The last lap time the frames held, and when (`now`) it last changed.
+    lap_time_seen: f64,
+    lap_time_since: f64,
     /// The driver's best of each sector before the lap being driven, for the sector deltas. Taken
     /// when a lap's time arrives, not live: the host improves a sector's best as soon as the
     /// sector is done, so a live read would compare a lap's sectors with themselves.
@@ -254,9 +265,13 @@ impl LapSummaryWatcher {
         let Some(prev) = prev else {
             self.best = lap.best_lap_time;
             self.matched_lap_time = lap.last_lap_time;
+            (self.lap_time_seen, self.lap_time_since) = (lap.last_lap_time, f64::NEG_INFINITY);
             self.sector_bests = personal_bests(frame, [None; 3]);
             return None;
         };
+        if lap.last_lap_time != self.lap_time_seen {
+            (self.lap_time_seen, self.lap_time_since) = (lap.last_lap_time, now);
+        }
 
         if lap.current_lap > prev.current_lap && prev.current_lap > 0.0 {
             let used = self.lap_start_fuel.map(|start| start - frame.car.fuel);
@@ -280,6 +295,7 @@ impl LapSummaryWatcher {
                 targets: prev.targets,
                 report: !prev.is_out_lap,
                 since: now,
+                stale: (now - self.lap_time_since > LAP_TIME_LEAD_MS).then_some(lap.last_lap_time),
             });
             // Fuel and energy are measured from here on; a lap the watcher joined mid-way reports none.
             self.lap_start_fuel = Some(frame.car.fuel);
@@ -288,7 +304,10 @@ impl LapSummaryWatcher {
 
         let pending = self.pending?;
         let lap_time = lap.last_lap_time;
-        if lap_time > 0.0 && lap_time != self.matched_lap_time {
+        // Never a time already matched, nor one the frame held since before the line: after a lap
+        // whose time was missed, that is the lap before's, and taking it would leave every review
+        // after a lap behind.
+        if lap_time > 0.0 && lap_time != self.matched_lap_time && Some(lap_time) != pending.stale {
             self.pending = None;
             self.matched_lap_time = lap_time;
             let best_before = self.best;
@@ -599,5 +618,22 @@ pub(crate) mod tests {
         watcher.observe(&at(3.0, 200.0, 56.0, plain), 100.0, None);
         assert_eq!(watcher.observe(&at(3.0, 200.0, 56.0, plain), 3101.0, None), None, "3001 ms after the counter moved");
         assert_eq!(watcher.observe(&at(3.0, 205.0, 56.0, plain), 3200.0, None), None, "too late: the lap is no longer pending");
+    }
+
+    #[test]
+    fn after_a_lap_whose_time_came_too_late_the_next_review_waits_for_its_own_time() {
+        let mut watcher = LapSummaryWatcher::default();
+        watcher.observe(&at(2.0, 200.0, 60.0, plain), 0.0, None);
+        watcher.observe(&at(3.0, 200.0, 56.0, plain), 100.0, None);
+        // Lap 2's time turns up after the wait, when lap 2 is given up.
+        watcher.observe(&at(3.0, 200.0, 56.0, plain), 3101.0, None);
+        assert_eq!(watcher.observe(&at(3.0, 205.0, 56.0, plain), 3200.0, None), None);
+        // Lap 3 finishes with lap 2's time still in the frame: not lap 3's.
+        assert_eq!(watcher.observe(&at(4.0, 205.0, 52.0, plain), 210_000.0, None), None, "lap 2's time, held since long before the line");
+        let summary = watcher.observe(&at(4.0, 207.5, 52.0, plain), 210_200.0, None).expect("lap 3's own time");
+        assert_eq!((summary.lap, summary.lap_time), (3.0, 207.5));
+        // And the lap after is its own again.
+        watcher.observe(&at(5.0, 207.5, 48.0, plain), 420_000.0, None);
+        assert_eq!(watcher.observe(&at(5.0, 206.1, 48.0, plain), 420_150.0, None).map(|s| (s.lap, s.lap_time)), Some((4.0, 206.1)));
     }
 }

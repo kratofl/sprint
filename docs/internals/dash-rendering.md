@@ -214,7 +214,10 @@ are not.
   is the default's in its place). `LapSummaryWatcher` captures every value a cell can show as the
   lap finishes (the sectors and best with the lap time, the rest on the frame the lap counter
   moves), and the screen draws from that capture, never from the live frame, so a review held
-  for 15 s still shows the lap it is about. Sector deltas compare with the driver's sector bests
+  for 15 s still shows the lap it is about. A lap time counts for the lap just finished only if it changed after the
+  line or at most `LAP_TIME_LEAD_MS` before it: after one lap whose time was missed, the time
+  still in the frame at the next line is the lap before's, and taking it would leave every
+  review after it a lap behind. Sector deltas compare with the driver's sector bests
   as the watcher took them when the previous lap's time arrived: the host improves a sector's best
   the moment the sector is done, so the frame's bests at the line already hold this lap's sectors.
 - **The pit limiter is an overlay, not an alert.** The `pit_limiter` alert type raises no popup;
@@ -223,12 +226,14 @@ are not.
   never on the idle page. The gear look lights the page's `gear` widget (a page without
   one gets the full screen); the box look frames the first and last columns and the top row. An
   even-grid dash (no track sizes) always gets the full screen.
-- **A dash's grid is its own.** `colSizes`/`rowSizes` are its column widths and row heights as
-  shares, so one dash fits every screen and a screen profile never refits it; the chrome is
-  sized as at 800x480. The gear is an ordinary widget. Dashes saved on the old zoned grid move onto
-  the zones' own 11 x 9 tracks with the gear the renderer used to draw (`DashTracks.MigrateZoned`),
-  so nothing moves a pixel; new dashes start on 10 x 9. Older even-grid dashes keep `gridCols` x
-  `gridRows` and still refit to their screen.
+- **Every dash is on one fixed grid.** `colSizes`/`rowSizes` are column widths and row heights as
+  shares, so one dash fits every screen and a screen profile never refits it; the chrome is sized
+  as at 800x480. The grid is 12 x 9 (`DashTracks`): a bar column each side, a 4-column grid either
+  side of a two-column centre, a short top row. It cannot be resized. A dash saved on other tracks
+  (the old zoned 11 x 9 with its one wide centre column, or tracks a driver resized) moves onto it
+  on load, each widget's edges snapped to the nearest line (`DashTracks.MoveToFixedGrid`); a zoned
+  dash keeps every pixel, and one whose snap would overlap two widgets is left as it was. Older
+  even-grid dashes (no track sizes) keep `gridCols` x `gridRows` and still refit to their screen.
 - **Widgets know their sizes.** `packages/dashboard/src/widgetForms.json` lists each widget's forms,
   largest first, by the smallest box (at 800x480) each is drawn in. The renderer draws less in a
   smaller form (`forms.rs`); the designer reads the same file to name the form while resizing and

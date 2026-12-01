@@ -12,8 +12,8 @@ use crate::bindings::{BindingContext, flag_summary, resolve_binding};
 use crate::chrome::{ChromeContext, WidgetFrame, widget_frame};
 use crate::draw::{Builder, Radii};
 use crate::format::{
-    Units, format_degrees, format_delta, format_engine_map, format_front_brake_bias, format_fuel, format_fuel_per_lap, format_fuel_per_lap_target, format_gap,
-    format_gear, format_int, format_lap, format_pressure, format_setting, format_speed, js_number_string, to_fixed,
+    Units, format_degrees, format_delta, format_engine_map, format_front_brake_bias, format_fuel, format_fuel_per_lap, format_gap, format_gear, format_int,
+    format_lap, format_pressure, format_setting, format_speed, js_number_string, to_fixed,
 };
 use crate::grid::PixelRect;
 use crate::model::{CarState, DashSettings, DashTargets, DashWidget, FieldCar, LapState, TelemetryFrame, TireState};
@@ -164,7 +164,6 @@ pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &Dash
         "pit_window" => framed("PIT WINDOW"),
         "battery" => filled("BATTERY", energy_fill(battery_percent(frame), palette)),
         "deploy" => framed("DEPLOY"),
-        "regen" => framed("REGEN"),
         "motor_state" => filled("MOTOR", motor_fill(frame, palette)),
         "lift_coast" => filled("LIFT & COAST", lifting(frame, lift_point).then_some(palette.warning)),
         "relative" => framed("RELATIVE"),
@@ -306,8 +305,6 @@ struct GearParts {
 }
 
 impl GearParts {
-    const DIGIT_ALONE: GearParts = GearParts { inputs: false, readouts: false, flip: false };
-
     fn of(widget: &DashWidget) -> GearParts {
         GearParts {
             inputs: widget.config_string("inputs") != Some("off"),
@@ -1229,45 +1226,6 @@ fn sector_time(b: &mut Builder, w: &WidgetContext) {
     big_value(b, &text, "S0 000.000", w.width, w.height, color, 0.8);
 }
 
-/// The gear over the speed and its unit, centred: Sprint places it, not the dash (#274).
-fn gear_speed(b: &mut Builder, w: &WidgetContext) {
-    // Its Small form (`widgetForms.json`) is the gear alone.
-    if w.form > 0 {
-        return draw_gear(b, w, GearParts::DIGIT_ALONE);
-    }
-    let car = &w.frame.car;
-    let gear_color = w.gear_color(w.palette.neutral);
-    let height = w.height;
-    let gear = format_gear(car.gear);
-    let units = w.units();
-    let speed = format_speed(car.speed_ms, units);
-    let base = TextLine {
-        text: &gear,
-        left: w.width / 2.0,
-        top: height * 0.4,
-        size: height * 0.6,
-        color: gear_color,
-        align: TextAlign::Center,
-        max_width: Some(w.width * 0.9),
-        weight: TextWeight::Value,
-        sizing: TextSizing::Stable,
-    };
-    text_line(b, base);
-    text_line(b, TextLine { text: &speed, top: height * 0.78, size: height * 0.19, color: w.palette.neutral, weight: TextWeight::Value, ..base });
-    text_line(
-        b,
-        TextLine {
-            text: units.speed_unit(),
-            top: height * 0.92,
-            size: height * 0.09,
-            color: w.palette.muted,
-            weight: TextWeight::Label,
-            sizing: TextSizing::Fit,
-            ..base
-        },
-    );
-}
-
 /// A lap time's value template: the widest text a lap time can show.
 const LAP_TEMPLATE: &str = "0:00.000";
 
@@ -1417,8 +1375,8 @@ fn unit_value(b: &mut Builder, w: &WidgetContext, value: &str, unit: &str, chars
 /// The fuel widgets: what is in the tank (in the driver's unit, and as a share of the tank), the
 /// laps it lasts and the laps until the fuel or the virtual energy runs out, what the last lap,
 /// this lap so far, the last five laps and the stint's clean laps used, how long it lasts, and
-/// what has to go in to reach the flag. The amount and the laps warn amber, then red, as the laps
-/// left near the app-wide fuel warning.
+/// what has to go in at the next stop to reach the flag at the usual burn (`fuel_to_add`). The
+/// amount and the laps warn amber, then red, as the laps left near the app-wide fuel warning.
 fn fuel(b: &mut Builder, w: &WidgetContext) {
     let (f, p, units) = (w.frame, w.palette, w.units());
     let car = &f.car;
@@ -1428,8 +1386,7 @@ fn fuel(b: &mut Builder, w: &WidgetContext) {
     let (value, template, color) = match w.widget.widget_type.as_str() {
         "fuel" => return unit_value(b, w, &format_fuel(car.fuel, units), unit, 5.0, laps_warning(fuel_laps(f), w)),
         "refuel" => {
-            let needed = race_laps_left(f).filter(|_| car.fuel_per_lap > 0.0001).map(|left| left * car.fuel_per_lap - car.fuel);
-            let (value, unit) = refuel_value(needed, f, |liters| format_fuel(liters, units), unit);
+            let (value, unit) = refuel_value(fuel_to_add(f), f, |liters| format_fuel(liters, units), unit);
             return unit_value(b, w, &value, &unit, 6.0, p.foreground);
         }
         "fuel_percent" => {
@@ -1675,30 +1632,50 @@ fn brake_bias(b: &mut Builder, w: &WidgetContext) {
     big_value(b, &format_front_brake_bias(w.frame.car.brake_bias_rear), "00.0", w.width, w.height, w.palette.neutral, VALUE_SHARE);
 }
 
-/// The fuel per lap to aim at: the plan's, or in a race without one what reaches the flag
-/// (`fuel_to_flag`). Green while the last lap used no more, red once it used more.
+/// How far off the fuel is, signed, green while on the right side and red off it. In a race, the
+/// litres to spare (or short) at the flag on the stops the game's strategy still plans
+/// (`fuel_margin`), steady between stops while the pace is. Elsewhere, with a plan, what the last lap used under
+/// (or over) the plan's figure per lap. `--` with neither.
 fn fuel_target(b: &mut Builder, w: &WidgetContext) {
-    let (units, p) = (w.units(), w.palette);
-    let target = w.targets.and_then(|t| t.fuel_per_lap_liters).or_else(|| fuel_to_flag(w.frame));
-    let color = match (target, w.frame.car.fuel_last_lap.filter(|l| *l > 0.0)) {
-        (Some(target), Some(last)) if last <= target + 0.0005 => p.success,
-        (Some(_), Some(_)) => p.critical,
-        _ => p.foreground,
+    let (f, units, p) = (w.frame, w.units(), w.palette);
+    let (delta, unit) = if f.session.session_type == "race" {
+        (fuel_margin(f), units.fuel_unit().to_owned())
+    } else {
+        let plan = w.targets.and_then(|t| t.fuel_per_lap_liters);
+        (plan.zip(f.car.fuel_last_lap.filter(|l| *l > 0.0)).map(|(plan, last)| plan - last), format!("{}/lap", units.fuel_unit()))
     };
-    unit_value(b, w, &format_fuel_per_lap_target(target, units), &format!("{}/lap", units.fuel_unit()), 4.0, color);
+    let (value, color) = match delta {
+        Some(delta) => {
+            let shown = if unit.ends_with("/lap") { format_fuel_per_lap(delta.abs(), units) } else { format_fuel(delta.abs(), units) };
+            // A delta that rounds to nothing is on target, not short.
+            let short = delta < 0.0 && shown.chars().any(|c| c.is_ascii_digit() && c != '0');
+            (format!("{}{shown}", if short { "-" } else { "+" }), if short { p.critical } else { p.success })
+        }
+        None => ("--".to_owned(), p.foreground),
+    };
+    unit_value(b, w, &value, &unit, 5.0, color);
 }
 
-/// In a race, the fuel per lap that reaches the flag: the tank plus a full one at each stop the
-/// game's strategy still plans, over the laps left. `None` outside a race, without the laps left,
-/// or with stops planned but no tank size.
-fn fuel_to_flag(f: &TelemetryFrame) -> Option<f64> {
-    if f.session.session_type != "race" {
-        return None;
-    }
-    let laps = race_laps_left(f).filter(|laps| *laps > 0.0)?;
+/// The fuel per lap to plan the rest of the race with: the host's estimate (the session's clean
+/// laps weighed with lap history), else the game adapter's average of the last laps; `None`
+/// before either knows.
+fn fuel_burn(f: &TelemetryFrame) -> Option<f64> {
+    f.car.fuel_per_lap_estimate.or(Some(f.car.fuel_per_lap)).filter(|burn| *burn > 0.0001)
+}
+
+/// What has to go in from here to reach the flag at the usual burn (`fuel_burn`): negative when
+/// the tank already holds more. `None` without the laps left or a burn.
+fn fuel_to_add(f: &TelemetryFrame) -> Option<f64> {
+    Some(race_laps_left(f)? * fuel_burn(f)? - f.car.fuel)
+}
+
+/// The litres left over at the flag (negative: short) when every stop the game's strategy still
+/// plans can fill the tank: the fuel in it plus a full tank per stop, less what the laps left take
+/// at the usual burn. `None` without the laps left, a burn, or, with stops planned, a tank size.
+fn fuel_margin(f: &TelemetryFrame) -> Option<f64> {
     let stops = stops_left(f);
-    let refuels = if stops > 0.0 { stops * f.car.fuel_capacity.filter(|tank| *tank > 0.0)? } else { 0.0 };
-    Some((f.car.fuel + refuels) / laps)
+    let refills = if stops > 0.0 { stops * f.car.fuel_capacity.filter(|tank| *tank > 0.0)? } else { 0.0 };
+    Some(refills - fuel_to_add(f)?)
 }
 
 /// The player's place in its class and the cars in it, from the field.
@@ -1784,7 +1761,7 @@ fn race_count(b: &mut Builder, w: &WidgetContext) {
 
 /// The virtual-energy and hybrid widgets: the VE level, what a lap uses (on average, the last lap,
 /// the stint's clean laps), the laps it lasts, what has to go in to reach the flag, the battery's
-/// charge and what the motor deploys and regenerates (`-` without a hybrid). The level and its
+/// charge and what the motor deploys (`-` without a hybrid). The level and its
 /// laps warn like the fuel's.
 fn energy(b: &mut Builder, w: &WidgetContext) {
     let (f, p) = (w.frame, w.palette);
@@ -1814,7 +1791,6 @@ fn energy(b: &mut Builder, w: &WidgetContext) {
             (if pct > 0.0 { format_int(pct.round()) } else { "--".to_owned() }, "%".to_owned(), 3.0, p.neutral)
         }
         "deploy" => (kw(e.deploy_power), "kW".to_owned(), 3.0, p.foreground),
-        "regen" => (kw(e.regen_power), "kW".to_owned(), 3.0, p.foreground),
         _ => return,
     };
     let unit = if value == "-" { "" } else { unit.as_str() };
@@ -2031,8 +2007,10 @@ fn dent_part(b: &mut Builder, part: DentPart, (x, y, scale): (f64, f64, f64), st
 }
 
 /// The car from above (LMU's schematic), nose up, each of its eight dent places in warning (some)
-/// or critical (more), and beside it the verdict: the body's worst dent, then a part off or the
-/// engine overheating when either is so. No damage report draws the car muted, with no verdict.
+/// or critical (more) and a wheel with a flat tyre, or off, in critical; beside it the verdict:
+/// the body's worst dent, then each flat or lost wheel, a part off or the engine overheating when
+/// any is so. LMU reports nothing about the suspension. No damage report draws the car muted,
+/// with no verdict.
 fn damage(b: &mut Builder, w: &WidgetContext) {
     let (width, height, p) = (w.width, w.height, w.palette);
     let scale = (width * 0.4 / SCHEMATIC_SIZE.0).min(height / SCHEMATIC_SIZE.1);
@@ -2049,9 +2027,11 @@ fn damage(b: &mut Builder, w: &WidgetContext) {
             p.muted
         }
     };
+    // A flat tyre or a wheel off lights its wheel red; the game reports nothing else about a corner.
     let (wheel_w, wheel_h, wheel_r) = SCHEMATIC_WHEEL;
-    for (wx, wy) in SCHEMATIC_WHEELS {
-        b.rect(PixelRect::new(at.0 + wx * scale, at.1 + wy * scale, wheel_w * scale, wheel_h * scale), Radii::all(wheel_r * scale), p.border);
+    for ((wx, wy), tire) in SCHEMATIC_WHEELS.into_iter().zip(&w.frame.tires) {
+        let color = if tire.flat || tire.detached { p.critical } else { p.border };
+        b.rect(PixelRect::new(at.0 + wx * scale, at.1 + wy * scale, wheel_w * scale, wheel_h * scale), Radii::all(wheel_r * scale), color);
     }
     for (place, part) in DENT_PARTS.into_iter().enumerate() {
         let color = report.map_or(p.muted, |d| severity_color(d.dents[place]));
@@ -2069,18 +2049,25 @@ fn damage(b: &mut Builder, w: &WidgetContext) {
     } else {
         ("BODY OK", p.foreground)
     };
-    let mut verdict = vec![body];
+    let mut verdict = vec![(body.0.to_owned(), body.1)];
+    for (corner, tire) in TIRE_CORNERS.iter().zip(&w.frame.tires) {
+        if tire.detached {
+            verdict.push((format!("{corner} WHEEL OFF"), p.critical));
+        } else if tire.flat {
+            verdict.push((format!("{corner} FLAT"), p.critical));
+        }
+    }
     if report.detached_parts {
-        verdict.push(("PARTS OFF", p.critical));
+        verdict.push(("PARTS OFF".to_owned(), p.critical));
     }
     if report.overheating {
-        verdict.push(("OVERHEAT", p.critical));
+        verdict.push(("OVERHEAT".to_owned(), p.critical));
     }
     let left = width * 0.44;
     let line_h = height / verdict.len() as f64;
     let size = (line_h * 0.5).min(height * 0.22).min(20.0);
     for (i, (text, color)) in verdict.into_iter().enumerate() {
-        text_line(b, fit(line(text, (left, line_h * (i as f64 + 0.5)), size, color, TextAlign::Start, width - left, TextWeight::Value)));
+        text_line(b, fit(line(&text, (left, line_h * (i as f64 + 0.5)), size, color, TextAlign::Start, width - left, TextWeight::Value)));
     }
 }
 
@@ -2131,7 +2118,6 @@ pub fn widget_content(b: &mut Builder, w: &WidgetContext) {
         "text" => text(b, w),
         "gear" => gear(b, w),
         "tyre_temp_numbers" | "brake_temp_numbers" | "tyre_brake_temp_numbers" => temp_numbers(b, w),
-        "gear_speed" => gear_speed(b, w),
         "input_trace" => input_trace(b, w),
         "current_lap" | "last_lap" | "best_lap" | "session_best" | "class_best" | "predictive_lap" | "optimal_lap" | "lap_avg_5" | "lap_avg_10"
         | "all_time_best" => lap_value(b, w),
@@ -2152,7 +2138,7 @@ pub fn widget_content(b: &mut Builder, w: &WidgetContext) {
         }
         "fuel_ve" => fuel_ve(b, w),
         "pit_window" => pit_window_value(b, w),
-        "ve_percent" | "ve_per_lap" | "ve_laps" | "ve_last_lap" | "ve_stint_avg" | "ve_refuel" | "battery" | "deploy" | "regen" => energy(b, w),
+        "ve_percent" | "ve_per_lap" | "ve_laps" | "ve_last_lap" | "ve_stint_avg" | "ve_refuel" | "battery" | "deploy" => energy(b, w),
         "motor_state" => motor_state(b, w),
         "lift_coast" => lift_coast(b, w),
         "flag" => flag(b, w),
@@ -2356,6 +2342,9 @@ mod tests {
         assert_eq!(shown("ve_refuel", &frame), ["+20", "% ×2"]);
         frame.car.fuel = 45.0;
         assert_eq!(shown("refuel", &frame), ["0.0", "L"], "the tank already reaches the flag");
+        // The host's estimate (this session weighed with lap history) wins over the last laps' average.
+        (frame.car.fuel, frame.car.fuel_per_lap_estimate, frame.penalties.scheduled_pit_stops) = (10.0, Some(5.0), 1.0);
+        assert_eq!(shown("refuel", &frame), ["+40.0", "L"]);
     }
 
     #[test]
@@ -2394,7 +2383,7 @@ mod tests {
         assert_eq!(shown("battery", &frame), ["63", "%"], "the charge alone");
         assert_eq!(shown("deploy", &frame), ["-"], "no hybrid");
         frame.energy.motor_state = "propulsion".to_owned();
-        assert_eq!((shown("deploy", &frame), shown("regen", &frame)), (vec!["92".to_owned(), "kW".to_owned()], vec!["0".to_owned(), "kW".to_owned()]));
+        assert_eq!(shown("deploy", &frame), ["92", "kW"]);
         assert_eq!(shown("motor_state", &frame), ["DEPLOY"]);
         let fill = |frame: &TelemetryFrame| match widget_chrome(&widget("motor_state", json!({})), frame, &P, Units::Metric, LIFT_POINT) {
             WidgetChrome::Framed { fill, .. } => fill,
@@ -2460,11 +2449,11 @@ mod tests {
         assert_eq!(shown("speed", &frame, None), ["112"]);
         assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Imperial, LIFT_POINT), framed("MPH"));
         assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Metric, LIFT_POINT), framed("KM/H"));
-        assert_eq!(shown("gear_speed", &frame, None)[1..], ["112", "mph"]);
         assert_eq!(shown("fuel", &frame, None), ["16.5", "gal"]);
         assert_eq!(shown("fuel_avg", &frame, None), ["1.22"]);
         let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42) };
-        assert_eq!(shown("fuel_target", &frame, Some(&targets)), ["1.17", "gal/lap"]);
+        frame.car.fuel_last_lap = Some(4.6);
+        assert_eq!(shown("fuel_target", &frame, Some(&targets)), ["-0.05", "gal/lap"], "0.18 L a lap over the plan");
         assert_eq!(shown("oil_temp", &frame, None), ["223°"]);
         assert_eq!((shown("air_temp", &frame, None), shown("track_temp", &frame, None)), (vec!["72°".to_owned()], vec!["89°".to_owned()]));
         assert_eq!(shown("tyre_temp", &frame, None)[..2], ["FL", "185°"]);
@@ -2500,7 +2489,6 @@ mod tests {
         };
         // The wear pill, then pressure, tread and brake temperature.
         assert_eq!([in_form("tyre", 0), in_form("tyre", 1), in_form("tyre", 2)], [4, 3, 2]);
-        assert_eq!([in_form("gear_speed", 0), in_form("gear_speed", 1)], [3, 1], "gear, speed and unit; then the gear alone");
     }
 
     #[test]
@@ -2719,25 +2707,36 @@ mod tests {
                 .map(|r| (r.text.clone(), r.color))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(fuel_target(Some(&targets), &frame), [("4.42".to_owned(), P.foreground), ("L/lap".to_owned(), P.secondary)]);
+        // Outside a race: the last lap against the plan's figure, per lap.
+        assert_eq!(fuel_target(Some(&targets), &frame)[0].0, "--", "no lap yet");
         assert_eq!(fuel_target(None, &frame)[0].0, "--");
         frame.car.fuel_last_lap = Some(4.40);
-        assert_eq!(fuel_target(Some(&targets), &frame)[0].1, P.success, "the last lap kept to it");
+        assert_eq!(fuel_target(Some(&targets), &frame), [("+0.02".to_owned(), P.success), ("L/lap".to_owned(), P.secondary)]);
         frame.car.fuel_last_lap = Some(4.5);
-        assert_eq!(fuel_target(Some(&targets), &frame)[0].1, P.critical);
+        assert_eq!(fuel_target(Some(&targets), &frame)[0], ("-0.08".to_owned(), P.critical));
 
-        // A race without a plan: 20 L and one stop to fill the 75 L tank, 30 laps to go.
+        // A race: lap 10 of 30 (20 to go) with 35 L in a 75 L tank and one stop planned, at the
+        // usual 4.0 L a lap: a full tank at the stop leaves 35 + 75 - 80 = 30 L to spare.
         let mut race = TelemetryFrame::default();
         race.session.session_type = "race".to_owned();
-        (race.session.max_laps, race.lap.current_lap) = (32.0, 3.0);
-        (race.car.fuel, race.car.fuel_capacity) = (20.0, Some(75.0));
+        (race.session.max_laps, race.lap.current_lap) = (30.0, 11.0);
+        (race.car.fuel, race.car.fuel_capacity, race.car.fuel_per_lap_estimate) = (35.0, Some(75.0), Some(4.0));
         (race.penalties.scheduled_pit_stops, race.penalties.pit_stops) = (1.0, 0.0);
-        assert_eq!(fuel_target(None, &race)[0].0, "3.17", "(20 + 75) / 30");
-        assert_eq!(fuel_target(Some(&targets), &race)[0].0, "4.42", "a plan's figure wins");
-        race.penalties.pit_stops = 1.0;
-        assert_eq!(fuel_target(None, &race)[0].0, "0.67", "the stop is done: 20 / 30");
-        race.session.session_type = "practice".to_owned();
-        assert_eq!(fuel_target(None, &race)[0].0, "--", "no flag to reach outside a race");
+        assert_eq!(fuel_target(None, &race), [("+30.0".to_owned(), P.success), ("L".to_owned(), P.secondary)]);
+        assert_eq!(fuel_target(Some(&targets), &race)[0].0, "+30.0", "a race is measured against the game's stops, plan or not");
+        // Three laps later at the same burn it is still 30.
+        (race.lap.current_lap, race.car.fuel) = (14.0, 23.0);
+        assert_eq!(fuel_target(None, &race)[0].0, "+30.0");
+        // The stop is done (+46 L): 69 L for 17 laps at 4.0 is 1 L to spare; at 4.2 it is 2.4 short.
+        (race.car.fuel, race.penalties.pit_stops) = (69.0, 1.0);
+        assert_eq!(fuel_target(None, &race)[0].0, "+1.0");
+        race.car.fuel_per_lap_estimate = Some(4.2);
+        assert_eq!(fuel_target(None, &race)[0], ("-2.4".to_owned(), P.critical));
+        // Without a burn yet, or a tank size with a stop still to come, nothing to say.
+        race.car.fuel_per_lap_estimate = None;
+        assert_eq!(fuel_target(None, &race)[0].0, "--");
+        (race.car.fuel_per_lap_estimate, race.car.fuel_capacity, race.penalties.pit_stops) = (Some(4.0), None, 0.0);
+        assert_eq!(fuel_target(None, &race)[0].0, "--");
 
         let shown = |t: &str| text_of(&draw(&widget(t, json!({})), &frame, 240.0, 100.0));
         assert_eq!((shown("gap_ahead"), shown("gap_behind")), (vec!["2.410".to_owned()], vec!["--".to_owned()]));
@@ -2867,26 +2866,6 @@ mod tests {
     }
 
     #[test]
-    fn gear_speed_shows_the_gear_speed_and_unit_colored_by_the_rpm_stage() {
-        let mut frame = TelemetryFrame::default();
-        frame.car.gear = 4.0;
-        frame.car.speed_ms = 50.0;
-        frame.car.rpm = 9000.0;
-        frame.car.max_rpm = 10000.0;
-        let ops = draw(&widget("gear_speed", json!({})), &frame, 200.0, 300.0);
-        let runs = texts(&ops);
-        let text: Vec<&str> = runs.iter().map(|r| r.text.as_str()).collect();
-        assert_eq!(text, ["4", "180", "km/h"]);
-        assert_eq!(runs[0].color, DEFAULT_DASH_PALETTE.rpm_near_limit);
-        assert_eq!(runs[0].weight, TextWeight::Value);
-        assert_eq!(runs[0].size, 180.0);
-        assert_eq!(runs[2].color, DEFAULT_DASH_PALETTE.muted);
-
-        frame.car.rpm = 9700.0;
-        assert_eq!(texts(&draw(&widget("gear_speed", json!({})), &frame, 200.0, 300.0))[0].color, DEFAULT_DASH_PALETTE.rpm_shift);
-    }
-
-    #[test]
     fn the_gear_shows_its_inputs_and_the_revs_and_speed_unless_switched_off() {
         let mut frame = TelemetryFrame::default();
         (frame.car.gear, frame.car.rpm, frame.car.max_rpm, frame.car.speed_ms) = (4.0, 7450.4, 10000.0, 50.0);
@@ -2948,19 +2927,10 @@ mod tests {
         let off = DashSettings { colours: Colours { gear_redline: false, ..Colours::default() }, ..DashSettings::default() };
         let gear = |t: &str, settings: Option<&DashSettings>| texts(&draw_with(&widget(t, json!({})), &frame, 200.0, 300.0, None, settings))[0].color;
         assert_eq!(gear("gear", Some(&off)), P.foreground);
-        assert_eq!(gear("gear_speed", Some(&off)), P.neutral);
         assert_eq!(gear("gear", Some(&DashSettings::default())), P.rpm_shift, "on by default");
         // The RPM bar keeps its shift lights either way.
         let lights = rects(&draw_with(&widget("rpm_bar", json!({})), &frame, 760.0, 40.0, None, Some(&off)));
         assert_eq!(lights[14].1, P.rpm_shift);
-    }
-
-    #[test]
-    fn gear_speed_centres_even_when_a_saved_dash_still_aligns_it() {
-        let frame = TelemetryFrame::default();
-        let centred = draw(&widget("gear_speed", json!({})), &frame, 200.0, 300.0);
-        let left = draw(&widget("gear_speed", json!({ "align": "left" })), &frame, 200.0, 300.0);
-        assert_eq!(texts(&left), texts(&centred));
     }
 
     #[test]
@@ -3173,7 +3143,7 @@ mod tests {
         frame.lap.delta = -0.2;
         assert_eq!(fill("delta", &frame), None, "the delta colours its value, not its frame");
         assert_eq!(widget_chrome(&widget("tyre_temp", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Split);
-        assert_eq!(widget_chrome(&widget("gear_speed", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Bare);
+        assert_eq!(widget_chrome(&widget("gear", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Bare);
     }
 
     fn car(driver: &str, place: f64, laps: f64, meters: f64) -> FieldCar {
@@ -3355,6 +3325,13 @@ mod tests {
         let sides: Vec<(PixelRect, Rgba)> = rects(&ops).into_iter().skip(4).collect();
         assert_eq!(sides.iter().map(|(_, color)| *color).collect::<Vec<_>>(), [P.warning, P.muted]);
         assert!(centre(&sides[0].0).0 > mid, "the right side is lit");
+
+        // A flat rear right and a lost front left: their wheels red, and named.
+        (frame.tires[3].flat, frame.tires[0].detached) = (true, true);
+        let ops = draw(&widget("damage", json!({})), &frame, 300.0, 120.0);
+        let wheels: Vec<Rgba> = rects(&ops).into_iter().take(4).map(|(_, color)| color).collect();
+        assert_eq!(wheels, [P.critical, P.border, P.border, P.critical]);
+        assert_eq!(text_of(&ops), ["BODY HEAVY", "FL WHEEL OFF", "RR FLAT", "OVERHEAT"]);
     }
 
     #[test]

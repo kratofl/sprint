@@ -261,7 +261,7 @@ fn is_absent_json(json: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    const SCENE: &str = r#"{"layout":{"id":"l","name":"L","gridCols":20,"gridRows":12,"pages":[{"id":"p","name":"P","widgets":[{"id":"g","type":"gear_speed","col":0,"row":0,"colSpan":10,"rowSpan":12}]}]},"width":200,"height":120,"scale":1.5}"#;
+    const SCENE: &str = r#"{"layout":{"id":"l","name":"L","gridCols":20,"gridRows":12,"pages":[{"id":"p","name":"P","widgets":[{"id":"g","type":"gear","col":0,"row":0,"colSpan":10,"rowSpan":12}]}]},"width":200,"height":120,"scale":1.5}"#;
 
     #[test]
     fn a_scene_sizes_the_pixmap_by_its_device_scale() {

@@ -258,7 +258,7 @@ TelemetryIngestionPipeline ingestion = new(
     liveUplink,
     peerLink,
     new DashPageAutomation(runtime, dashPageCycle, multiDials),
-    new StoredBestLapDelivery(lapHistoryStore, telemetryEngine.RequestStoredBest));
+    new StoredLapFiguresDelivery(lapHistoryStore, telemetryEngine.RequestStoredFigures));
 
 // Names history filed before cars were named by class and make (CarNames): a one-time rewrite,
 // which looks a stored livery up in the game's results archive only if one still needs naming.

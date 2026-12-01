@@ -36,6 +36,7 @@
     "fuelLastLapLiters": 2.875,
     "fuelThisLapLiters": 1.125,
     "fuelStintPerLapLiters": 2.625,
+    "fuelPerLapEstimateLiters": 2.6875,
     "positionX": 11.5,
     "positionY": 12.5,
     "positionZ": 13.5,

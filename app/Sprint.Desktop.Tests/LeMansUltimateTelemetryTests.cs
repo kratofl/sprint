@@ -422,40 +422,54 @@ public sealed class LeMansUltimateTelemetryTests
     }
 
     [Fact]
-    public void Lmu_mapper_hides_the_last_sessions_dents_until_this_session_has_an_impact()
+    public void Lmu_mapper_never_shows_the_last_sessions_dents_but_shows_this_sessions_at_once()
     {
         LmuTelemetryMapper mapper = new();
         byte[] oldDents = [0, 0, 0, 0, 0, 2, 0, 0];
-        LmuParsedFrame Frame(int session, double time, byte[] dents, double impactTime)
+        int[] undamaged = [0, 0, 0, 0, 0, 0, 0, 0];
+        LmuParsedFrame Frame(int session, double time, byte[] dents, double impactTime, bool partsOff = false)
         {
             LmuParsedFrame frame = CreateInCarParsedFrame(lapNumber: 1, elapsedTime: time, lapStartElapsedTime: 0, sessionTime: time);
             return frame with
             {
                 ScoringInfo = frame.ScoringInfo with { Session = session },
-                Telemetry = (frame.Telemetry ?? new LmuVehicleTelemetry()) with { DentSeverity = dents, LastImpactElapsedTime = impactTime },
+                Telemetry = (frame.Telemetry ?? new LmuVehicleTelemetry()) with
+                {
+                    DentSeverity = dents,
+                    LastImpactElapsedTime = impactTime,
+                    DetachedParts = partsOff,
+                },
             };
         }
 
-        // Practice: an impact at 900 s dents the rear right.
-        Assert.Equal(oldDents.Select(dent => (int)dent), mapper.Map(Frame(1, 950, oldDents, 900)).Damage?.Dents);
+        // Practice: an impact at 900 s dents the rear and takes a part off.
+        DamageState practice = Assert.IsType<DamageState>(mapper.Map(Frame(1, 950, oldDents, 900, partsOff: true)).Damage);
+        Assert.Equal(oldDents.Select(dent => (int)dent), practice.Dents);
+        Assert.True(practice.DetachedParts);
 
-        // The race starts and LMU still reports practice's dents and impact: an undamaged car.
-        DamageState carried = Assert.IsType<DamageState>(mapper.Map(Frame(10, 5, oldDents, 900)).Damage);
-        Assert.All(carried.Dents, dent => Assert.Equal(0, dent));
+        // The race starts and LMU still reports practice's damage and impact: an undamaged car.
+        DamageState carried = Assert.IsType<DamageState>(mapper.Map(Frame(10, 5, oldDents, 900, partsOff: true)).Damage);
+        Assert.Equal(undamaged, carried.Dents);
+        Assert.False(carried.DetachedParts);
         Assert.Null(carried.LastImpactSessionTime);
-        Assert.All(mapper.Map(Frame(10, 6, oldDents, 0)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
 
-        // A first impact in the race shows its damage again.
-        byte[] raceDents = [1, 0, 0, 0, 0, 2, 0, 0];
-        DamageState race = Assert.IsType<DamageState>(mapper.Map(Frame(10, 40, raceDents, 38)).Damage);
-        Assert.Equal(raceDents.Select(dent => (int)dent), race.Dents);
+        // A touch in the race dents the front left: that shows, the rear practice left does not.
+        DamageState race = Assert.IsType<DamageState>(mapper.Map(Frame(10, 40, [1, 0, 0, 0, 0, 2, 0, 0], 38, partsOff: true)).Damage);
+        Assert.Equal([1, 0, 0, 0, 0, 0, 0, 0], race.Dents);
+        Assert.False(race.DetachedParts);
         Assert.Equal(38, race.LastImpactSessionTime);
+
+        // Once the game clears the old rear dent, a new one there shows.
+        mapper.Map(Frame(10, 60, [1, 0, 0, 0, 0, 0, 0, 0], 38));
+        Assert.Equal([1, 0, 0, 0, 0, 1, 0, 0], mapper.Map(Frame(10, 80, [1, 0, 0, 0, 0, 1, 0, 0], 79)).Damage?.Dents);
 
         // Sprint starts after the change: an impact later than the clock, or dents with no impact, are old.
         LmuTelemetryMapper started = new();
-        Assert.All(started.Map(Frame(10, 5, oldDents, 900)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
-        Assert.All(new LmuTelemetryMapper().Map(Frame(10, 5, oldDents, 0)).Damage?.Dents ?? [], dent => Assert.Equal(0, dent));
-        Assert.Equal(raceDents.Select(dent => (int)dent), started.Map(Frame(10, 40, raceDents, 38)).Damage?.Dents);
+        Assert.Equal(undamaged, started.Map(Frame(10, 5, oldDents, 900)).Damage?.Dents);
+        Assert.Equal(undamaged, new LmuTelemetryMapper().Map(Frame(10, 5, oldDents, 0)).Damage?.Dents);
+        Assert.Equal([1, 0, 0, 0, 0, 0, 0, 0], started.Map(Frame(10, 40, [1, 0, 0, 0, 0, 2, 0, 0], 38)).Damage?.Dents);
+        // ...but damage from an impact this session is this session's.
+        Assert.Equal(oldDents.Select(dent => (int)dent), new LmuTelemetryMapper().Map(Frame(10, 950, oldDents, 900)).Damage?.Dents);
     }
 
     [Fact]
@@ -1105,6 +1119,28 @@ public sealed class LeMansUltimateTelemetryTests
         Assert.Equal(0, firstLap.Energy.VirtualEnergyPerLap);
         Assert.Equal(3.5f, secondLap.Energy.VirtualEnergyPerLap, precision: 3);
         Assert.Equal(3.75f, thirdLap.Energy.VirtualEnergyPerLap, precision: 3);
+    }
+
+    [Fact]
+    public void Lmu_mapper_starts_the_per_lap_figures_over_in_a_new_session_so_a_car_without_virtual_energy_burns_none()
+    {
+        LmuTelemetryMapper mapper = new LmuTelemetryMapper(() => new DateTimeOffset(2026, 6, 30, 12, 0, 0, TimeSpan.Zero));
+        LmuParsedFrame Frame(int session, int lap, double fuel, float energy)
+        {
+            LmuParsedFrame frame = CreateInCarParsedFrame(lapNumber: lap, fuelLiters: fuel, virtualEnergy: energy);
+            return frame with { ScoringInfo = frame.ScoringInfo with { Session = session } };
+        }
+
+        // A hybrid's practice: 4 L and 3.5% a lap.
+        mapper.Map(Frame(1, 1, 50, 80f));
+        TelemetryFrame hybrid = mapper.Map(Frame(1, 2, 46, 76.5f));
+        Assert.Equal((4f, 3.5f), (hybrid.Car.FuelPerLapLiters, hybrid.Energy.VirtualEnergyPerLap));
+
+        // The race in an LMP2, which has no virtual energy: nothing of the practice is left.
+        TelemetryFrame lmp2 = mapper.Map(Frame(10, 1, 60, 0f));
+        Assert.Equal((0f, 0f), (lmp2.Car.FuelPerLapLiters, lmp2.Energy.VirtualEnergyPerLap));
+        TelemetryFrame lap2 = mapper.Map(Frame(10, 2, 57, 0f));
+        Assert.Equal((3f, 0f), (lap2.Car.FuelPerLapLiters, lap2.Energy.VirtualEnergyPerLap));
     }
 
     [Fact]

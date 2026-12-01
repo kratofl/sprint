@@ -98,7 +98,7 @@ public sealed class NativeDashFrameSourceTests
         Assert.Equal(3, source.RenderCount);
 
         DashLayout edited = TestDash.Layout("dash");
-        edited.Pages[1].Widgets[0].Type = "gear_speed";
+        edited.Pages[1].Widgets[0].Type = "gear";
         scenes.Publish(Content(edited));
         Draw(source, frame);
         Assert.Equal(4, source.RenderCount);

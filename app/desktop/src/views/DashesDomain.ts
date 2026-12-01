@@ -262,7 +262,6 @@ const TYRE_CONFIG: readonly DashConfigField[] = [
 const WIDGET_CATALOG: Readonly<Record<DashWidgetType, DashWidgetDefinition>> = {
   text: { type: 'text', name: 'Text', idleCapable: true, config: TEXT_CONFIG },
   gear: { type: 'gear', name: 'Gear', idleCapable: true, config: GEAR_CONFIG },
-  gear_speed: { type: 'gear_speed', name: 'Gear + Speed', idleCapable: true, config: NO_CONFIG },
   input_trace: { type: 'input_trace', name: 'Input Trace', idleCapable: false, config: NO_CONFIG },
   current_lap: { type: 'current_lap', name: 'Current Lap', idleCapable: false, config: NO_CONFIG },
   last_lap: { type: 'last_lap', name: 'Last Lap', idleCapable: false, config: NO_CONFIG },
@@ -320,7 +319,6 @@ const WIDGET_CATALOG: Readonly<Record<DashWidgetType, DashWidgetDefinition>> = {
   ve_refuel: { type: 've_refuel', name: 'VE Refuel', idleCapable: false, config: NO_CONFIG },
   battery: { type: 'battery', name: 'Battery', idleCapable: false, config: NO_CONFIG },
   deploy: { type: 'deploy', name: 'Deploy', idleCapable: false, config: NO_CONFIG },
-  regen: { type: 'regen', name: 'Regen', idleCapable: false, config: NO_CONFIG },
   motor_state: { type: 'motor_state', name: 'Motor State', idleCapable: false, config: NO_CONFIG },
   lift_coast: { type: 'lift_coast', name: 'Lift & Coast', idleCapable: false, config: NO_CONFIG },
   relative: { type: 'relative', name: 'Relative', idleCapable: false, config: NO_CONFIG },

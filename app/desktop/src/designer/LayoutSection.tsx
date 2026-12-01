@@ -321,7 +321,6 @@ export function LayoutSection({
           commit={commit}
           backdrop={overlay?.backdrop}
           covered={overlay?.covered}
-          resizeTracks={!overlay}
         />
       </div>
     ) : (

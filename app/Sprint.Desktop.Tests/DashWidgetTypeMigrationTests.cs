@@ -59,6 +59,7 @@ public class DashWidgetTypeMigrationTests
                 Widget("core", "tyre_temp", ("channel", "core")),
                 Widget("soc", "soc"),
                 Widget("header", "header"),
+                Widget("regen", "regen"),
                 Widget("ve-bar", "bar", ("channel", "ve")),
                 Widget("map", "bar", ("channel", "linear_map")),
                 Widget("fuel-bar", "bar"),
@@ -75,7 +76,7 @@ public class DashWidgetTypeMigrationTests
     }
 
     [Fact]
-    public void The_gear_and_speed_loses_its_alignment_and_a_text_keeps_only_an_identity_binding()
+    public void The_gear_and_speed_becomes_the_gear_without_pedal_lines_and_a_text_keeps_only_an_identity_binding()
     {
         DashPage page = new DashPage
         {
@@ -90,7 +91,9 @@ public class DashWidgetTypeMigrationTests
 
         Assert.True(DashWidgetTypeMigration.Apply(layout));
 
-        Assert.Null(page.Widgets[0].Config);
+        Assert.Equal("gear", page.Widgets[0].Type);
+        Assert.Equal(["inputs"], page.Widgets[0].Config?.Keys.ToArray() ?? []);
+        Assert.Equal("off", page.Widgets[0].Config?["inputs"].GetString());
         Assert.Equal(["content"], page.Widgets[1].Config?.Keys.ToArray() ?? []);
         Assert.Equal(["content", "binding"], page.Widgets[2].Config?.Keys.ToArray() ?? []);
         Assert.False(DashWidgetTypeMigration.Apply(layout));

@@ -88,9 +88,9 @@ public sealed class RuntimeSyncLocal(DesktopRuntime runtime, ILapHistoryStore hi
     private void WriteDash(DashLayout dash)
     {
         int index = runtime.DashLayouts.ToList().FindIndex(layout => layout.Id == dash.Id);
-        // A dash uploaded by an older Sprint may still carry widget stacks and old widget types.
-        DashWidgetStackMigration.Apply(dash);
-        DashWidgetTypeMigration.Apply(dash);
+        // A dash uploaded by an older Sprint may still carry widget stacks, old widget types and
+        // a grid of its own, in itself or its variants.
+        DashMigrations.Apply(dash);
         runtime.AdoptDashCategory(dash);
         runtime.SaveDashLayout(dash);
         if (index >= 0)

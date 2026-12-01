@@ -9,7 +9,7 @@ public sealed class DashLayoutEditorTests
     public void MoveWidgetClampsToGridBounds()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
 
         bool moved = DashLayoutEditor.TryMoveWidget(layout, "main", "speed", 18, 11);
 
@@ -24,7 +24,7 @@ public sealed class DashLayoutEditorTests
     public void MoveWidgetRejectsOverlapsAndLeavesWidgetInPlace()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
             new DashWidget { Id = "rpm", Type = "rpm_bar", Col = 8, Row = 0, ColSpan = 5, RowSpan = 2 });
 
         bool moved = DashLayoutEditor.TryMoveWidget(layout, "main", "speed", 8, 0);
@@ -40,7 +40,7 @@ public sealed class DashLayoutEditorTests
     public void ResizeWidgetClampsToGridBoundsAndMinimumSize()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 17, Row = 10, ColSpan = 2, RowSpan = 2 });
+            new DashWidget { Id = "speed", Type = "gear", Col = 17, Row = 10, ColSpan = 2, RowSpan = 2 });
 
         bool resized = DashLayoutEditor.TryResizeWidget(layout, "main", "speed", 0, 8);
 
@@ -55,7 +55,7 @@ public sealed class DashLayoutEditorTests
     public void ResizeWidgetRejectsOverlapsAndLeavesWidgetSizeInPlace()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
             new DashWidget { Id = "rpm", Type = "rpm_bar", Col = 6, Row = 0, ColSpan = 4, RowSpan = 2 });
 
         bool resized = DashLayoutEditor.TryResizeWidget(layout, "main", "speed", 7, 3);
@@ -71,7 +71,7 @@ public sealed class DashLayoutEditorTests
     public void DeleteWidgetRemovesOnlyMatchingWidget()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
             new DashWidget { Id = "rpm", Type = "rpm_bar", Col = 8, Row = 0, ColSpan = 5, RowSpan = 2 });
 
         bool deleted = DashLayoutEditor.TryDeleteWidget(layout, "main", "speed");
@@ -86,7 +86,7 @@ public sealed class DashLayoutEditorTests
     public void DeleteWidgetReturnsFalseForUnknownWidget()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
 
         bool deleted = DashLayoutEditor.TryDeleteWidget(layout, "main", "missing");
 
@@ -98,7 +98,7 @@ public sealed class DashLayoutEditorTests
     public void ClearPageRemovesAllWidgetsFromPage()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 },
             new DashWidget { Id = "rpm", Type = "rpm_bar", Col = 8, Row = 0, ColSpan = 5, RowSpan = 2 });
 
         bool cleared = DashLayoutEditor.TryClearPage(layout, "main");
@@ -112,7 +112,7 @@ public sealed class DashLayoutEditorTests
     public void ClearPageReturnsFalseForUnknownPage()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "speed", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
+            new DashWidget { Id = "speed", Type = "gear", Col = 0, Row = 0, ColSpan = 5, RowSpan = 3 });
 
         bool cleared = DashLayoutEditor.TryClearPage(layout, "missing");
 
@@ -186,14 +186,14 @@ public sealed class DashLayoutEditorTests
     public void AddWidgetPlacesKnownWidgetInFirstFreeSlot()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "existing", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 4, RowSpan = 2 });
+            new DashWidget { Id = "existing", Type = "gear", Col = 0, Row = 0, ColSpan = 4, RowSpan = 2 });
 
-        bool added = DashLayoutEditor.TryAddWidget(layout, "main", "gear_speed", out DashWidget? widget);
+        bool added = DashLayoutEditor.TryAddWidget(layout, "main", "gear", out DashWidget? widget);
 
         Assert.True(added);
         Assert.NotNull(widget);
-        Assert.Equal("gear-speed", widget.Id);
-        Assert.Equal("gear_speed", widget.Type);
+        Assert.Equal("gear", widget.Id);
+        Assert.Equal("gear", widget.Type);
         Assert.Equal(4, widget.Col);
         Assert.Equal(0, widget.Row);
         Assert.Equal(4, widget.ColSpan);
@@ -217,9 +217,9 @@ public sealed class DashLayoutEditorTests
     public void AddWidgetReturnsFalseWhenNoSpaceIsAvailable()
     {
         DashLayout layout = LayoutWithWidgets(
-            new DashWidget { Id = "full", Type = "gear_speed", Col = 0, Row = 0, ColSpan = 20, RowSpan = 12 });
+            new DashWidget { Id = "full", Type = "gear", Col = 0, Row = 0, ColSpan = 20, RowSpan = 12 });
 
-        bool added = DashLayoutEditor.TryAddWidget(layout, "main", "gear_speed", out DashWidget? widget);
+        bool added = DashLayoutEditor.TryAddWidget(layout, "main", "gear", out DashWidget? widget);
 
         Assert.False(added);
         Assert.Null(widget);
@@ -266,9 +266,9 @@ public sealed class DashLayoutEditorTests
         // Rows of 1-, 2- and 3-cell widgets packed edge to edge: the old origin + span rounding
         // pushed neighbours into each other on the 24 × 14 grid and dropped some of them.
         DashLayout layout = LayoutWithWidgets(
-            Enumerable.Range(0, 20).Select(col => new DashWidget { Id = $"a{col}", Type = "gear_speed", Col = col, Row = 0, ColSpan = 1, RowSpan = 1 })
-                .Concat(Enumerable.Range(0, 10).Select(index => new DashWidget { Id = $"b{index}", Type = "gear_speed", Col = index * 2, Row = 1, ColSpan = 2, RowSpan = 3 }))
-                .Concat(Enumerable.Range(0, 6).Select(index => new DashWidget { Id = $"c{index}", Type = "gear_speed", Col = index * 3, Row = 4, ColSpan = 3, RowSpan = 8 }))
+            Enumerable.Range(0, 20).Select(col => new DashWidget { Id = $"a{col}", Type = "gear", Col = col, Row = 0, ColSpan = 1, RowSpan = 1 })
+                .Concat(Enumerable.Range(0, 10).Select(index => new DashWidget { Id = $"b{index}", Type = "gear", Col = index * 2, Row = 1, ColSpan = 2, RowSpan = 3 }))
+                .Concat(Enumerable.Range(0, 6).Select(index => new DashWidget { Id = $"c{index}", Type = "gear", Col = index * 3, Row = 4, ColSpan = 3, RowSpan = 8 }))
                 .ToArray());
         layout.ScreenProfileId = ScreenProfileCatalog.DefaultId;
         int before = WidgetCount(layout);
