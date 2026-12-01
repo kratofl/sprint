@@ -560,11 +560,21 @@ impl FlagKind {
 /// LMU's eight dent places (`Damage::dents`), clockwise from front left as the damage widget reads them.
 const DENT_PLACES: [&str; 8] = ["FRONT LEFT", "FRONT", "FRONT RIGHT", "RIGHT", "REAR RIGHT", "REAR", "REAR LEFT", "LEFT"];
 
+/// The four wheels in the frame's tyre order.
+const WHEEL_PLACES: [&str; 4] = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"];
+
 /// The damage report as the tracker diffs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct DamageReading {
     dents: [f64; 8],
     detached: bool,
+}
+
+/// A wheel as the damage alert reads it: its tyre flat, or the wheel off.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct WheelReading {
+    flat: bool,
+    off: bool,
 }
 
 /// Whether the engine is too hot: the game says it overheats, or the water or the oil is at the
@@ -601,6 +611,7 @@ struct Readings {
     /// The player's penalties to serve; `None` while the player's car is not in the field.
     penalties: Option<f64>,
     damage: Option<DamageReading>,
+    wheels: [WheelReading; 4],
     engine: EngineHeat,
     water_temp: Option<f64>,
     oil_temp: Option<f64>,
@@ -617,6 +628,7 @@ impl Readings {
             flags: FLAGS.map(|flag| flag.is_out(frame)),
             penalties: frame.field.iter().find(|car| car.is_player).map(|car| car.penalties),
             damage: frame.damage.as_ref().map(|d| DamageReading { dents: d.dents, detached: d.detached_parts }),
+            wheels: frame.tires.each_ref().map(|t| WheelReading { flat: t.flat, off: t.detached }),
             engine: EngineHeat::of(frame, limits, prev.map(|p| p.engine).unwrap_or_default()),
             water_temp: frame.car.water_temp,
             oil_temp: frame.car.oil_temp,
@@ -852,6 +864,22 @@ fn detect(spec: &AlertSpec, now: &Readings, prev: Option<&Readings>, fuel: &mut 
             _ => None,
         },
         DashAlertType::Damage => {
+            // A wheel first: a puncture or a wheel coming off needs the box now. Only one that
+            // happens while driving: a car sat in with a wheel already gone raises nothing.
+            let wheel = (0..WHEEL_PLACES.len()).find_map(|i| {
+                let (wheel, was) = (now.wheels[i], prev.wheels[i]);
+                if wheel.off && !was.off {
+                    Some(Raised::new("DAMAGE", WHEEL_PLACES[i], Some("WHEEL OFF".to_owned()), palette.critical))
+                } else if wheel.flat && !was.flat && !wheel.off {
+                    Some(Raised::new("PUNCTURE", WHEEL_PLACES[i], None, palette.critical))
+                } else {
+                    None
+                }
+            });
+            let wheel = wheel.filter(|_| now.driving && prev.driving);
+            if wheel.is_some() {
+                return wheel;
+            }
             let (damage, before) = (now.damage?, prev.damage?);
             // The worst new dent (the first place on a tie), and whether a part just came off.
             let dent = (0..DENT_PLACES.len())
@@ -1356,6 +1384,31 @@ mod tests {
         assert_eq!((heavy.value.as_str(), heavy.detail.as_deref(), heavy.color), ("REAR", Some("HEAVY · PART OFF"), P.critical));
         tracker.acknowledge();
         assert_eq!(tracker.evaluate(&l, &hit([0.0; 8], false), &P, None, Units::Metric), None, "a repaired car is no damage");
+    }
+
+    #[test]
+    fn damage_names_a_puncture_and_a_wheel_coming_off() {
+        let l = one(json!({ "type": "damage" }));
+        let wheels = |flat: usize, off: usize| {
+            driving(|f| {
+                f.damage = Some(Damage::default());
+                (f.tires[3].flat, f.tires[1].detached) = (flat > 0, off > 0);
+            })
+        };
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &wheels(0, 0), &P, None, Units::Metric);
+        let puncture = popup(tracker.evaluate(&l, &wheels(1, 0), &P, None, Units::Metric));
+        assert_eq!((puncture.title.as_str(), puncture.value.as_str(), puncture.color), ("PUNCTURE", "REAR RIGHT", P.critical));
+        tracker.acknowledge();
+        let off = popup(tracker.evaluate(&l, &wheels(1, 1), &P, None, Units::Metric));
+        assert_eq!((off.title.as_str(), off.value.as_str(), off.detail.as_deref()), ("DAMAGE", "FRONT RIGHT", Some("WHEEL OFF")));
+
+        // Getting into a car whose tyre is already flat is no news.
+        let mut seated = DashAlertTracker::default();
+        let mut garage = wheels(0, 0);
+        garage.session.in_car = false;
+        seated.evaluate(&l, &garage, &P, None, Units::Metric);
+        assert_eq!(seated.evaluate(&l, &wheels(1, 0), &P, None, Units::Metric), None);
     }
 
     #[test]

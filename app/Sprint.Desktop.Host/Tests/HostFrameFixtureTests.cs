@@ -100,6 +100,7 @@ public sealed class HostFrameFixtureTests
             FuelLastLapLiters = 2.875f,
             FuelThisLapLiters = 1.125f,
             FuelStintPerLapLiters = 2.625f,
+            FuelPerLapEstimateLiters = 2.6875f,
             PositionX = 11.5f,
             PositionY = 12.5f,
             PositionZ = 13.5f,

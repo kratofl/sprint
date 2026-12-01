@@ -22,7 +22,7 @@ public sealed class RuntimePersistenceTests
         Directory.CreateDirectory(layoutsPath);
         File.WriteAllText(Path.Combine(layoutsPath, "free.json"), """
             {"id":"free","name":"Free","gridCols":20,"gridRows":12,"pages":[{"id":"main","name":"Main","widgets":[
-              {"id":"gear","type":"gear_speed","col":6,"row":3,"colSpan":8,"rowSpan":6},
+              {"id":"gear","type":"gear","col":6,"row":3,"colSpan":8,"rowSpan":6},
               {"id":"last","type":"last_lap","col":0,"row":0,"colSpan":6,"rowSpan":3},
               {"id":"tc","type":"tc","col":14,"row":3,"colSpan":3,"rowSpan":3}]}]}
             """);
@@ -160,8 +160,7 @@ public sealed class RuntimePersistenceTests
             // The preset has its own track sizes: they fit the portrait screen as they are.
             Assert.Equal(portrait.Id, layout.ScreenProfileId);
             Assert.True(layout.HasTracks);
-            Assert.Equal(11, layout.GridCols);
-            Assert.Equal(9, layout.GridRows);
+            Assert.Equal((DashTracks.Cols, DashTracks.Rows), (layout.GridCols, layout.GridRows));
             Assert.NotEmpty(layout.Pages[0].Widgets);
             Assert.True(DashLayoutValidator.IsValid(layout));
         }
@@ -786,7 +785,7 @@ public sealed class RuntimePersistenceTests
                       "widgets": [
                         {
                           "id": "gear",
-                          "type": "gear_speed",
+                          "type": "gear",
                           "col": 0,
                           "row": 1,
                           "colSpan": 4,
@@ -861,7 +860,7 @@ public sealed class RuntimePersistenceTests
                       "id": "main",
                       "name": "Main",
                       "widgets": [
-                        { "id": "bad", "type": "gear_speed", "col": 19, "row": 11, "colSpan": 2, "rowSpan": 2 }
+                        { "id": "bad", "type": "gear", "col": 19, "row": 11, "colSpan": 2, "rowSpan": 2 }
                       ]
                     }
                   ]
@@ -960,11 +959,10 @@ public sealed class RuntimePersistenceTests
             Assert.Equal(12, layout.GridRows);
             Assert.True(DashLayoutValidator.IsValid(layout));
 
-            // A zoned dash moves onto its own track sizes, which say nothing about its screen: it takes the default.
+            // A zoned dash moves onto the fixed grid, which says nothing about its screen: it takes the default.
             DashLayout zoned = runtime.DashLayouts.Single(item => item.Id == "zoned");
             Assert.Equal(ScreenProfileCatalog.DefaultId, zoned.ScreenProfileId);
-            Assert.True(zoned.HasTracks);
-            Assert.Equal(11, zoned.GridCols);
+            Assert.True(DashTracks.IsFixed(zoned));
         }
         finally
         {
@@ -1019,8 +1017,7 @@ public sealed class RuntimePersistenceTests
             runtime.SetDashScreenProfile(layout, portrait);
 
             Assert.Equal("portrait-480x854", layout.ScreenProfileId);
-            Assert.Equal(11, layout.GridCols);
-            Assert.Equal(9, layout.GridRows);
+            Assert.Equal((DashTracks.Cols, DashTracks.Rows), (layout.GridCols, layout.GridRows));
             Assert.Equal(widgets, layout.Pages.Sum(page => page.Widgets.Count));
             Assert.True(DashLayoutValidator.IsValid(layout));
         }
@@ -1085,7 +1082,7 @@ public sealed class RuntimePersistenceTests
 
             // A new dash keeps its tracks at any size: the profile names the screen, never the grid.
             Assert.Equal("landscape-1024x600", created.ScreenProfileId);
-            Assert.Equal(DashTracks.DefaultCols(), created.ColSizes);
+            Assert.Equal(DashTracks.FixedCols(), created.ColSizes);
             Assert.Equal((DashTracks.Cols, DashTracks.Rows), (created.GridCols, created.GridRows));
             Assert.Equal("gear", Assert.Single(Assert.Single(created.Pages).Widgets).Type);
             Assert.Equal(("Wide", "Race"), (created.Name, created.Category));

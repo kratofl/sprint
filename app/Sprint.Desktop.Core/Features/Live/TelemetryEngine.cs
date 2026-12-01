@@ -77,8 +77,8 @@ public sealed class TelemetryEngine : IDisposable
     // ("go back to the session best") and has to be distinguishable from "nothing asked".
     private StrongBox<DeltaReference?>? _planReferenceRequest;
 
-    // Boxed for the same reason: null ("history has no best here") is a request too.
-    private StrongBox<StoredBestLap?>? _storedBestRequest;
+    // Boxed for the same reason: null ("history has nothing here") is a request too.
+    private StrongBox<StoredLapFigures?>? _storedFiguresRequest;
     private EngineSnapshot _snapshot;
     private TelemetryConnectionState _prevState = TelemetryConnectionState.Disconnected;
 
@@ -125,12 +125,12 @@ public sealed class TelemetryEngine : IDisposable
         Interlocked.Exchange(ref this._planReferenceRequest, new StrongBox<DeltaReference?>(reference));
 
     /// <summary>
-    /// Hands the reader thread the stored all-time best for the context being driven (looked up
-    /// outside the telemetry loop, from Sprint's lap history), or null when history has none.
-    /// Safe to call from any thread; the tracker stays single-owner.
+    /// Hands the reader thread what lap history holds for the context being driven (the all-time
+    /// best and the usual fuel per lap, looked up outside the telemetry loop), or null when it
+    /// holds nothing. Safe to call from any thread; the trackers stay single-owner.
     /// </summary>
-    public void RequestStoredBest(StoredBestLap? best) =>
-        Interlocked.Exchange(ref this._storedBestRequest, new StrongBox<StoredBestLap?>(best));
+    public void RequestStoredFigures(StoredLapFigures? figures) =>
+        Interlocked.Exchange(ref this._storedFiguresRequest, new StrongBox<StoredLapFigures?>(figures));
 
     /// <summary>
     /// Connect synchronously (so the first paint reflects the real link state) and
@@ -257,9 +257,10 @@ public sealed class TelemetryEngine : IDisposable
             this._delta.SetPlanReference(request.Value);
         }
 
-        if (Interlocked.Exchange(ref this._storedBestRequest, null) is { } storedBest)
+        if (Interlocked.Exchange(ref this._storedFiguresRequest, null) is { } stored)
         {
-            this._pace.SetStoredBest(storedBest.Value);
+            this._pace.SetStoredFigures(stored.Value);
+            this._usage.SetStoredFigures(stored.Value);
         }
 
         TelemetryStatus status = this._source.Status;

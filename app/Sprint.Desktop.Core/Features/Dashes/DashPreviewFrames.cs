@@ -108,6 +108,7 @@ public static class DashPreviewFrames
             FuelLastLapLiters = 2.58f,
             FuelThisLapLiters = 1.21f,
             FuelStintPerLapLiters = 2.55f,
+            FuelPerLapEstimateLiters = 2.6f,
         },
         Lap = new LapState
         {

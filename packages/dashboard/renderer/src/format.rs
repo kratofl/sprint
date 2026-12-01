@@ -259,14 +259,6 @@ pub fn format_fuel_per_lap(liters: f64, units: Units) -> String {
     to_fixed(units.fuel(liters), 2)
 }
 
-/// A planned fuel figure -> `0.00`, or `--` when nothing was planned (absent is not zero).
-pub fn format_fuel_per_lap_target(liters: Option<f64>, units: Units) -> String {
-    match liters {
-        Some(l) if l.is_finite() => format_fuel_per_lap(l, units),
-        _ => "--".to_owned(),
-    }
-}
-
 /// Front brake bias as a percentage with one decimal, from the frame's rear 0-1 fraction.
 pub fn format_front_brake_bias(rear_fraction: f64) -> String {
     to_fixed((1.0 - rear_fraction) * 100.0, 1)
@@ -439,14 +431,6 @@ mod tests {
         assert_eq!(format_fuel_per_lap(2.756, Units::Metric), "2.76");
         assert_eq!(format_fuel(42.5, Units::Imperial), "11.2"); // US gallons
         assert_eq!(format_fuel_per_lap(2.756, Units::Imperial), "0.73");
-    }
-
-    #[test]
-    fn format_fuel_per_lap_target_distinguishes_no_plan_from_plan_for_0() {
-        assert_eq!(format_fuel_per_lap_target(None, Units::Metric), "--");
-        assert_eq!(format_fuel_per_lap_target(Some(0.0), Units::Metric), "0.00");
-        assert_eq!(format_fuel_per_lap_target(Some(2.4), Units::Metric), "2.40");
-        assert_eq!(format_fuel_per_lap_target(Some(2.4), Units::Imperial), "0.63");
     }
 
     #[test]

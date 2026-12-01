@@ -7,7 +7,8 @@ namespace Sprint.Desktop.Features.Dashes;
 /// Rewrites retired widget types on saved layouts so older dashes keep working after the catalog
 /// drops them: each becomes the single-value widget that shows what its old setting picked (a
 /// <c>lap_time</c> showing the last lap becomes <c>last_lap</c>), and the setting goes. Settings
-/// Sprint took back go too: the gear and speed's alignment (it always centres), and a text
+/// Sprint took back go too: the gear and speed's alignment (it became the gear, which always
+/// centres, with its RPM and speed and without the pedal lines), and a text
 /// widget's binding to anything but who drives and where (live values have widgets of their own),
 /// which leaves it showing its own text. Runs before <see cref="DashLayoutValidator"/> (which
 /// rejects unknown types, and so the whole dash) on every page, the idle page and the pit
@@ -46,11 +47,13 @@ public static class DashWidgetTypeMigration
     }
 
     /// <summary>
-    /// The header has no successor, and the flag left the top bar spot (the flag bar shows flags
-    /// now), where a zoned dash would otherwise no longer validate.
+    /// The header and the regen (what the motor recovers, never the car's regen setting, which LMU
+    /// does not publish) have no successor, and the flag left the top bar spot (the flag bar shows
+    /// flags now), where a zoned dash would otherwise no longer validate.
     /// </summary>
     private static bool IsDropped(DashWidget widget, bool zoned) =>
         string.Equals(widget.Type, "header", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(widget.Type, "regen", StringComparison.OrdinalIgnoreCase) ||
         (zoned &&
             string.Equals(widget.Type, "flag", StringComparison.OrdinalIgnoreCase) &&
             DashTracks.InZonedBarSpot(widget));
@@ -102,7 +105,8 @@ public static class DashWidgetTypeMigration
             }, "channel"),
             // The surface/core switch became two widgets.
             "tyre_temp" => (ConfigString(widget, "channel") == "core" ? "tyre_core_temp" : "tyre_temp", "channel"),
-            "gear_speed" => (null, "align"),
+            // The gear and speed became the gear with its RPM and speed and no pedal lines.
+            "gear_speed" => ("gear", "align"),
             "text" => (null, ShowsIdentity(widget) ? null : "binding"),
             _ => (null, null),
         };
@@ -110,6 +114,12 @@ public static class DashWidgetTypeMigration
         bool changed = false;
         if (rewrite.Type is not null && !string.Equals(rewrite.Type, widget.Type, StringComparison.Ordinal))
         {
+            if (string.Equals(widget.Type, "gear_speed", StringComparison.OrdinalIgnoreCase))
+            {
+                widget.Config ??= [];
+                widget.Config["inputs"] = JsonSerializer.SerializeToElement("off");
+            }
+
             widget.Type = rewrite.Type;
             changed = true;
         }

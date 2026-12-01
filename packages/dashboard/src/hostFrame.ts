@@ -193,6 +193,7 @@ export function parseHostFrame(value: unknown): TelemetryFrame | null {
       fuelLastLap: numOrNull(car.fuelLastLapLiters),
       fuelThisLap: numOrNull(car.fuelThisLapLiters),
       fuelStintPerLap: numOrNull(car.fuelStintPerLapLiters),
+      fuelPerLapEstimate: numOrNull(car.fuelPerLapEstimateLiters),
     },
     tires: tires(value.tires),
     lap: {
@@ -331,6 +332,7 @@ export interface HostTelemetryFrame {
     inGarage: boolean | null; inPitLane: boolean | null; pitState: HostPitState | null; pitLimiter: boolean | null
     engineTorqueNewtonMeters: number | null; turboBoostPressure: number | null; headlights: boolean | null; wiperState: number | null
     fuelLastLapLiters: number | null; fuelThisLapLiters: number | null; fuelStintPerLapLiters: number | null
+    fuelPerLapEstimateLiters: number | null
   }
   tires: {
     position: HostTirePosition; tempInnerCelsius: number; tempMiddleCelsius: number; tempOuterCelsius: number; tempSurfaceCelsius: number
@@ -411,6 +413,7 @@ export function toHostFrame(frame: TelemetryFrame): HostTelemetryFrame {
       fuelLastLapLiters: car.fuelLastLap,
       fuelThisLapLiters: car.fuelThisLap,
       fuelStintPerLapLiters: car.fuelStintPerLap,
+      fuelPerLapEstimateLiters: car.fuelPerLapEstimate,
     },
     tires: frame.tires.flatMap((t) => {
       const position = tirePositionNames.get(t.position)

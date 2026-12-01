@@ -452,6 +452,9 @@ pub struct CarState {
     pub fuel_last_lap: Option<f64>,
     pub fuel_this_lap: Option<f64>,
     pub fuel_stint_per_lap: Option<f64>,
+    /// The fuel per lap to plan the rest of a race with: the session's clean laps weighed with
+    /// lap history (the host works it out); `None` until known.
+    pub fuel_per_lap_estimate: Option<f64>,
 }
 
 impl Default for CarState {
@@ -485,6 +488,7 @@ impl Default for CarState {
             fuel_last_lap: None,
             fuel_this_lap: None,
             fuel_stint_per_lap: None,
+            fuel_per_lap_estimate: None,
         }
     }
 }
@@ -914,6 +918,7 @@ fn narrow_car(f: Fields) -> CarState {
         fuel_last_lap: f.opt_num("fuelLastLapLiters"),
         fuel_this_lap: f.opt_num("fuelThisLapLiters"),
         fuel_stint_per_lap: f.opt_num("fuelStintPerLapLiters"),
+        fuel_per_lap_estimate: f.opt_num("fuelPerLapEstimateLiters").filter(|liters| *liters > 0.0),
     }
 }
 
@@ -1203,7 +1208,7 @@ fn utc_time_of_day(timestamp: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
-    const LAYOUT: &str = r#"{"id":"l1","name":"Layout","gridCols":20,"gridRows":12,"pages":[{"id":"p1","name":"P","widgets":[{"id":"w","type":"gear_speed","col":0,"row":0,"colSpan":4,"rowSpan":3,"config":{"corner":"rl"},"style":{"textColor":5}}]}]}"#;
+    const LAYOUT: &str = r#"{"id":"l1","name":"Layout","gridCols":20,"gridRows":12,"pages":[{"id":"p1","name":"P","widgets":[{"id":"w","type":"gear","col":0,"row":0,"colSpan":4,"rowSpan":3,"config":{"corner":"rl"},"style":{"textColor":5}}]}]}"#;
 
     fn scene(extra: &str) -> Result<Scene, String> {
         parse_scene(format!(r#"{{"layout":{LAYOUT},"width":800,"height":480{extra}}}"#).as_bytes())

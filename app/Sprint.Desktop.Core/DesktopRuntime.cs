@@ -424,8 +424,8 @@ public sealed class DesktopRuntime : IDesktopRuntime
             Mode = NormalizeDashMode(this.Settings.NewDashDefaults.Mode),
             GridCols = DashTracks.Cols,
             GridRows = DashTracks.Rows,
-            ColSizes = DashTracks.DefaultCols(),
-            RowSizes = DashTracks.DefaultRows(),
+            ColSizes = DashTracks.FixedCols(),
+            RowSizes = DashTracks.FixedRows(),
             Pages = [new DashPage { Id = "page-1", Name = "Page 1", Widgets = [DashTracks.DefaultGear()] }],
             Alerts = Clone(preset.Alerts),
         };
@@ -931,12 +931,7 @@ public sealed class DesktopRuntime : IDesktopRuntime
                     continue;
                 }
 
-                // Turn old widget stacks into groups, rewrite renamed widget types and move zoned
-                // dashes onto track sizes before validation, which would otherwise reject the layout;
-                // every dash wears the one flat look. Its variants' pages get the same, or validating
-                // them would reject the whole dash.
-                bool contentMigrated = DashWidgetStackMigration.Apply(layout) | DashWidgetTypeMigration.Apply(layout) | DashTracks.MigrateZoned(layout) | DashLooks.Flatten(layout);
-                contentMigrated |= DashVariants.Update(layout, shown => DashWidgetStackMigration.Apply(shown) | DashWidgetTypeMigration.Apply(shown) | DashLooks.Flatten(shown));
+                bool contentMigrated = DashMigrations.Apply(layout);
                 if (DashLayoutValidator.IsValid(layout))
                 {
                     bool migrated = contentMigrated;
@@ -1080,10 +1075,7 @@ public sealed class DesktopRuntime : IDesktopRuntime
                 continue;
             }
 
-            DashWidgetStackMigration.Apply(layout);
-            DashWidgetTypeMigration.Apply(layout);
-            DashTracks.MigrateZoned(layout);
-            DashLooks.Flatten(layout);
+            DashMigrations.Apply(layout);
             if (!DashLayoutValidator.IsValid(layout))
             {
                 continue;
@@ -1325,7 +1317,7 @@ public sealed class DesktopRuntime : IDesktopRuntime
                     Name = "Main",
                     Widgets =
                     [
-                        new DashWidget { Id = "gear", Type = "gear_speed", Col = 1, Row = 1, ColSpan = 7, RowSpan = 5 },
+                        new DashWidget { Id = "gear", Type = "gear", Col = 1, Row = 1, ColSpan = 7, RowSpan = 5 },
                         new DashWidget { Id = "lap", Type = "current_lap", Col = 9, Row = 1, ColSpan = 11, RowSpan = 3 },
                         new DashWidget { Id = "fuel", Type = "fuel", Col = 9, Row = 6, ColSpan = 11, RowSpan = 3 }
                     ]

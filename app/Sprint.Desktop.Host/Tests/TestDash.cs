@@ -12,7 +12,7 @@ internal static class TestDash
         GridCols = 20,
         GridRows = 12,
         IdlePage = Page("idle", "position"),
-        Pages = [Page("main", "gear_speed"), Page("second", "rpm_bar")],
+        Pages = [Page("main", "gear"), Page("second", "rpm_bar")],
     };
 
     private static DashPage Page(string id, string widgetType) => new()

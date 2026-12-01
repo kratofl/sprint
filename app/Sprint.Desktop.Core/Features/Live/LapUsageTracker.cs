@@ -1,4 +1,5 @@
 using Sprint.Desktop.Api.Telemetry;
+using Sprint.Desktop.Features.SessionPlanning;
 
 namespace Sprint.Desktop.Features.Live;
 
@@ -9,8 +10,9 @@ namespace Sprint.Desktop.Features.Live;
 /// lap seen whole counts: from the line, in the car, without a stop in the box or a refuel (which
 /// leave the top speed standing). The stint averages count clean laps only: no pit lane, no
 /// yellow, safety car or full course yellow. A stint starts over when the car stops in its box,
-/// stands in the garage or gets fuel; everything starts over on a new session. Out of the car a
-/// frame passes unchanged.
+/// stands in the garage or gets fuel; everything starts over on a new session. The fuel estimate
+/// weighs the session's clean laps with what lap history holds for the car and track
+/// (<see cref="SetStoredFigures"/>). Out of the car a frame passes unchanged.
 /// </summary>
 /// <remarks>Not thread-safe: <see cref="TelemetryEngine"/> calls it from its reader thread only.</remarks>
 public sealed class LapUsageTracker
@@ -19,6 +21,10 @@ public sealed class LapUsageTracker
     // not noise. LMU pours fuel in over seconds, so frame to frame a refuel barely shows.
     private const float RefuelLiters = 0.2f;
     private const float RefillEnergy = 0.5f;
+
+    // How many of the session's own laps lap history's median is worth in the fuel estimate: enough
+    // to carry the first laps, few enough that today's conditions soon lead.
+    private const int HistoryLapsWorth = 5;
 
     private readonly SessionWatch _session = new();
     private int? _lap;
@@ -41,6 +47,13 @@ public sealed class LapUsageTracker
     private readonly float?[] _tempLastLap = new float?[4];
     private readonly Stint _fuelStint = new();
     private readonly Stint _energyStint = new();
+
+    // The session's clean laps, across stops, for the fuel estimate.
+    private readonly Stint _sessionFuel = new();
+    private StoredLapFigures? _stored;
+
+    /// <summary>History's figures for the context being driven, or null when it has none (they apply only while that context is driven).</summary>
+    public void SetStoredFigures(StoredLapFigures? figures) => this._stored = figures;
 
     /// <summary>Returns <paramref name="frame"/> with what the laps used filled in. Never mutates the input.</summary>
     public TelemetryFrame Augment(TelemetryFrame frame)
@@ -65,6 +78,7 @@ public sealed class LapUsageTracker
                 FuelLastLapLiters = this._fuelLastLap,
                 FuelThisLapLiters = this._start is { } start && !this._lapRefuelled ? Math.Max(0, start.Fuel - fuel) : null,
                 FuelStintPerLapLiters = this._fuelStint.Average,
+                FuelPerLapEstimateLiters = this.FuelEstimate(frame.Session),
             },
             Energy = frame.Energy with
             {
@@ -160,6 +174,7 @@ public sealed class LapUsageTracker
         if (clean && this._fuelLastLap is float fuel)
         {
             this._fuelStint.Add(fuel);
+            this._sessionFuel.Add(fuel);
         }
 
         if (clean && this._energyLastLap is float energy)
@@ -227,7 +242,18 @@ public sealed class LapUsageTracker
             this.ForgetLastLap();
             this._fuelStint.Clear();
             this._energyStint.Clear();
+            this._sessionFuel.Clear();
         }
+    }
+
+    /// <summary>The session's clean laps weighed with history's median for this context; null with neither.</summary>
+    private float? FuelEstimate(SessionInfo session)
+    {
+        (double PerLap, int Laps) history = this._stored is { FuelPerLapLiters: double perLap, FuelLaps: int laps } stored && stored.AppliesTo(session)
+            ? (perLap, Math.Min(laps, HistoryLapsWorth))
+            : (0, 0);
+        int weight = history.Laps + this._sessionFuel.Laps;
+        return weight > 0 ? (float)((history.PerLap * history.Laps + this._sessionFuel.Total) / weight) : null;
     }
 
     /// <summary>What went from <paramref name="start"/> to <paramref name="end"/>; null for a reading the car does not have (0) or a rise.</summary>
@@ -257,6 +283,10 @@ public sealed class LapUsageTracker
         private int _laps;
 
         public float? Average => this._laps > 0 ? (float)(this._total / this._laps) : null;
+
+        public double Total => this._total;
+
+        public int Laps => this._laps;
 
         public void Add(float used)
         {

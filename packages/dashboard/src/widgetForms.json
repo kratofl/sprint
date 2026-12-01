@@ -1,16 +1,12 @@
 {
-  "unlabelled": ["battery_bar", "brake_bar", "brake_temp", "brake_temp_numbers", "class_gap_bar", "clutch_bar", "delta_bar", "fuel_bar", "fuel_ve_bar", "gap_bar", "gear", "gear_speed", "inputs_bar", "relative_bar", "rpm_bar", "sector_bar", "spotter_bar", "text", "throttle_bar", "tyre_avg", "tyre_brake_temp_numbers", "tyre_core_temp", "tyre_pressure", "tyre_temp", "tyre_temp_numbers", "tyre_wear_lap", "ve_bar"],
-  "unframed": ["brake_temp", "gear", "gear_speed", "text", "tyre_avg", "tyre_core_temp", "tyre_pressure", "tyre_temp", "tyre_wear_lap"],
+  "unlabelled": ["battery_bar", "brake_bar", "brake_temp", "brake_temp_numbers", "class_gap_bar", "clutch_bar", "delta_bar", "fuel_bar", "fuel_ve_bar", "gap_bar", "gear", "inputs_bar", "relative_bar", "rpm_bar", "sector_bar", "spotter_bar", "text", "throttle_bar", "tyre_avg", "tyre_brake_temp_numbers", "tyre_core_temp", "tyre_pressure", "tyre_temp", "tyre_temp_numbers", "tyre_wear_lap", "ve_bar"],
+  "unframed": ["brake_temp", "gear", "text", "tyre_avg", "tyre_core_temp", "tyre_pressure", "tyre_temp", "tyre_wear_lap"],
   "default": [{ "width": 80, "height": 44 }],
   "types": {
     "tyre": [
       { "name": "Large", "width": 130, "height": 105 },
       { "name": "Compact", "width": 130, "height": 70, "hides": "brake temperature" },
       { "name": "Small", "width": 64, "height": 70, "hides": "tread and brake temperature" }
-    ],
-    "gear_speed": [
-      { "name": "Large", "width": 80, "height": 150 },
-      { "name": "Small", "width": 50, "height": 50, "hides": "speed" }
     ],
     "gear": [{ "width": 50, "height": 50 }],
     "fuel_bar": [{ "width": 16, "height": 16 }],

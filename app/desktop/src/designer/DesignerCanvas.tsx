@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { EyeOff, Group, Plus } from 'lucide-react'
 import { DashCanvas, cellAt, drawnWidgets, gridLines, layoutRect, pageTree } from '@sprint/dashboard'
 import type { DashGroupNode, DashLayout, DashNode, DashPage, DashWidget, DashWidgetType, GridSpan, LayoutGrid, PixelRect } from '@sprint/dashboard'
@@ -18,8 +18,6 @@ import {
 } from '../views/DashesDomain'
 import { boundsOf, clickTarget, findNode, hiddenWidgets, nodeRect, parentGroup, selectionWidgets, setNodeRect, translateNodes } from './groupOps'
 import { DashLabels, DashOutline, type CanvasView } from './CanvasViews'
-import { GridGrips, type LineDrag } from './GridGrips'
-import { moveGridLine } from './layoutOps'
 import { nodeName } from './NodeLabel'
 import type { MenuAnchor } from '../shell/Menu'
 import type { Mutate } from './useDesignerDoc'
@@ -103,8 +101,7 @@ const box = (rect: PixelRect): CSSProperties => ({ left: rect.left, top: rect.to
  * widgets. Over a stack being worked on, tabs pick the layer to arrange (designer only; the wheel
  * shows its first layer). `shownPage` is the page as drawn here, with those layers showing.
  * `backdrop` draws instead of the dash (the pit limiter's stage), and nothing shows or goes in the
- * `covered` spans (the spots its yellow covers). With `resizeTracks`, grips on the bezel resize the
- * dash's columns and rows (`GridGrips`).
+ * `covered` spans (the spots its yellow covers).
  */
 export function DesignerCanvas({
   canvasRef,
@@ -134,7 +131,6 @@ export function DesignerCanvas({
   commit,
   backdrop,
   covered = [],
-  resizeTracks = false,
 }: {
   canvasRef: RefObject<HTMLDivElement | null>
   layout: DashLayout
@@ -171,29 +167,25 @@ export function DesignerCanvas({
   backdrop?: (width: number, height: number) => ReactNode
   /** Spans nothing is shown, hit-tested or dropped in. */
   covered?: readonly GridSpan[]
-  /** Whether grips on the bezel resize the dash's columns and rows (a dash with its own track sizes). */
-  resizeTracks?: boolean
 }) {
-  // A grid line being dragged moves on the canvas at once; the layout changes on release.
-  const [lineDrag, setLineDrag] = useState<LineDrag | null>(null)
-  const drawn = (lineDrag && moveGridLine(layout, lineDrag.axis, lineDrag.line, lineDrag.at)) || layout
   // Same fallback as the renderer's own cols/rows resolution: the overlay's grid must match what is drawn.
   const cols = layout.gridCols > 0 ? layout.gridCols : 20
   const rows = layout.gridRows > 0 ? layout.gridRows : 12
-  const pixels = (rect: GridRect): PixelRect => layoutRect(drawn, width, height, rect)
-  const cellOf = (pointer: PointerPos): { col: number; row: number } => cellAt(drawn, width, height, pointer.x, pointer.y)
+  const pixels = (rect: GridRect): PixelRect => layoutRect(layout, width, height, rect)
+  const cellOf = (pointer: PointerPos): { col: number; row: number } => cellAt(layout, width, height, pointer.x, pointer.y)
   // What the canvas shows and hit-tests: never a widget in a covered span.
   const inSight = (widget: DashWidget): boolean => !covered.some((span) => rectsIntersect(span, widget))
   const shownWidgets = drawnWidgets(shownPage).filter(inSight)
-  const shownLayout: DashLayout = layout.idlePage?.id === page.id ? { ...drawn, idlePage: shownPage } : { ...drawn, pages: drawn.pages.map((item) => (item.id === page.id ? shownPage : item)) }
-  const lines = gridLines(drawn, width, height)
+  const shownLayout: DashLayout = layout.idlePage?.id === page.id ? { ...layout, idlePage: shownPage } : { ...layout, pages: layout.pages.map((item) => (item.id === page.id ? shownPage : item)) }
+  const lines = gridLines(layout, width, height)
 
   const selectedNodes = selection.map((id) => findNode(tree, id)).filter((node): node is DashNode => node !== null)
   const single = selectedNodes.length === 1 ? selectedNodes[0] : undefined
   const selectionBounds = boundsOf(selectionWidgets(tree, selection))
 
-  const startDrag = (state: DragState, event: ReactPointerEvent<HTMLElement>): void => {
-    event.currentTarget.setPointerCapture(event.pointerId)
+  /** Starts a drag with the pointer held by `holder`, which must stay mounted until it ends. */
+  const startDrag = (state: DragState, event: ReactPointerEvent<HTMLElement>, holder: HTMLElement): void => {
+    holder.setPointerCapture(event.pointerId)
     setDragState(state)
   }
 
@@ -209,14 +201,17 @@ export function DesignerCanvas({
     const start = boundsOf(selectionWidgets(tree, ids))
     if (!start) return
     const pointer = relativePointerPos(event, canvasRef.current)
-    startDrag({ kind: 'moving', ids, start, pointerStart: pointer, pointer, alt: event.altKey }, event)
+    startDrag({ kind: 'moving', ids, start, pointerStart: pointer, pointer, alt: event.altKey }, event, event.currentTarget)
   }
 
   const onHandleDown = (node: DashNode, start: GridRect, handle: ResizeHandle, event: ReactPointerEvent<HTMLElement>): void => {
     event.stopPropagation()
     if (!canvasRef.current || event.button !== 0) return
     const pointer = relativePointerPos(event, canvasRef.current)
-    startDrag({ kind: 'resizing', id: node.id, handle, start, pointerStart: pointer, pointer }, event)
+    // The handle unmounts as the drag starts (the selection hides while dragging) and its capture
+    // would go with it: the canvas holds the pointer, or the drag stops at the canvas's edge and
+    // misses the release.
+    startDrag({ kind: 'resizing', id: node.id, handle, start, pointerStart: pointer, pointer }, event, canvasRef.current)
   }
 
   const continueDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -341,11 +336,11 @@ export function DesignerCanvas({
       }}
     >
       {view === 'outline' ? (
-        <DashOutline layout={drawn} page={shownPage} width={width} height={height} />
+        <DashOutline layout={layout} page={shownPage} width={width} height={height} />
       ) : (
         <>
           {backdrop ? backdrop(width, height) : <DashCanvas layout={shownLayout} frame={frame} width={width} height={height} pageId={page.id} idle={isIdlePage} />}
-          <DashLabels view={view} layout={drawn} page={shownPage} width={width} height={height} />
+          <DashLabels view={view} layout={layout} page={shownPage} width={width} height={height} />
         </>
       )}
       {showGrid && view !== 'outline' && (
@@ -358,7 +353,6 @@ export function DesignerCanvas({
           ))}
         </div>
       )}
-      {resizeTracks && layout.colSizes && layout.rowSizes && <GridGrips layout={drawn} width={width} height={height} drag={lineDrag} onDrag={setLineDrag} commit={commit} />}
       {swapTargets.map((item) => (
         <div key={item.id} className="designer-swap-target" style={box(pixels(item))} />
       ))}

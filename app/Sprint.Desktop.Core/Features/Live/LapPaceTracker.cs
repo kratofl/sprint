@@ -4,12 +4,20 @@ using Sprint.Desktop.Features.SessionPlanning;
 namespace Sprint.Desktop.Features.Live;
 
 /// <summary>
-/// The fastest valid lap Sprint's lap history holds for one track and car, as handed to
-/// <see cref="LapPaceTracker"/> from outside the telemetry loop. <see cref="Car"/> is the car's
-/// name as history files it (<see cref="CarNames.Of"/>), so a best only applies to the context it
-/// was looked up for.
+/// What Sprint's lap history holds for one track and car, as handed to <see cref="LapPaceTracker"/>
+/// and <see cref="LapUsageTracker"/> from outside the telemetry loop: the fastest valid lap, and the
+/// median fuel per lap with how many laps it rests on (each null when history has none).
+/// <see cref="Car"/> is the car's name as history files it (<see cref="CarNames.Of"/>), so the
+/// figures only apply to the context they were looked up for.
 /// </summary>
-public sealed record StoredBestLap(string Game, string Track, string Car, double Seconds);
+public sealed record StoredLapFigures(string Game, string Track, string Car, double? BestLapSeconds, double? FuelPerLapLiters, int FuelLaps)
+{
+    /// <summary>Whether these are the figures for the context <paramref name="session"/> is in.</summary>
+    public bool AppliesTo(SessionInfo session) =>
+        string.Equals(this.Game, session.Game, StringComparison.Ordinal)
+        && string.Equals(this.Track, session.Track, StringComparison.Ordinal)
+        && string.Equals(this.Car, CarNames.Of(session), StringComparison.Ordinal);
+}
 
 /// <summary>
 /// The player's pace from their own laps: the average of the last five and the last ten valid
@@ -18,7 +26,7 @@ public sealed record StoredBestLap(string Game, string Track, string Car, double
 /// the lap number goes up, then the last lap time changes (LMU's scoring can lag the lap number by
 /// a frame or lead it), with the validity the lap had at the line. The averages start over on a
 /// new session; the laps driven count towards the all-time best until the game, track or car
-/// changes, because the stored best is looked up only then (<see cref="StoredBestLapDelivery"/>).
+/// changes, because the stored best is looked up only then (<see cref="StoredLapFiguresDelivery"/>).
 /// </summary>
 /// <remarks>Not thread-safe: <see cref="TelemetryEngine"/> calls it from its reader thread only.</remarks>
 public sealed class LapPaceTracker
@@ -27,7 +35,7 @@ public sealed class LapPaceTracker
 
     private readonly Queue<double> _validLaps = new();
     private readonly SessionWatch _session = new();
-    private StoredBestLap? _storedBest;
+    private StoredLapFigures? _stored;
 
     // The fastest valid lap driven in this game, track and car (the context), across sessions.
     private (string Game, string Track, string Car)? _context;
@@ -40,8 +48,8 @@ public sealed class LapPaceTracker
     private double? _takenLapTime;
     private bool? _awaitingValid;
 
-    /// <summary>The stored best for the context being driven, or null when history has none (applied only while that context is driven).</summary>
-    public void SetStoredBest(StoredBestLap? best) => this._storedBest = best;
+    /// <summary>History's figures for the context being driven, or null when it has none (its best applies only while that context is driven).</summary>
+    public void SetStoredFigures(StoredLapFigures? figures) => this._stored = figures;
 
     /// <summary>Returns <paramref name="frame"/> with the averages and the all-time best filled in. Never mutates the input.</summary>
     public TelemetryFrame Augment(TelemetryFrame frame)
@@ -54,12 +62,7 @@ public sealed class LapPaceTracker
             this.Observe(frame.Lap);
         }
 
-        double? stored = this._storedBest is { } best
-            && string.Equals(best.Game, frame.Session.Game, StringComparison.Ordinal)
-            && string.Equals(best.Track, frame.Session.Track, StringComparison.Ordinal)
-            && string.Equals(best.Car, CarNames.Of(frame.Session), StringComparison.Ordinal)
-            ? best.Seconds
-            : null;
+        double? stored = this._stored is { } figures && figures.AppliesTo(frame.Session) ? figures.BestLapSeconds : null;
         double? gameBest = frame.Lap.BestLapTime > 0 ? frame.Lap.BestLapTime : null;
         return frame with
         {
@@ -123,7 +126,7 @@ public sealed class LapPaceTracker
     }
 
     // A frame that cannot name its context (the game still loading) keeps the one before, as
-    // StoredBestLapDelivery does.
+    // StoredLapFiguresDelivery does.
     private void FollowContext(SessionInfo session)
     {
         if (string.IsNullOrWhiteSpace(session.Game) || string.IsNullOrWhiteSpace(session.Track) || string.IsNullOrWhiteSpace(session.Car))

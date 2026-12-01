@@ -182,10 +182,16 @@ setting changes on the next poll.
   (`PlanTargetDelivery.ResolveReferences`) and the latch only reads what was found, so until a poll has
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
-  `fuel_target` binds to the planned value, not actual consumption — a target that follows the burn
-  can never be missed. In a race without a plan it shows what reaches the flag instead: the tank
-  plus a full one per stop the game's strategy still plans, over the laps left (renderer
-  `fuel_to_flag`); the `target.fuelPerLapLiters` binding itself stays the plan's.
+  `fuel_target` is a signed delta, never the burn itself — a target that follows the burn can never
+  be missed. In a race it is the litres to spare (or short) at the flag on the stops the game's
+  strategy still plans, a full tank each, at the usual burn (renderer `fuel_margin`): between stops
+  it holds steady while the pace does, where a per-lap figure over the laps left climbs whenever
+  the driver saves. A stop that puts in less than a full tank lowers it by the difference. LMU
+  publishes the number of stops but not what its strategy puts in at each. Elsewhere it is the last
+  lap against the plan's `target.fuelPerLapLiters`.
+- **The usual burn weighs today with history.** `car.fuelPerLapEstimateLiters` is the session's
+  clean laps weighed with the lap-history median for the car and track, which counts as up to five
+  laps (`LapUsageTracker`); the refuel and the fuel target read it.
 
 ## Results import
 

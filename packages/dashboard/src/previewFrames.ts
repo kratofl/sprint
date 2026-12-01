@@ -84,6 +84,7 @@ function baseFrame(): TelemetryFrame {
       fuelLastLap: 2.58,
       fuelThisLap: 1.21,
       fuelStintPerLap: 2.55,
+      fuelPerLapEstimate: 2.6,
     },
     tires: [
       { position: TirePosition.FrontLeft, tempInner: 84, tempMiddle: 86, tempOuter: 88, tempSurface: 86, tempCore: 90, pressureKPa: 165, wearPercent: 12, compound: 'Medium', brakeTemp: 420, optimalTemp: 85, wearLastLap: 0.9, avgTempLastLap: 85, flat: false, detached: false },

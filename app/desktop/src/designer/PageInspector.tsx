@@ -7,7 +7,6 @@ import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import { InlineName } from '../shell/InlineName'
 import { clearPage, deletePage, removeIdlePage, renamePage } from '../views/DashesDomain'
 import { SESSIONS, setEverySession, setPageJump, showsEverywhere, toggleShowIn } from './pageModes'
-import { evenTracks } from './layoutOps'
 import type { Mutate } from './useDesignerDoc'
 
 type Apply = (mutate: Mutate, group?: string) => boolean
@@ -51,7 +50,6 @@ export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layo
       {isIdlePage ? (
         <>
           <p className="field-hint">Shown while you are in the menus or the garage.</p>
-          <GridGroup layout={layout} apply={apply} />
         </>
       ) : (
         <>
@@ -101,7 +99,6 @@ export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layo
             </div>
             <p className="field-hint designer-jump-hint">{jump.hint}</p>
           </div>
-          <GridGroup layout={layout} apply={apply} />
         </>
       )}
 
@@ -129,25 +126,6 @@ export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layo
         <p className="field-hint">Clear removes its widgets; the page stays. Undo brings either back.</p>
       </div>
     </aside>
-  )
-}
-
-/** The grid every page of the dash shares: the bezel's grips size each column and row; these even them all out. None on an older, even-grid dash. */
-function GridGroup({ layout, apply }: { layout: DashLayout; apply: Apply }) {
-  if (!layout.colSizes || !layout.rowSizes) return null
-  return (
-    <div className="designer-group">
-      <h3 className="designer-group-title">Grid</h3>
-      <p className="field-hint">{`${layout.gridCols} × ${layout.gridRows} on every page. Drag the grips on the frame to size a column or row.`}</p>
-      <div className="designer-button-row">
-        <button type="button" className="button subtle small" disabled={evenTracks(layout, 'cols') === null} onClick={() => apply((current) => evenTracks(current, 'cols'))}>
-          Even columns
-        </button>
-        <button type="button" className="button subtle small" disabled={evenTracks(layout, 'rows') === null} onClick={() => apply((current) => evenTracks(current, 'rows'))}>
-          Even rows
-        </button>
-      </div>
-    </div>
   )
 }
 
