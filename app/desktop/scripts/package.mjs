@@ -74,7 +74,8 @@ const built = await build({
     asar: true,
     // The published host is a native binary; asar would make it unexecutable.
     extraResources: [{ from: 'resources/host', to: 'host' }],
-    // Nothing native to rebuild against Electron's headers.
+    // Nothing native to rebuild against Electron's headers. Keep it off: the root package.json
+    // overrides tar to 8, whose API node-gyp 12 (the rebuild's header download) cannot use.
     npmRebuild: false,
     win: { target: 'nsis', icon: beta ? 'resources/icon-beta.ico' : 'resources/icon.ico' },
     // One click, per user, no admin prompt: installs to %LocalAppData%\Programs\@sprintdesktop
