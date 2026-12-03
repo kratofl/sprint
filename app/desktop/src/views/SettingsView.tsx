@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, Palette, Pencil, RefreshCw, Search, SlidersHorizontal, User } from 'lucide-react'
+import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, Paintbrush, Palette, Pencil, RefreshCw, Search, SlidersHorizontal, User } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { Account, CloudState, CloudStorageMode, LiveUplink, LiveUplinkStatus, SprintCommand, SyncDirection, SyncReport, UpdateStatus } from '../bridge'
 import { syncReportText } from '../onboarding/summary'
@@ -20,7 +20,7 @@ import '../pitwall/PitWall.css'
 import { COLOUR_LIMIT_ROWS, COLOUR_PREVIEW_FRAME, COLOUR_PREVIEW_LAYOUT, COLOUR_PREVIEW_TYRES, THEME_DETAIL, colourLimitText, stepColourLimit } from './ColoursDomain'
 import type { ColourMark } from './ColoursDomain'
 import { ScaledDash } from './ScaledDash'
-import { CHANNELS, DELTA_BASELINES, UNITS, parseSettings, sectionMatches } from './SettingsDomain'
+import { CHANNELS, DELTA_BASELINES, LOGOS, UNITS, parseSettings, sectionMatches } from './SettingsDomain'
 import type { AppSettings, UpdateChannel } from './SettingsDomain'
 import { TRACE_EXPIRY_DAYS, lapsText, parseStorageInfo, sizeText } from './SettingsStorage'
 import type { StorageInfo } from './SettingsStorage'
@@ -28,6 +28,11 @@ import { parseUpdatesInfo } from './SettingsUpdates'
 import type { UpdatesInfo } from './SettingsUpdates'
 import { Switch } from '../shell/Switch'
 import { ListRow, SettingsList, type ControlLabels } from './SettingsLayout'
+import { currentBuild } from '../shell/BuildMark'
+import iconStable from '../../resources/icon.png'
+import iconBeta from '../../resources/icon-beta.png'
+import iconDev from '../../resources/icon-dev.png'
+import { markFor, type RunningBuild, type SprintMark } from '../shell/build'
 
 type Send = (command: SprintCommand) => Promise<void>
 
@@ -65,6 +70,7 @@ export function SettingsView({
   }
 
   const settings = parseSettings(runtime.sprint.settings)
+  const build = currentBuild(runtime.sprint)
   const updatesInfo = parseUpdatesInfo(runtime.sprint)
   const storageInfo = parseStorageInfo(runtime.sprint)
   const sprintWeb = runtime.sprint.features.sprintWeb
@@ -75,6 +81,7 @@ export function SettingsView({
     driver: settings.driverName || undefined,
     general: UNITS.find((option) => option.id === settings.units)?.label,
     colours: settings.colours.theme,
+    appearance: LOGOS.find((option) => option.mark === markFor(build, settings.logo))?.label,
     updates: updateStatus.kind === 'available' ? 'Update' : updatesInfo?.version,
     storage: storageInfo ? sizeText(storageInfo.traceBytes) : undefined,
     web: account.signedIn ? 'Connected' : 'Off',
@@ -91,6 +98,7 @@ export function SettingsView({
         </>
       )}
       {shown.id === 'colours' && <ColoursGroup colours={settings.colours} units={settings.units} send={send} />}
+      {shown.id === 'appearance' && <AppearanceGroup settings={settings} build={build} send={send} />}
       {shown.id === 'updates' && <UpdatesGroup info={updatesInfo} channel={settings.updateChannel} status={updateStatus} send={send} />}
       {shown.id === 'storage' && storageInfo && <StorageGroup info={storageInfo} send={send} />}
       {shown.id === 'web' && <CloudGroup account={account} cloud={runtime.sprint.cloud} send={send} onSetUp={onSetUpCloud} />}
@@ -100,7 +108,7 @@ export function SettingsView({
 }
 
 /** The sections, each a page; Storage only once the host reports it, Account & sync only with Sprint web on. */
-type SettingsSection = 'driver' | 'general' | 'colours' | 'updates' | 'storage' | 'web'
+type SettingsSection = 'driver' | 'general' | 'colours' | 'appearance' | 'updates' | 'storage' | 'web'
 
 type SectionEntry = { id: SettingsSection; group: string; label: string; icon: typeof User; keywords: string }
 
@@ -109,6 +117,7 @@ const SECTIONS: ReadonlyArray<SectionEntry> = [
   { id: 'driver', group: 'You', label: 'Driver', icon: User, keywords: 'name race number' },
   { id: 'general', group: 'Dash & wheel', label: 'General', icon: SlidersHorizontal, keywords: 'units metric imperial delta session best fastest reset preferences' },
   { id: 'colours', group: 'Dash & wheel', label: 'Colours', icon: Palette, keywords: 'theme cold good warm hot tyres brakes temperatures' },
+  { id: 'appearance', group: 'App', label: 'Appearance', icon: Paintbrush, keywords: 'logo icon mark colour dev beta normal taskbar' },
   { id: 'updates', group: 'App', label: 'Updates', icon: Download, keywords: 'version channel stable pre-release beta check install' },
   { id: 'storage', group: 'App', label: 'Storage', icon: HardDrive, keywords: 'telemetry laps disk space delete old' },
   { id: 'web', group: 'Sprint web', label: 'Account & sync', icon: Cloud, keywords: 'sprint web account sign in sync cloud server live' },
@@ -309,6 +318,49 @@ function DashGroup({ settings, send }: { settings: AppSettings; send: Send }) {
           <Choice labels={labels} value={settings.deltaBaseline} options={DELTA_BASELINES} onPick={(deltaBaseline) => void send({ type: 'settings.update', deltaBaseline })} />
         )}
       </ListRow>
+    </SettingsList>
+  )
+}
+
+/** Each mark as the app icon it puts on the window and taskbar. */
+const APP_ICONS: Record<SprintMark, string> = { stable: iconStable, beta: iconBeta, dev: iconDev }
+
+/**
+ * How Sprint looks: which mark it wears in the sidebar, the designer and as the window's taskbar
+ * icon, as the app icons themselves: the picked one ringed with a check on its corner. Until the
+ * driver picks one, the running build's own is the one picked; picking the build's own again
+ * clears the pick (null), so it follows the build once more.
+ */
+function AppearanceGroup({ settings, build, send }: { settings: AppSettings; build: RunningBuild | null; send: Send }) {
+  const shown = markFor(build, settings.logo)
+  const own = markFor(build, null)
+  return (
+    <SettingsList title="Logo" footer="Your build's own is picked until you choose another.">
+      <div className="settings-logos" role="radiogroup" aria-label="Logo">
+        {LOGOS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={shown === option.mark}
+            className="settings-logo"
+            onClick={() => {
+              const logo = option.mark === own ? null : option.id
+              if (logo !== settings.logo) void send({ type: 'settings.update', logo })
+            }}
+          >
+            <span className="settings-logo-icon">
+              <img src={APP_ICONS[option.mark]} alt="" />
+              {shown === option.mark && (
+                <span className="settings-logo-check" aria-hidden="true">
+                  <Check size={10} strokeWidth={3} />
+                </span>
+              )}
+            </span>
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
     </SettingsList>
   )
 }

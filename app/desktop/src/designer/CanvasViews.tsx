@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { drawnWidgets, gridLines, layoutRect, pageTree, type DashLayout, type DashPage, type GridSpan } from '@sprint/dashboard'
+import { drawnWidgets, gridLines, layoutRect, nodeWidgets, pageTree, type DashLayout, type DashPage, type GridSpan } from '@sprint/dashboard'
 import { widgetName } from '../views/DashesDomain'
 import { flattenTree, nodeRect } from './groupOps'
 import { emptyCells } from './layoutOps'
@@ -57,15 +57,20 @@ function FreeCells({ layout, page, width, height }: LayerProps) {
  */
 export function DashOutline({ layout, page, width, height }: LayerProps) {
   const box = boxOf(layout, page, width, height)
+  // A group is framed while one of its widgets is drawn; a stack's layers are named by its tabs instead.
+  const drawn = drawnWidgets(page)
+  const stackIds = new Set((page.groups ?? []).filter((group) => group.mode === 'oneAtATime').map((group) => group.id))
   const groups = flattenTree(pageTree(page)).flatMap((node) => {
     if (node.kind !== 'group' || node.group.mode !== 'together') return []
+    if (node.group.parent !== undefined && stackIds.has(node.group.parent)) return []
+    if (!nodeWidgets(node).some((widget) => drawn.includes(widget))) return []
     const rect = nodeRect(node)
     return rect ? [{ id: node.id, name: node.group.name, rect }] : []
   })
   return (
     <div className="designer-canvas-layer designer-outline" style={{ width, height }} aria-hidden="true">
       <FreeCells layout={layout} page={page} width={width} height={height} />
-      {drawnWidgets(page).map((widget) => {
+      {drawn.map((widget) => {
         const Icon = widgetIcon(widget.type)
         const upright = isUpright(layout, page, width, height, widget)
         // A region one short row high (the top row) has no room for its size.

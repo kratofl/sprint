@@ -179,6 +179,9 @@ are not.
   stack starts; the wheel's Next/Previous layer buttons move the host's per-device pick
   (`DashPageCycle.LayersOf`), which reaches the renderer as the scene's `layers` (stack id → layer
   id), read live like `pageId`. The renderer takes it in `drawn_widgets_with` and stays free of input.
+  A layer with no widget never blanks a stack: `shown_child` (and `shownChild` in `groups.ts`)
+  shows the first layer that has some instead, so an empty layer the designer just added, or made
+  first, leaves the wheel as it was.
 - **The display list is the tested seam.** Layout, values, colors and clips are asserted on
   `DrawOp`s, without drawing a pixel; only what the raster adds (box snapping, radii, borders,
   text coverage) is tested on pixels. Put new behaviour where a display-list test can see it.
@@ -250,6 +253,28 @@ are not.
   turns a scene into pixels, and the editor needs those answers itself while editing (swatches, the
   selection overlay that must line up to the pixel, the group tree). Each Rust module's tests are
   ported from the TypeScript ones; a change to one side is a change to both, tests included.
+
+## Versions
+
+A dash's version for a device, game, class or car stores only what it changes of what its scope
+inherits, never a copy, so a later change to the dash reaches every version.
+
+- **Shape.** `variants: [{ scope, changes }]`. Per page by id: removed item ids, changed or added
+  items (whole), the order and page settings that differ. Also added or removed pages, page order,
+  an idle page of its own, and lap review and pit limiter (whole). Never the grid: a version draws
+  on its dash's. Files from before this held whole copies; `DashMigrations` turns them into
+  changes on load, and older Sprint builds cannot read the new shape.
+- **Chain.** A scope shows the dash with every matching version applied, least specific first (the
+  host's rank). A car's version sits on its class's, which sits on the dash. Host
+  (`DashVariants.For`) and designer (`scopeView`) must agree;
+  `app/Sprint.Desktop.Tests/Fixtures/dash-variant-changes.json` pins both.
+- **Doesn't fit.** An inherited widget that overlaps one of the version's own is left out of that
+  scope; the version's own always win. The wheel simply does not draw it, and editing the dash is
+  never blocked. The designer lists it to place or leave out. An edit in the scope never takes a
+  left-out widget as removed: only ids the driver removed count.
+- **Ids.** A widget, group or page made in any scope takes an id no page of the dash or its versions
+  uses (designer `withIdsInUse`, host `NextWidgetId`). Otherwise a version's added widget and a
+  later one in the dash could share an id and be taken for the same.
 
 ## Checking a change
 

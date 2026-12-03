@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { nextZoomFactor, readSavedZoom, zoomStepFor } from './uiZoom'
+import { nextZoomFactor, readUiZoom, zoomStepFor } from './uiZoom'
 
 const key = (key: string, mods: { control?: boolean; meta?: boolean; alt?: boolean } = {}) => ({
   type: 'keyDown' as const,
@@ -35,10 +35,10 @@ test('zoom walks the presets and stops at 50% and 200%', () => {
   assert.equal(nextZoomFactor(1.75, 'reset'), 1)
 })
 
-test('the saved zoom is read back, and anything unusable is 100%', () => {
-  assert.equal(readSavedZoom('{"factor":1.25}'), 1.25)
-  assert.equal(readSavedZoom(null), 1)
-  assert.equal(readSavedZoom('not json'), 1)
-  assert.equal(readSavedZoom('{"factor":5}'), 1)
-  assert.equal(readSavedZoom('{"factor":"1.25"}'), 1)
+test('the zoom comes from the host\'s settings, and anything unusable is 100%', () => {
+  assert.equal(readUiZoom({ settings: { uiZoom: 1.25 } }), 1.25)
+  assert.equal(readUiZoom(null), 1)
+  assert.equal(readUiZoom({ settings: {} }), 1)
+  assert.equal(readUiZoom({ settings: { uiZoom: 5 } }), 1)
+  assert.equal(readUiZoom({ settings: { uiZoom: '1.25' } }), 1)
 })

@@ -53,6 +53,23 @@ test('a stack draws its shown layer, else its first child, and nothing under a h
   assert.deepEqual(drawnWidgets(withGroup('two', { hidden: true })).map((item) => item.id), [])
 })
 
+test('a stack showing an empty layer draws the first layer that holds widgets instead', () => {
+  const page: DashPage = {
+    id: 'p',
+    name: 'P',
+    widgets: [widget('b', 'two')],
+    groups: [
+      { id: 'stack', name: 'Stack', mode: 'oneAtATime', shownFirst: 'empty' },
+      { id: 'one', name: 'One', mode: 'together', parent: 'stack' },
+      { id: 'two', name: 'Two', mode: 'together', parent: 'stack' },
+      { id: 'empty', name: 'Empty', mode: 'together', parent: 'stack' },
+    ],
+  }
+  assert.deepEqual(drawnWidgets(page).map((item) => item.id), ['b'], 'shown first is empty')
+  const noShownFirst: DashPage = { ...page, groups: page.groups?.map((group) => (group.id === 'stack' ? { ...group, shownFirst: undefined } : group)) }
+  assert.deepEqual(drawnWidgets(noShownFirst).map((item) => item.id), ['b'], 'the first layer is empty')
+})
+
 test('only widgets in different layers of one stack may overlap', () => {
   const page: DashPage = {
     id: 'p',

@@ -3,23 +3,24 @@ import sprintMark from '../assets/sprint-mark.svg'
 import sprintMarkBeta from '../assets/sprint-mark-beta.svg'
 import sprintMarkDev from '../assets/sprint-mark-dev.svg'
 import { parseUpdatesInfo } from '../views/SettingsUpdates'
-import { describeBuild, type RunningBuild } from './build'
+import { describeBuild, type RunningBuild, type SprintMark } from './build'
 
 /** The build this window runs: Vite's dev flag and branch, else the host's version. Null until a packaged build's version is known. */
 export const currentBuild = (sprint: SprintState | null): RunningBuild | null =>
   describeBuild(import.meta.env.DEV, __SPRINT_DEV_BRANCH__, sprint ? (parseUpdatesInfo(sprint)?.version ?? null) : null)
 
-const MARKS: Record<RunningBuild['kind'], { src: string; alt: string }> = {
-  development: { src: sprintMarkDev, alt: 'Sprint, development build' },
-  'pre-release': { src: sprintMarkBeta, alt: 'Sprint beta' },
+/** Each mark's picture and name. */
+export const MARKS: Record<SprintMark, { src: string; alt: string }> = {
+  dev: { src: sprintMarkDev, alt: 'Sprint, development build' },
+  beta: { src: sprintMarkBeta, alt: 'Sprint beta' },
   stable: { src: sprintMark, alt: 'Sprint' },
 }
 
 /**
- * The Sprint mark at the top of a rail, in the build's colour as its app icon is: red for a dev
- * run, green for a beta, orange for stable (and while the version is still unknown).
+ * The Sprint mark at the top of a rail, as the window's icon is: the build's colour (red for a dev
+ * run, green for a beta, orange for a release) unless Settings › Appearance picked another
+ * (`markFor` in build.ts).
  */
-export function BuildMark({ build }: { build: RunningBuild | null }) {
-  const mark = MARKS[build?.kind ?? 'stable']
-  return <img src={mark.src} alt={mark.alt} />
+export function BuildMark({ mark }: { mark: SprintMark }) {
+  return <img src={MARKS[mark].src} alt={MARKS[mark].alt} />
 }

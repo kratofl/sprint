@@ -1,5 +1,5 @@
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
-import { EyeOff, Group, Plus } from 'lucide-react'
+import { EyeOff, Group, Layers, Plus } from 'lucide-react'
 import { DashCanvas, cellAt, drawnWidgets, gridLines, layoutRect, pageTree } from '@sprint/dashboard'
 import type { DashGroupNode, DashLayout, DashNode, DashPage, DashWidget, DashWidgetType, GridSpan, LayoutGrid, PixelRect } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
@@ -16,7 +16,23 @@ import {
   type GridRect,
   type ResizeHandle,
 } from '../views/DashesDomain'
-import { boundsOf, clickTarget, findNode, hiddenWidgets, nodeRect, parentGroup, selectionWidgets, setNodeRect, translateNodes } from './groupOps'
+import {
+  addToStack,
+  boundsOf,
+  clickTarget,
+  findNode,
+  hiddenWidgets,
+  inArrangedLayers,
+  isEmptyLayer,
+  nodeRect,
+  openStacks,
+  parentGroup,
+  putInLayer,
+  selectionWidgets,
+  setNodeRect,
+  stackAtCell,
+  translateNodes,
+} from './groupOps'
 import { DashLabels, DashOutline, type CanvasView } from './CanvasViews'
 import { nodeName } from './NodeLabel'
 import type { MenuAnchor } from '../shell/Menu'
@@ -98,10 +114,14 @@ const box = (rect: PixelRect): CSSProperties => ({ left: rect.left, top: rect.to
  * on the wheel keeps a crossed-out eye where it sits. A click on a widget selects its outermost group (a
  * double-click the widget itself; Ctrl/Cmd/Shift-click adds to the selection); a drag moves the
  * selection as one, and a single selected item resizes from its handles — a group scales its
- * widgets. Over a stack being worked on, tabs pick the layer to arrange (designer only; the wheel
- * shows its first layer). `shownPage` is the page as drawn here, with those layers showing.
- * `backdrop` draws instead of the dash (the pit limiter's stage), and nothing shows or goes in the
- * `covered` spans (the spots its yellow covers).
+ * widgets. Every stack has a region over its cell (the bounds of all its layers) under its widgets,
+ * which selects it, and tabs above it that pick the layer to arrange (designer only; the wheel
+ * starts on the layer shown first and its buttons switch it). An empty layer being arranged shows
+ * a placeholder over the cell, which hides the layer the wheel would draw instead and takes a
+ * dragged widget. A library widget dropped in a stack's cell joins the stack (`addToStack`).
+ * `shownPage` is the page as drawn here, with those layers showing. `backdrop` draws instead of
+ * the dash (the pit limiter's stage), and nothing shows or goes in the `covered` spans (the spots
+ * its yellow covers).
  */
 export function DesignerCanvas({
   canvasRef,
@@ -145,7 +165,7 @@ export function DesignerCanvas({
   view: CanvasView
   selection: readonly string[]
   onSelect: (ids: string[]) => void
-  /** The stacks to show layer tabs on. */
+  /** The stacks the canvas shows, outermost first (`shownStacks`). */
   stacks: readonly DashGroupNode[]
   /** The layer each stack shows here. */
   arranged: ReadonlyMap<string, string>
@@ -158,7 +178,7 @@ export function DesignerCanvas({
   onSwap: (id: string, targetId: string) => void
   /** Right-click on a widget (the node a click would select) or on empty canvas (null). */
   onMenu: (id: string | null, anchor: MenuAnchor) => void
-  /** The group a dropped library widget goes into. */
+  /** The group a library widget dropped outside every stack goes into. */
   placeGroup: string | null
   dragState: DragState
   setDragState: (state: DragState) => void
@@ -175,13 +195,20 @@ export function DesignerCanvas({
   const cellOf = (pointer: PointerPos): { col: number; row: number } => cellAt(layout, width, height, pointer.x, pointer.y)
   // What the canvas shows and hit-tests: never a widget in a covered span.
   const inSight = (widget: DashWidget): boolean => !covered.some((span) => rectsIntersect(span, widget))
-  const shownWidgets = drawnWidgets(shownPage).filter(inSight)
+  const arrangedHere = inArrangedLayers(page, arranged)
+  const shownWidgets = drawnWidgets(shownPage).filter((widget) => inSight(widget) && arrangedHere(widget))
   const shownLayout: DashLayout = layout.idlePage?.id === page.id ? { ...layout, idlePage: shownPage } : { ...layout, pages: layout.pages.map((item) => (item.id === page.id ? shownPage : item)) }
   const lines = gridLines(layout, width, height)
 
   const selectedNodes = selection.map((id) => findNode(tree, id)).filter((node): node is DashNode => node !== null)
   const single = selectedNodes.length === 1 ? selectedNodes[0] : undefined
   const selectionBounds = boundsOf(selectionWidgets(tree, selection))
+  const openStackIds = new Set(openStacks(tree, selection).map((stack) => stack.id))
+  /** The empty layer a stack arranges, whose placeholder covers its cell; null when it arranges widgets. */
+  const emptyLayerOf = (stack: DashGroupNode): DashGroupNode | null => {
+    const layer = stack.children.find((child) => child.id === arranged.get(stack.id))
+    return layer?.kind === 'group' && isEmptyLayer(layer) ? layer : null
+  }
 
   /** Starts a drag with the pointer held by `holder`, which must stay mounted until it ends. */
   const startDrag = (state: DragState, event: ReactPointerEvent<HTMLElement>, holder: HTMLElement): void => {
@@ -189,9 +216,9 @@ export function DesignerCanvas({
     setDragState(state)
   }
 
-  const onWidgetDown = (widgetId: string, event: ReactPointerEvent<HTMLElement>): void => {
+  /** A press on a widget (it selects what `clickTarget` says) or on a stack's region (the stack): selects, then drags. */
+  const onNodeDown = (target: string, event: ReactPointerEvent<HTMLElement>): void => {
     if (!canvasRef.current || event.button !== 0) return
-    const target = clickTarget(tree, widgetId, selection)
     if (event.ctrlKey || event.metaKey || event.shiftKey) {
       onSelect(selection.includes(target) ? selection.filter((id) => id !== target) : [...selection, target])
       return
@@ -203,6 +230,8 @@ export function DesignerCanvas({
     const pointer = relativePointerPos(event, canvasRef.current)
     startDrag({ kind: 'moving', ids, start, pointerStart: pointer, pointer, alt: event.altKey }, event, event.currentTarget)
   }
+
+  const onWidgetDown = (widgetId: string, event: ReactPointerEvent<HTMLElement>): void => onNodeDown(clickTarget(tree, widgetId, selection), event)
 
   const onHandleDown = (node: DashNode, start: GridRect, handle: ResizeHandle, event: ReactPointerEvent<HTMLElement>): void => {
     event.stopPropagation()
@@ -257,6 +286,15 @@ export function DesignerCanvas({
     return shownWidgets.find((item) => item.id !== moving.id && col >= item.col && col < item.col + item.colSpan && row >= item.row && row < item.row + item.rowSpan) ?? null
   }
 
+  /** The empty layer a single dragged widget is over, to move into: its placeholder takes it. */
+  const dropLayer = (state: DragState): DashGroupNode | null => {
+    const moving = movingWidget(state)
+    if (!moving || state.kind !== 'moving') return null
+    const { col, row } = cellOf(state.pointer)
+    const stack = stackAtCell(stacks, col, row)
+    return stack ? emptyLayerOf(stack) : null
+  }
+
   /** The edit a drag would make, or null when it changes nothing. */
   const dragEdit = (state: Extract<DragState, { kind: 'moving' | 'resizing' }>): Mutate | null => {
     const rect = dragRect(state)
@@ -269,7 +307,11 @@ export function DesignerCanvas({
 
   const endDrag = (): void => {
     const onto = dropTarget(dragState)
-    if (onto && dragState.kind === 'moving') {
+    const into = dropLayer(dragState)
+    if (into && dragState.kind === 'moving') {
+      const id = dragState.ids[0] ?? ''
+      commit((current) => putInLayer(current, page.id, id, into.id), `Can't put it in ${into.group.name}.`)
+    } else if (onto && dragState.kind === 'moving') {
       if (dragState.alt) onStackOnto(dragState.ids[0] ?? '', onto.id)
       else onSwap(dragState.ids[0] ?? '', onto.id)
     } else if (dragState.kind === 'moving' || dragState.kind === 'resizing') {
@@ -287,11 +329,24 @@ export function DesignerCanvas({
     if (dragState.kind === 'moving' || dragState.kind === 'resizing') setDragState({ kind: 'idle' })
   }
 
-  let ghost: { rect: GridRect; valid: boolean; label?: 'Stack here' | 'Swap'; tag?: string | null; was?: GridRect } | null = null
+  // A ghost in the stacks' blue (`stack`) joins a stack; one labelled Swap trades places.
+  let ghost: { rect: GridRect; valid: boolean; label?: string; stack?: boolean; tag?: string | null; was?: GridRect } | null = null
   const moving = movingWidget(dragState)
   const onto = dropTarget(dragState)
-  if (onto && moving && dragState.kind === 'moving') {
-    ghost = dragState.alt ? { rect: onto, valid: true, label: 'Stack here' } : { rect: onto, valid: swapWidgets(layout, page.id, moving.id, onto.id) !== null, label: 'Swap' }
+  const into = dropLayer(dragState)
+  const placingStack = dragState.kind === 'placing' && dragState.pointer ? stackAtCell(stacks, cellOf(dragState.pointer).col, cellOf(dragState.pointer).row) : null
+  if (into && moving) {
+    const cell = nodeRect(parentGroup(tree, into.id) ?? into)
+    if (cell) ghost = { rect: cell, valid: putInLayer(layout, page.id, moving.id, into.id) !== null, label: `Put in ${into.group.name}`, stack: true }
+  } else if (onto && moving && dragState.kind === 'moving') {
+    ghost = dragState.alt ? { rect: onto, valid: true, label: 'Stack here', stack: true } : { rect: onto, valid: swapWidgets(layout, page.id, moving.id, onto.id) !== null, label: 'Swap' }
+  } else if (placingStack && dragState.kind === 'placing') {
+    const cell = nodeRect(placingStack)
+    const empty = emptyLayerOf(placingStack)
+    if (cell) {
+      const valid = addToStack(layout, page.id, placingStack.id, arranged.get(placingStack.id), dragState.widgetType) !== null
+      ghost = { rect: cell, valid, label: empty ? `Put in ${empty.group.name}` : `New layer of ${placingStack.group.name}`, stack: true }
+    }
   } else if (dragState.kind === 'moving' || dragState.kind === 'resizing') {
     const edit = dragEdit(dragState)
     const rect = dragRect(dragState)
@@ -357,6 +412,41 @@ export function DesignerCanvas({
         <div key={item.id} className="designer-swap-target" style={box(pixels(item))} />
       ))}
 
+      {stacks.map((stack) => {
+        const rect = nodeRect(stack)
+        if (!rect) return null
+        const empty = emptyLayerOf(stack)
+        return (
+          <div
+            key={stack.id}
+            className="designer-stack-region"
+            style={box(pixels(rect))}
+            title={empty ? undefined : stack.group.name}
+            onPointerDown={(event) => onNodeDown(stack.id, event)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onMenu(stack.id, { x: event.clientX, y: event.clientY })
+            }}
+          >
+            {empty && (
+              // The empty layer being arranged: it hides the layer the wheel draws in its place, and a press picks it.
+              <div
+                className="designer-empty-layer"
+                onPointerDown={(event) => {
+                  event.stopPropagation()
+                  if (event.button === 0) onPickLayer(stack.id, empty.id)
+                }}
+              >
+                <Layers size={18} aria-hidden="true" />
+                <span className="designer-empty-layer-title">{empty.group.name} is empty</span>
+                <span className="designer-empty-layer-hint">Drop a widget here, or click one in the library</span>
+              </div>
+            )}
+          </div>
+        )
+      })}
+
       {shownWidgets.map((widget) => (
         <div
           key={widget.id}
@@ -372,7 +462,7 @@ export function DesignerCanvas({
         />
       ))}
 
-      {hiddenWidgets(pageTree(shownPage)).filter(inSight).map((widget) => (
+      {hiddenWidgets(pageTree(shownPage)).filter((widget) => inSight(widget) && arrangedHere(widget)).map((widget) => (
         <div
           key={widget.id}
           className="designer-hidden-widget"
@@ -414,8 +504,15 @@ export function DesignerCanvas({
           const rect = nodeRect(stack)
           if (!rect) return null
           const pixel = pixels(rect)
+          // Quiet until the stack or something in it is selected.
           return (
-            <div key={stack.id} className="designer-layer-tabs" role="tablist" aria-label={`Layers of ${stack.group.name}`} style={{ left: pixel.left + pixel.width, top: pixel.top }}>
+            <div
+              key={stack.id}
+              className={openStackIds.has(stack.id) ? 'designer-layer-tabs is-open' : 'designer-layer-tabs'}
+              role="tablist"
+              aria-label={`Layers of ${stack.group.name}`}
+              style={{ left: pixel.left + pixel.width, top: pixel.top }}
+            >
               {stack.children.map((child) => (
                 <button key={child.id} type="button" role="tab" className="designer-layer-tab" aria-selected={arranged.get(stack.id) === child.id} onClick={() => onPickLayer(stack.id, child.id)}>
                   {nodeName(child)}
@@ -441,7 +538,7 @@ export function DesignerCanvas({
 
       {ghost?.was && <div className="designer-resize-was" style={box(pixels(ghost.was))} aria-hidden="true" />}
       {ghost && (
-        <div className={`designer-ghost${ghost.label === 'Stack here' ? ' is-stack' : ghost.label === 'Swap' && ghost.valid ? ' is-swap' : ''}${ghost.valid ? '' : ' is-invalid'}`} style={box(pixels(ghost.rect))}>
+        <div className={`designer-ghost${ghost.stack ? ' is-stack' : ghost.label === 'Swap' && ghost.valid ? ' is-swap' : ''}${ghost.valid ? '' : ' is-invalid'}`} style={box(pixels(ghost.rect))}>
           {ghost.label && ghost.valid && <span className="designer-ghost-label">{ghost.label}</span>}
           {ghost.tag && <span className="designer-form-tag">{ghost.tag}</span>}
         </div>

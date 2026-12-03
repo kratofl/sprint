@@ -10,7 +10,7 @@ import { deviceHasScreen, deviceScreenSizes, parseDashRules, parseDevices } from
 import { openDashDesigner } from '../views/dashDesigner'
 import { parseSettings } from '../views/SettingsDomain'
 import { useDesignerDoc, type DesignerDocApi } from './useDesignerDoc'
-import { LayoutSection } from './LayoutSection'
+import { LayoutSection, type VersionInfo } from './LayoutSection'
 import { LapReviewEditor } from './LapReviewEditor'
 import { PitLimiterSection } from './PitLimiterSection'
 import { SettingsSection } from './SettingsSection'
@@ -18,11 +18,11 @@ import { isInOverlay, isTypingTarget } from './keys'
 import { newModeId } from './pageModes'
 import type { CanvasView } from './CanvasViews'
 import { ViewTools } from './ViewTools'
-import { ScopeStrip, UsedIn } from './ScopeStrip'
+import { ScopeStrip, UsedIn, inheritedName } from './ScopeStrip'
 import { pointScope, type DashScope } from './dashScope'
-import { changedScope, dropVariant, editAt, looksSame, shownLayout } from './variants'
+import { backToInherited, bringBack, changedScope, dropVariant, editAt, isDashItself, leaveOut, looksSame, scopeView, shownLayout } from './variants'
 import { BuildMark, currentBuild } from '../shell/BuildMark'
-import type { RunningBuild } from '../shell/build'
+import { markFor, type SprintMark } from '../shell/build'
 import { platform } from '../platform'
 import type { ModeActions } from './PageInspector'
 import '../views/DashesView.css'
@@ -156,7 +156,7 @@ export function DashDesigner({ dashId }: { dashId: string }) {
         losses={sprint.dashRefitLosses[host.id] ?? {}}
         send={send}
         duplicate={duplicate}
-        build={currentBuild(sprint)}
+        mark={markFor(currentBuild(sprint), settings.logo)}
       />
       </DashColoursContext>
     </DashUnitsContext>
@@ -177,7 +177,7 @@ function DesignerWindow({
   losses,
   send,
   duplicate,
-  build,
+  mark,
 }: {
   host: DashLayout
   /** The title bar's scope: what it picked and its actions. */
@@ -192,12 +192,24 @@ function DesignerWindow({
   send: (command: SprintCommand) => Promise<void>
   /** Copies the dash (as saved) and opens the copy in its own window once it exists. */
   duplicate: () => Promise<void>
-  /** The running build, for the rail mark's colour. */
-  build: RunningBuild | null
+  /** The rail's Sprint mark (Settings › Appearance). */
+  mark: SprintMark
 }) {
   const whole = useDesignerDoc(host, send)
   const { scope, onScope } = strip
   const shown = useMemo(() => shownLayout(whole.layout, scope), [whole.layout, scope])
+  // The picked scope's own version, for the marks over the canvas (VersionMarks.tsx).
+  const versionView = useMemo(() => (isDashItself(scope) ? null : scopeView(whole.layout, scope)), [whole.layout, scope])
+  const version: VersionInfo | undefined =
+    versionView?.own
+      ? {
+          view: versionView,
+          inheritedName: inheritedName(whole.layout, scope, strip.devices),
+          bringBack: (pageId, id) => whole.apply((dash) => bringBack(dash, scope, pageId, id)),
+          leaveOut: (pageId, id) => whole.apply((dash) => leaveOut(dash, scope, pageId, id)),
+          backToInherited: (pageId, id) => whole.apply((dash) => backToInherited(dash, scope, pageId, id)),
+        }
+      : undefined
   // Undo and redo run over the whole dash. One that changes a scope out of sight brings that scope up.
   const showChange = useRef(false)
   const lastLayout = useRef(whole.layout)
@@ -313,7 +325,7 @@ function DesignerWindow({
   return (
     <div className="designer ready">
       <nav className="rail" role="tablist" aria-label="Designer sections" aria-orientation="vertical" onKeyDown={onTabKeyDown}>
-        <div className="rail-band">{platform === 'mac' ? null : <BuildMark build={build} />}</div>
+        <div className="rail-band">{platform === 'mac' ? null : <BuildMark mark={mark} />}</div>
         {WHEEL_SECTIONS.map(tab)}
         <div className="rail-spacer" />
         {tab(SETTINGS_SECTION)}
@@ -352,6 +364,7 @@ function DesignerWindow({
             view={view}
             previewState={previewState}
             showGrid={showGrid}
+            version={version}
           />
         )}
         {section === 'review' && (

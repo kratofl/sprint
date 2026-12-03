@@ -39,18 +39,10 @@ export function nextZoomFactor(current: number, step: ZoomStep): number {
   return [...ZOOM_FACTORS].reverse().find((factor) => factor < current - epsilon) ?? MIN_ZOOM
 }
 
-/**
- * The zoom Sprint saved (`ui-zoom.json`, `{ "factor": 1.25 }`), or 1 when there is no file, it
- * does not parse, or the factor is outside 50–200 %.
- */
-export function readSavedZoom(text: string | null): number {
-  if (text === null) return 1
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return 1
-  }
-  const factor = typeof value === 'object' && value !== null && 'factor' in value ? value.factor : undefined
+/** The zoom the host's settings hold (`settings.uiZoom` in the state), or 1 until it answers or when it is out of range. */
+export function readUiZoom(state: unknown): number {
+  if (typeof state !== 'object' || state === null || !('settings' in state)) return 1
+  const settings = state.settings
+  const factor = typeof settings === 'object' && settings !== null && 'uiZoom' in settings ? settings.uiZoom : undefined
   return typeof factor === 'number' && factor >= MIN_ZOOM && factor <= MAX_ZOOM ? factor : 1
 }

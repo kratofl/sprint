@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Eye, EyeOff, Trash2, X } from 'lucide-react'
 import { hasFrame, hasLabel, widgetForms } from '@sprint/dashboard'
 import type { DashLayout, DashWidget } from '@sprint/dashboard'
@@ -29,12 +30,15 @@ export function WidgetInspector({
   widget,
   apply,
   onDeselect,
+  versionNote,
 }: {
   layout: DashLayout
   pageId: string
   widget: DashWidget
   apply: Apply
   onDeselect: () => void
+  /** Under the title, when a picked scope's version changed or added the widget. */
+  versionNote?: ReactNode
 }) {
   const definition = widgetDefinition(widget.type)
   const config = widget.config ?? {}
@@ -56,6 +60,7 @@ export function WidgetInspector({
           <X size={14} />
         </button>
       </div>
+      {versionNote}
 
       <div className="designer-group">
         <h3 className="designer-group-title">Position &amp; size</h3>

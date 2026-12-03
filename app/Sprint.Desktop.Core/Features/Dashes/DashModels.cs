@@ -336,8 +336,8 @@ public sealed class DashPageJumpJsonConverter : JsonConverter<DashPageJump?>
 /// <summary>
 /// How a group shows its direct children. <see cref="Together"/> is a plain folder;
 /// <see cref="OneAtATime"/> is a widget stack: each child (a widget or a group) is a layer and the
-/// wheel shows <see cref="DashWidgetGroup.ShownFirst"/>, else the first. Runtime layer switching
-/// (a button binding) is a documented deferral, so today a stack always shows that layer.
+/// wheel starts on <see cref="DashWidgetGroup.ShownFirst"/>, else the first (passing over a layer
+/// with no widget). Next layer and Previous layer buttons switch it while driving (<see cref="DashPageCycle"/>).
 /// </summary>
 [JsonConverter(typeof(DashGroupModeJsonConverter))]
 public enum DashGroupMode

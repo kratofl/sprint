@@ -1,0 +1,103 @@
+{
+  "about": "A dash with a Hypercar version (ABS removed, the fuel bar swapped for a battery bar that takes the spotter's cells) and a BMW version on top of it. DashVariantTests (host) and designer/variants.test.ts (designer) both lay the versions on and must show exactly 'shows', with 'conflicts' left out.",
+  "dash": {
+    "id": "race",
+    "name": "Race",
+    "mode": "basic",
+    "gridCols": 12,
+    "gridRows": 9,
+    "colSizes": [40, 68, 68, 68, 68, 88, 88, 68, 68, 68, 68, 40],
+    "rowSizes": [36, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5],
+    "alerts": [],
+    "idlePage": { "id": "idle", "name": "Idle", "widgets": [{ "id": "clock", "type": "clock", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] },
+    "pages": [
+      {
+        "id": "driving",
+        "name": "Driving",
+        "widgets": [
+          { "id": "tc", "type": "tc", "col": 1, "row": 1, "colSpan": 2, "rowSpan": 2 },
+          { "id": "abs", "type": "abs", "col": 3, "row": 1, "colSpan": 2, "rowSpan": 2 },
+          { "id": "fuel", "type": "fuel_bar", "col": 7, "row": 1, "colSpan": 2, "rowSpan": 2 },
+          { "id": "position", "type": "position", "col": 9, "row": 1, "colSpan": 2, "rowSpan": 2 },
+          { "id": "gear", "type": "gear", "col": 5, "row": 1, "colSpan": 2, "rowSpan": 3 },
+          { "id": "spotter", "type": "spotter_bar", "col": 7, "row": 0, "colSpan": 2, "rowSpan": 1 }
+        ],
+        "groups": []
+      },
+      { "id": "timing", "name": "Timing", "widgets": [{ "id": "delta", "type": "delta", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] }
+    ],
+    "variants": [
+      {
+        "scope": { "carClass": "Hypercar" },
+        "changes": {
+          "pages": {
+            "driving": {
+              "removed": ["abs"],
+              "widgets": [{ "id": "fuel", "type": "battery_bar", "col": 7, "row": 0, "colSpan": 2, "rowSpan": 3 }]
+            }
+          }
+        }
+      },
+      {
+        "scope": { "carClass": "Hypercar", "car": "Hypercar BMW" },
+        "changes": {
+          "pages": {
+            "driving": { "widgets": [{ "id": "tc", "type": "tc", "col": 1, "row": 1, "colSpan": 2, "rowSpan": 3 }], "name": "BMW driving" },
+            "idle": { "removed": ["clock"] }
+          },
+          "addedPages": [{ "id": "bmw", "name": "BMW", "widgets": [{ "id": "ve", "type": "ve_percent", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] }],
+          "pageOrder": ["bmw", "driving", "timing"]
+        }
+      }
+    ]
+  },
+  "shows": [
+    {
+      "device": "wheel",
+      "game": "LeMansUltimate",
+      "carClass": "Hypercar",
+      "car": "Hypercar Ferrari",
+      "idlePage": { "id": "idle", "name": "Idle", "widgets": [{ "id": "clock", "type": "clock", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] },
+      "pages": [
+        {
+          "id": "driving",
+          "name": "Driving",
+          "widgets": [
+            { "id": "tc", "type": "tc", "col": 1, "row": 1, "colSpan": 2, "rowSpan": 2 },
+            { "id": "fuel", "type": "battery_bar", "col": 7, "row": 0, "colSpan": 2, "rowSpan": 3 },
+            { "id": "position", "type": "position", "col": 9, "row": 1, "colSpan": 2, "rowSpan": 2 },
+            { "id": "gear", "type": "gear", "col": 5, "row": 1, "colSpan": 2, "rowSpan": 3 }
+          ],
+          "groups": []
+        },
+        { "id": "timing", "name": "Timing", "widgets": [{ "id": "delta", "type": "delta", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] }
+      ]
+    },
+    {
+      "device": "wheel",
+      "game": "LeMansUltimate",
+      "carClass": "Hypercar",
+      "car": "Hypercar BMW",
+      "idlePage": { "id": "idle", "name": "Idle", "widgets": [], "groups": [] },
+      "pages": [
+        { "id": "bmw", "name": "BMW", "widgets": [{ "id": "ve", "type": "ve_percent", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] },
+        {
+          "id": "driving",
+          "name": "BMW driving",
+          "widgets": [
+            { "id": "tc", "type": "tc", "col": 1, "row": 1, "colSpan": 2, "rowSpan": 3 },
+            { "id": "fuel", "type": "battery_bar", "col": 7, "row": 0, "colSpan": 2, "rowSpan": 3 },
+            { "id": "position", "type": "position", "col": 9, "row": 1, "colSpan": 2, "rowSpan": 2 },
+            { "id": "gear", "type": "gear", "col": 5, "row": 1, "colSpan": 2, "rowSpan": 3 }
+          ],
+          "groups": []
+        },
+        { "id": "timing", "name": "Timing", "widgets": [{ "id": "delta", "type": "delta", "col": 1, "row": 1, "colSpan": 4, "rowSpan": 2 }], "groups": [] }
+      ]
+    }
+  ],
+  "conflicts": [
+    { "variant": 0, "pageId": "driving", "ids": ["spotter"] },
+    { "variant": 1, "pageId": "driving", "ids": [] }
+  ]
+}

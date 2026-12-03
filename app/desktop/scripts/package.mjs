@@ -70,7 +70,8 @@ const built = await build({
     // Vite bundles the renderer and tsc the main process; node_modules only adds main's
     // runtime dependencies (electron-updater). Anything the renderer imports is a
     // devDependency: as a dependency it ships a second time, whole package folder and all.
-    files: ['dist/**', 'dist-electron/**', 'package.json'],
+    // The marks a window can wear (Settings › Appearance › Logo): electron/appLogo.ts.
+    files: ['dist/**', 'dist-electron/**', 'package.json', 'resources/icon.png', 'resources/icon-beta.png', 'resources/icon-dev.png'],
     asar: true,
     // The published host is a native binary; asar would make it unexecutable.
     extraResources: [{ from: 'resources/host', to: 'host' }],

@@ -273,6 +273,29 @@ svg.designer-node-stack {
   background: var(--subtle-hover);
 }
 
+/* The layer the canvas shows. */
+.designer-layer.is-shown {
+  background: var(--subtle-selected);
+}
+
+.designer-layer-count {
+  margin-right: 10px;
+  color: var(--label-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.designer-layer-delete {
+  margin-left: 6px;
+  visibility: hidden;
+}
+
+.designer-layer:hover .designer-layer-delete,
+.designer-layer.is-shown .designer-layer-delete,
+.designer-layer-delete:focus-visible {
+  visibility: visible;
+}
+
 .designer-layer-main {
   display: flex;
   flex: 1;
@@ -1148,7 +1171,47 @@ svg.designer-node-stack {
   border-color: var(--blue-500);
 }
 
-/* A stack's layer tabs, on its top-right corner; designer only, never on the wheel. */
+/* A stack's cell, under its widgets: a press on empty space in it selects the stack. */
+.designer-stack-region {
+  position: absolute;
+  border-radius: 2px;
+  cursor: move;
+}
+
+.designer-stack-region:hover {
+  outline: 1px dashed color-mix(in srgb, var(--blue-500) 60%, transparent);
+  outline-offset: -1px;
+}
+
+/* The empty layer being arranged, over the stack's cell: it hides what the wheel draws there instead. */
+.designer-empty-layer {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--blue-500);
+  border-radius: 4px;
+  background: var(--layer);
+  color: var(--label-secondary);
+  text-align: center;
+  cursor: pointer;
+}
+
+.designer-empty-layer-title {
+  color: var(--label);
+  font-weight: 600;
+}
+
+.designer-empty-layer-hint {
+  font-size: 12px;
+}
+
+/* A stack's layer tabs, on its top-right corner; designer only, never on the wheel. Always there,
+   quiet until the stack or something in it is selected (`is-open`). */
 .designer-layer-tabs {
   position: absolute;
   z-index: 1;
@@ -1169,17 +1232,27 @@ svg.designer-node-stack {
   border: 0;
   border-radius: var(--radius-control-small);
   background: transparent;
-  color: var(--label-secondary);
+  color: var(--label-tertiary);
   font: 600 11px/16px var(--font-text);
   white-space: nowrap;
 }
 
-.designer-layer-tab:hover {
+.designer-layer-tabs.is-open .designer-layer-tab {
+  color: var(--label-secondary);
+}
+
+.designer-layer-tab:hover,
+.designer-layer-tabs.is-open .designer-layer-tab:hover {
   background: var(--subtle-hover);
   color: var(--label);
 }
 
 .designer-layer-tab[aria-selected='true'] {
+  background: var(--subtle-selected);
+  color: var(--label-secondary);
+}
+
+.designer-layer-tabs.is-open .designer-layer-tab[aria-selected='true'] {
   background: var(--blue-500);
   color: var(--on-status);
 }
@@ -1413,4 +1486,119 @@ svg.designer-node-stack {
 .designer-form-now {
   margin: 0 0 8px;
   font-weight: 600;
+}
+
+/* ── A scope's version over the canvas (VersionMarks.tsx) ─────────────────────
+   Removed widgets as dashed ghosts, a blue dot on the version's own, an amber
+   edge round what doesn't fit, and the bar to place it or leave it out. The
+   layer lets the pointer through except on its own controls. */
+
+.designer-version-host {
+  position: relative;
+}
+
+.designer-version {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.designer-version-removed {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px dashed var(--control-stroke);
+  border-radius: 2px;
+  background: var(--window);
+  color: var(--label-tertiary);
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.designer-version-removed-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.designer-version-removed .button {
+  pointer-events: auto;
+}
+
+.designer-version-dot-box {
+  position: absolute;
+}
+
+.designer-version-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-500);
+}
+
+.designer-version-conflict {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1.5px dashed var(--yellow-500);
+  border-radius: 2px;
+  overflow: hidden;
+  color: var(--yellow-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.designer-version-warn {
+  flex: none;
+  color: var(--yellow-text);
+}
+
+.designer-version-bar {
+  left: 50%;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* Placing a widget: the whole canvas takes the pointer until a click or Esc. */
+.designer-version-placing {
+  position: absolute;
+  inset: 0;
+  cursor: copy;
+  pointer-events: auto;
+}
+
+/* The scope strip's count of a version's changes, and its Reset. */
+.designer-scope-changes {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A widget the version changed or added: the inspector says so. */
+.designer-version-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--label-secondary);
+  font-size: 12px;
 }

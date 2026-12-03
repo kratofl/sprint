@@ -25,6 +25,7 @@ import { platform } from './platform'
 import { readSidebarCollapsed } from './shell/settings'
 import { PageUpContext, type PageUp } from './shell/pageUp'
 import { currentBuild } from './shell/BuildMark'
+import { markFor } from './shell/build'
 import { ToolbarActionsContext, type ToolbarActions } from './shell/toolbarActions'
 import { ToolbarCrumbsContext } from './shell/PageCrumbs'
 
@@ -292,7 +293,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
     <div className={['app', collapsed === null ? 'pending' : 'ready', collapsed ? 'collapsed' : ''].filter(Boolean).join(' ')}>
       <Sidebar
         view={view}
-        build={build}
+        mark={markFor(build, appSettings?.logo ?? null)}
         collapsed={collapsed ?? false}
         onToggle={toggleSidebar}
         onSelect={navigate}
