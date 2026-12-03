@@ -8,7 +8,7 @@ import type { CodegenConfig } from '@graphql-codegen/cli'
 // lib/gql/operations.ts holds one typed `<Name>Document` per operation under
 // lib/gql/**/*.graphql, with its result and variables types. This is what
 // lib/api/request.ts sends; views use the result types re-exported from
-// lib/records.ts. typescript-operations v6 emits the input types and enums an
+// lib/records.ts. typescript-operations v6 and later emit the input types and enums an
 // operation needs itself, so no separate schema-types output is needed.
 const scalars = { DateTime: 'string', Long: 'number' }
 
