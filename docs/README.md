@@ -1,6 +1,7 @@
 # Sprint docs
 
-Written for the agents that build Sprint. Start with [`AGENTS.md`](../AGENTS.md); read the internal
+Written for the agents that build Sprint, except the [driver guide](drivers/README.md), which is
+for people using it. Start with [`AGENTS.md`](../AGENTS.md); read the internal
 note for the area you are changing before you change it.
 
 ## Internals — decisions, constraints, traps
@@ -25,6 +26,10 @@ note for the area you are changing before you change it.
 - [Releasing the desktop app](operations/release.md)
 - [Deploying the API and web app](operations/deployment.md)
 
+## Drivers
+
+- [Driver guide](drivers/README.md) — what each page does, for people using Sprint.
+
 ## Design
 
 - [Design system](design/DESIGN.md) — binding UI rules, token roles, reference mockups.
@@ -35,10 +40,11 @@ Most changes need no doc change; agents can read the code.
 
 - `internals/` holds decisions and their reasons, constraints that span components, and traps the
   source does not reveal. Before adding a paragraph, ask what a maintainer would get wrong without it.
-- Do not document features, enumerate fields, narrate control flow, keep file catalogs or append PR
-  summaries. Link to source instead of copying it. A local explanation belongs in a code comment.
+- Outside `drivers/`, do not document features. Nowhere enumerate fields, narrate control flow,
+  keep file catalogs or append PR summaries. Link to source instead of copying it. A local explanation belongs in a code comment.
 - When a decision changes, rewrite or remove the old text — do not append a second account.
 - `operations/` holds setup, release and debugging procedures.
 - No plans, specs, checklists or status trackers in the repo. Work in progress lives in GitHub issues;
   settled decisions move into `internals/`.
-- Human-facing docs stay minimal: the root `README.md` is enough.
+- Human-facing docs stay minimal: the root `README.md` (pitch, install, build) and the driver guide
+  in `drivers/` (what each page does).
