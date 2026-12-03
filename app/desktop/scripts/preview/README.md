@@ -58,6 +58,7 @@ drops them.
 | `view=<AppView>` | `Home`, `SessionPlanner`, `OnTrack`, `Analysis`, `Setups`, `Dashes`, `Devices`, `RaceEngineer`, `Settings`, `Help` |
 | `theme=light\|dark` | Forces a theme; omitted follows the OS |
 | `units=Imperial` | The driver chose imperial units: Settings shows it, and every dash picture prints mph, °F, psi and gallons. Default: metric |
+| `newerDash=1` | A dash file a newer Sprint wrote (`incompatibleDashes`): the Dashes page says which Sprint to update to |
 | `logo=<AppLogo>` | Settings › Appearance › Logo: `Stable`, `Beta` or `Dev` puts that mark in the sidebar and the designer. Default: none picked, the build's own |
 | `platform=mac\|windows` | The look Electron would pick on that OS; omitted is the brand look (`windows`), which Linux wears too |
 | `screenState=<state>` | Every USB screen reports that state (`ScreenConnectionState`), e.g. `PermissionDenied` for a screen without the WinUSB driver or `DeviceBusy` |

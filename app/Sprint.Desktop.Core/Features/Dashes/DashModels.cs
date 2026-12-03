@@ -83,6 +83,16 @@ public sealed class DashLayout
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<DashVariant>? Variants { get; set; }
 
+    /// <summary>The file format this dash was written in (<see cref="DashFileFormat"/>); null in files from before formats were written.</summary>
+    [JsonPropertyName("format")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Format { get; set; }
+
+    /// <summary>The Sprint version that wrote the file, so a Sprint too old to read it can say which one to update to.</summary>
+    [JsonPropertyName("savedBy")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SavedBy { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 

@@ -281,6 +281,8 @@
   if (params.get('units') === 'Imperial') state.settings = { ...state.settings, units: 'Imperial' }
   // Settings › Appearance › Logo: Stable, Beta or Dev (default: none picked, the build's own).
   if (params.has('logo')) state.settings = { ...state.settings, logo: params.get('logo') }
+  // A dash file a newer Sprint wrote, left alone: the Dashes page says which Sprint to update to.
+  if (params.get('newerDash') === '1') state.incompatibleDashes = [{ id: 'layout-endurance', name: 'Endurance night', savedBy: '2.3.0', hint: '"Endurance night" was saved by Sprint 2.3.0. Update Sprint to 2.3.0 or newer to open it.' }]
   // screenState=<ScreenConnectionState>: every USB screen reports that state, e.g. PermissionDenied (no WinUSB driver).
   const screenState = params.get('screenState')
   if (screenState) for (const screen of state.screens ?? []) if (screen.hardware) screen.hardware.status = { state: screenState, detail: null, isConnected: screenState === 'Connected' }

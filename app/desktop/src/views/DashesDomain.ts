@@ -1067,3 +1067,16 @@ export const parseDashesViewMode = (settings: Record<string, unknown>): DashesVi
 }
 
 export const buildDashesViewMode = (mode: DashesViewMode): SprintCommand => ({ type: 'settings.update', dashesUiViewMode: mode })
+
+/** A dash file a newer Sprint wrote (host `IncompatibleDash`): left alone, with what the driver reads about updating. */
+export type IncompatibleDash = { id: string; name: string; savedBy: string | null; hint: string }
+
+/** `state.incompatibleDashes`, narrowed once; not part of the typed `SprintState`. */
+export function parseIncompatibleDashes(sprint: unknown): IncompatibleDash[] {
+  if (!isRecord(sprint) || !Array.isArray(sprint.incompatibleDashes)) return []
+  return sprint.incompatibleDashes.flatMap((row): IncompatibleDash[] =>
+    isRecord(row) && typeof row.id === 'string' && typeof row.name === 'string' && typeof row.hint === 'string'
+      ? [{ id: row.id, name: row.name, savedBy: typeof row.savedBy === 'string' ? row.savedBy : null, hint: row.hint }]
+      : [],
+  )
+}

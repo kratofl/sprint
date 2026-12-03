@@ -327,6 +327,44 @@ ipcMain.handle('sprint:lap-discard', (_event: IpcMainInvokeEvent, token: unknown
   if (openedLapFile?.token === token) openedLapFile = undefined
 })
 
+/** The dash file filter for both dialogs; the host names the file. */
+const DASH_FILE_FILTERS = [{ name: 'Sprint dash', extensions: ['sprintdash'] }]
+const MAX_DASH_FILE_BYTES = 2 * 1024 * 1024
+
+/** Saves a dash as a .sprintdash wherever the driver picks; the host only produces the text. */
+ipcMain.handle('sprint:dash-export', async (event: IpcMainInvokeEvent, dashId: unknown) => {
+  if (typeof dashId !== 'string' || dashId.length === 0) throw new Error('A dash id is required.')
+  const file = await nativeHost.dashFile(dashId)
+  if (!file.ok) return { outcome: 'failed', error: file.error }
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options = { defaultPath: path.join(app.getPath('downloads'), path.basename(file.fileName)), filters: DASH_FILE_FILTERS }
+  const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (choice.canceled || !choice.filePath) return { outcome: 'cancelled' }
+  try {
+    await writeFile(choice.filePath, file.text, 'utf8')
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be written.' }
+  }
+  return { outcome: 'saved', fileName: path.basename(choice.filePath) }
+})
+
+/** Opens a .sprintdash and has the host add it as a dash of its own (it never replaces one). */
+ipcMain.handle('sprint:dash-import', async (event: IpcMainInvokeEvent) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options = { properties: ['openFile' as const], filters: DASH_FILE_FILTERS }
+  const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+  const filePath = choice.filePaths[0]
+  if (choice.canceled || !filePath) return { outcome: 'cancelled' }
+  try {
+    if ((await stat(filePath)).size > MAX_DASH_FILE_BYTES) return { outcome: 'failed', error: 'That file is far too large to be a Sprint dash.' }
+    const result = await nativeHost.importDash(await readFile(filePath, 'utf8'))
+    if (isRecord(result) && result.outcome === 'Imported' && typeof result.name === 'string') return { outcome: 'imported', name: result.name }
+    return { outcome: 'failed', error: isRecord(result) && typeof result.error === 'string' ? result.error : 'The dash could not be added.' }
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be read.' }
+  }
+})
+
 /** A folder picker (the first-run setup's game folder): the chosen path, or null when cancelled. */
 ipcMain.handle('sprint:pick-folder', async (event: IpcMainInvokeEvent, title: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)

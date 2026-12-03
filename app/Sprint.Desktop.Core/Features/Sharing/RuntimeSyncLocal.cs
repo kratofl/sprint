@@ -87,6 +87,10 @@ public sealed class RuntimeSyncLocal(DesktopRuntime runtime, ILapHistoryStore hi
 
     private void WriteDash(DashLayout dash)
     {
+        // A newer Sprint's dash cannot be read here: it is not taken, and the one here stays.
+        if (dash.Format > DashFileFormat.Current)
+            return;
+
         int index = runtime.DashLayouts.ToList().FindIndex(layout => layout.Id == dash.Id);
         // A dash uploaded by an older Sprint may still carry widget stacks, old widget types and
         // a grid of its own, in itself or its variants.

@@ -264,6 +264,12 @@ inherits, never a copy, so a later change to the dash reaches every version.
   an idle page of its own, and lap review and pit limiter (whole). Never the grid: a version draws
   on its dash's. Files from before this held whole copies; `DashMigrations` turns them into
   changes on load, and older Sprint builds cannot read the new shape.
+- **File format.** Every dash file carries `format` (`DashFileFormat.Current`, 2 since versions
+  became changes; absent reads as 1) and `savedBy`, the Sprint that wrote it. Raise the format when a
+  file written now could not be read by an older Sprint. A Sprint that finds a higher one never reads,
+  migrates or saves over the file (nor seeds a preset on its id); the Dashes page names the Sprint to
+  update to, and importing such a `.sprintdash` is turned away the same way. Builds from before
+  formats cannot say this: they simply skip the dash.
 - **Chain.** A scope shows the dash with every matching version applied, least specific first (the
   host's rank). A car's version sits on its class's, which sits on the dash. Host
   (`DashVariants.For`) and designer (`scopeView`) must agree;

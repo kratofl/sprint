@@ -385,11 +385,14 @@ export type DashMode = { id: string; name: string }
 /** A dash's category is one of these names, or absent for "Other". */
 export type DashCategoryLists = { builtIn: string[]; custom: string[] }
 
-/** Saving a lap as a `.sprintlap` (`sprint:lap-export`). */
+/** Saving a lap as a `.sprintlap` (`sprint:lap-export`), or a dash as a `.sprintdash` (`sprint:dash-export`). */
 export type LapExportResult =
   | { outcome: 'saved'; fileName: string }
   | { outcome: 'cancelled' }
   | { outcome: 'failed'; error: string }
+
+/** Adding a dash from a `.sprintdash` (`sprint:dash-import`): its name, or why it was turned away (a newer Sprint's says which to update to). */
+export type DashImportResult = { outcome: 'imported'; name: string } | { outcome: 'cancelled' } | { outcome: 'failed'; error: string }
 
 /**
  * A `.sprintlap` opened to be imported, read by the host but not filed yet (`sprint:lap-open`,
@@ -444,6 +447,10 @@ export type SprintBridge = {
   importLapFile(token: string): Promise<LapImportResult>
   /** Forgets the opened lap file: the driver cancelled. */
   discardLapFile(token: string): Promise<void>
+  /** Opens a save dialog and writes the dash as a `.sprintdash`. */
+  exportDash(dashId: string): Promise<LapExportResult>
+  /** Opens a file dialog and adds the chosen `.sprintdash` as a dash of its own. */
+  importDash(): Promise<DashImportResult>
   /** Opens a folder picker; null when the driver cancelled it (or there is no Electron). */
   pickFolder(title: string): Promise<string | null>
   diagnosticsLogs(minLevel: string, text: string): Promise<unknown>
@@ -513,6 +520,8 @@ type RawBridge = {
   openLapFile?(): Promise<unknown>
   importLapFile?(token: string): Promise<unknown>
   discardLapFile?(token: string): Promise<unknown>
+  exportDash?(dashId: string): Promise<unknown>
+  importDash?(): Promise<unknown>
   /** Absent in the preview harness's stub. */
   pickFolder?(title: string): Promise<unknown>
   diagnosticsLogs(minLevel: string, text: string): Promise<unknown>
@@ -1082,6 +1091,12 @@ const parseLapExportResult = (value: unknown): LapExportResult => {
   return { outcome: 'failed', error: isRecord(value) && typeof value.error === 'string' && value.error.length > 0 ? value.error : unexpected }
 }
 
+const parseDashImportResult = (value: unknown): DashImportResult => {
+  if (isRecord(value) && value.outcome === 'imported' && typeof value.name === 'string') return { outcome: 'imported', name: value.name }
+  if (isRecord(value) && value.outcome === 'cancelled') return { outcome: 'cancelled' }
+  return { outcome: 'failed', error: isRecord(value) && typeof value.error === 'string' && value.error.length > 0 ? value.error : unexpected }
+}
+
 /** Narrows what opening a lap file said, once. A preview missing what the dialog shows reads as unreadable. */
 const parseLapFileOpenResult = (value: unknown): LapFileOpenResult => {
   if (isRecord(value) && value.outcome === 'cancelled') return { outcome: 'cancelled' }
@@ -1116,6 +1131,7 @@ const parseLapImportResult = (value: unknown): LapImportResult => {
 }
 
 const noLapFiles = 'Lap files need the Sprint app.'
+const noDashFiles = 'Dash files need the Sprint app.'
 
 const raw = window.sprint
 export const bridge: SprintBridge = raw
@@ -1130,6 +1146,8 @@ export const bridge: SprintBridge = raw
       importLapFile: async (token) =>
         raw.importLapFile ? parseLapImportResult(await raw.importLapFile(token).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       discardLapFile: async (token) => { await raw.discardLapFile?.(token).catch(() => null) },
+      exportDash: async (dashId) => (raw.exportDash ? parseLapExportResult(await raw.exportDash(dashId).catch(() => null)) : { outcome: 'failed', error: noDashFiles }),
+      importDash: async () => (raw.importDash ? parseDashImportResult(await raw.importDash().catch(() => null)) : { outcome: 'failed', error: noDashFiles }),
       pickFolder: async (title) => {
         const folder = raw.pickFolder ? await raw.pickFolder(title).catch(() => null) : null
         return typeof folder === 'string' && folder.length > 0 ? folder : null
@@ -1188,6 +1206,8 @@ export const bridge: SprintBridge = raw
       openLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       importLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       discardLapFile: async () => undefined,
+      exportDash: async () => ({ outcome: 'failed', error: noDashFiles }),
+      importDash: async () => ({ outcome: 'failed', error: noDashFiles }),
       pickFolder: async () => null,
       diagnosticsLogs: async () => null,
       planContext: async () => emptyPlanContext(),
