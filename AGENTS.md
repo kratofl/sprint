@@ -362,7 +362,8 @@ second opinion. If the two ever disagree, `docs/design/DESIGN.md` wins.
 ## Docs
 
 `docs/README.md` indexes everything. The repo is written by agents, so docs are
-for agents first; human-facing docs stay at the root `README.md`.
+for agents first; human-facing docs are the root `README.md` and the driver
+guide in `docs/drivers/`.
 
 - `docs/internals/` — decisions and their reasons, cross-component constraints,
   and traps the source does not reveal. Start with `overview.md` and
@@ -370,6 +371,9 @@ for agents first; human-facing docs stay at the root `README.md`.
 - `docs/operations/` — development/verification, diagnostics, release,
   deployment runbooks.
 - `docs/design/` — the design system and the reference mockups.
+- `docs/drivers/` — the driver guide: what each page does, for people using
+  Sprint. The one place a feature tour belongs; keep it short and in step with
+  the app.
 - Package-local notes: `app/README.md`, `api/README.md`, and package
   `README.md` files when present.
 
@@ -377,8 +381,8 @@ Rules for writing them:
 
 - Most changes need no doc change. Add to `docs/internals/` only what a
   maintainer would get wrong without it; link to source instead of copying it.
-- No feature tours, field lists, control-flow narration, file catalogs or PR
-  summaries.
+- No feature tours outside the driver guide, and no field lists, control-flow
+  narration, file catalogs or PR summaries anywhere.
 - When a decision changes, rewrite or remove the old text — never append a
   second account.
 - No plans, specs, checklists or status trackers in the repo. Work in progress

@@ -10,7 +10,10 @@ Thanks for your interest in contributing! This guide covers everything you need 
 |---|---|
 | [.NET SDK](https://dotnet.microsoft.com/download) | 10.0.x (desktop app + API server) |
 | [Node.js](https://nodejs.org) | ≥ 20 |
-| [pnpm](https://pnpm.io) | ≥ 9 |
+| [pnpm](https://pnpm.io) | ≥ 10 |
+| [Rust](https://rustup.rs) | stable, with the `wasm32-unknown-unknown` target and the host's native target ([details](docs/operations/development.md#rust-toolchain)) |
+| Make | any |
+| [Docker](https://www.docker.com) | for the API stack only |
 
 ### Getting started
 
@@ -42,8 +45,8 @@ a game).
 ```powershell
 make dev-app        # run the app (Vite + Electron + native host)
 make dev-host       # run only the native host (loopback HTTP, no UI)
-make lint-app       # build .NET with warnings as errors + type-check the UI (the real gate)
-make test-app       # native xunit + dashboard/electron TS tests
+make lint-app       # .NET with warnings as errors, clippy + rustfmt on the dash renderer, type-check the UI
+make test-app       # native xunit, the dash renderer crate, dashboard/electron TS tests
 make build-app      # publish the host + package the Electron app → app/build/bin
 ```
 
@@ -63,16 +66,16 @@ make build-app      # publish the host + package the Electron app → app/build/
   codegen` and commit `web/schema.graphql` + `web/lib/gql/operations.ts`
 
 ### TypeScript / React
-- Format with Prettier
-- Lint with ESLint
-- Run `make fmt` before committing
+- No formatter is configured for TypeScript; match the file you're in
+- The web app lints with ESLint (`pnpm lint`); the desktop packages type-check
+  (`make lint-app`)
 
 ### C# (desktop-specific)
 - Keep game-specific code in `Sprint.Games` and UI-free contracts in
   `Sprint.Desktop.Api` — the project references enforce these seams
 - `Sprint.Desktop.Core` owns native behaviour and stays free of any UI framework;
-  prefer pure, testable presenter/reducer seams there. Don't hardcode hex in the
-  desktop UI — `app/desktop` reads the `@sprint/tokens/desktop.css` custom
+  prefer pure, testable presenter/reducer seams there. Don't hardcode hex in
+  `app/desktop` or `packages/dashboard` — use the `@sprint/tokens` custom
   properties
 
 ### General
@@ -82,20 +85,12 @@ make build-app      # publish the host + package the Electron app → app/build/
 
 ## Commit Messages
 
-Use clear, descriptive commit messages:
-
-```
-<type>: <short summary>
-
-<optional body>
-```
-
-Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`
+Say what changes and why in a plain sentence, for a driver where it matters, not
+a list of files. No type prefix; the PR number is appended on merge.
 
 Examples:
-- `feat: add iRacing game adapter`
-- `fix: correct tire temp mapping in LMU adapter`
-- `docs: update quick start for Docker`
+- `Let engineers pick, hide and reorder the timing tile's columns`
+- `Stop updates failing on old builds' deep install files`
 
 ## Branch Naming
 
@@ -113,6 +108,11 @@ refactor/<short-description>
 3. Run lint and format (`make lint && make fmt`)
 4. Write a clear PR description explaining what and why
 5. Reference any related issues
+6. Label it by what it means for a driver: `type/breaking` when something a
+   driver has stops working or has to be redone, `type/feature` when a driver can
+   do something new. Fixes, polish, refactors, docs and dependency bumps stay
+   unlabelled. The release version is picked from these labels
+   ([Versions](docs/operations/release.md#versions))
 
 ### PR Checklist
 
@@ -120,19 +120,21 @@ refactor/<short-description>
 - [ ] Tests pass (`make test`; desktop: `make test-app`)
 - [ ] Linting passes (`make lint`)
 - [ ] Code is formatted (`make fmt`)
-- [ ] Documentation updated if applicable
+- [ ] Labelled `type/feature` or `type/breaking` if it is one
+- [ ] Docs only where needed: the [driver guide](docs/drivers/README.md) when
+      what a page does changes, `docs/internals/` only for what a maintainer
+      would get wrong without it ([docs/README.md](docs/README.md))
 
 ## Adding a New Game
 
-See the [README](README.md#adding-a-new-game) for the step-by-step guide. In short:
+See [`app/README.md`](app/README.md#adding-a-game-desktop) for the step-by-step guide. In short:
 
 1. Implement `ITelemetrySource` (from `Sprint.Desktop.Api`) in `app/Sprint.Games`,
    mapping the game's shared memory / structs to `TelemetryFrame`
 2. Implement `IGameProvider` and register it in `GameProviders`; return `null` from
    the optional `Results`/`Setups`/`Schedule` capabilities the game cannot support
 3. `GameProviders.Default` picks up the first registered real game automatically
-   (see [`app/README.md`](app/README.md#adding-a-game-desktop)) — no other wiring
-   is needed
+   — no other wiring is needed
 
 ## Questions?
 

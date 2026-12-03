@@ -20,7 +20,7 @@ node scripts/preview/screenshot.mjs --view Devices --theme dark --out <abs>/devi
 node scripts/preview/screenshot.mjs --view Home --theme light --query "collapsed=1&palette=1" --out <abs>/home.png
 node scripts/preview/screenshot.mjs --view Devices --theme dark --query "platform=mac" --out <abs>/devices-mac-dark.png
 
-# Retake the root README's screenshots (assets/screenshots/, dark and light) after a visible UI change
+# Retake the README's and driver guide's screenshots (assets/screenshots/, dark and light) after a visible UI change
 node scripts/preview/readme-shots.mjs
 ```
 

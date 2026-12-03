@@ -1,6 +1,7 @@
-// Retakes the README's screenshots (repo-root assets/screenshots/<name>-dark|light.png) from the
-// preview harness and its made-up sample state, so they never show a real driver. Build the
-// preview first (node scripts/preview/build-preview.mjs), then run from app/desktop:
+// Retakes the screenshots of the README and the driver guide (docs/drivers/), repo-root
+// assets/screenshots/<name>-dark|light.png, from the preview harness and its made-up sample state,
+// so they never show a real driver. Build the preview first (node scripts/preview/build-preview.mjs),
+// then run from app/desktop:
 //   node scripts/preview/readme-shots.mjs
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -13,7 +14,7 @@ const out = resolve(here, '../../../../assets/screenshots')
 /** Each shot: its file name, the page and the clicks that set it up (preview README → Query parameters). */
 const SHOTS = [
   { name: 'overview', view: 'Home' },
-  { name: 'session-plan', view: 'SessionPlanner', query: 'click=.planner-upnext .button' },
+  { name: 'session-plan', view: 'SessionPlanner', query: 'click=.planner-row-name' },
   { name: 'on-track', view: 'OnTrack' },
   { name: 'analysis', view: 'Analysis', query: 'click=.analysis-lap-open&click=.analysis-lap-actions [aria-haspopup=menu]&click=.analysis-pick-row:last-of-type' },
   { name: 'dashes', view: 'Dashes' },
