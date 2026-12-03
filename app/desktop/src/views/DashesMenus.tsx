@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Check, ChevronRight, Copy, Folder, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronRight, Copy, FileUp, Folder, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { DashCategoryLists } from '../bridge'
 import { MenuLayer, enabledItems, moveFocus, type MenuAnchor } from '../shell/Menu'
 
@@ -22,6 +22,7 @@ export function DashMenu({
   onDuplicate,
   onSetCategory,
   onNewCategory,
+  onExport,
   onDelete,
 }: {
   anchor: MenuAnchor
@@ -34,6 +35,8 @@ export function DashMenu({
   onDuplicate: () => void
   onSetCategory: (category: string | null) => void
   onNewCategory: () => void
+  /** Saves the dash as a .sprintdash file to share. */
+  onExport: () => void
   onDelete: () => void
 }) {
   const [submenuAt, setSubmenuAt] = useState<{ x: number; y: number; focus: boolean } | null>(null)
@@ -151,6 +154,10 @@ export function DashMenu({
         <Folder />
         <span className="menu-item-label">Category</span>
         <ChevronRight />
+      </button>
+      <button type="button" role="menuitem" className="menu-item" onClick={run(onExport)} onPointerEnter={() => setSubmenuAt(null)}>
+        <FileUp />
+        <span className="menu-item-label">Export…</span>
       </button>
       <div className="menu-separator" role="separator" />
       <button type="button" role="menuitem" className="menu-item destructive" onClick={run(onDelete)} onPointerEnter={() => setSubmenuAt(null)}>

@@ -93,30 +93,33 @@ public static class DashPageModes
     }
 
     /// <summary>
-    /// Drops from each page's picks (its variants' pages too) every id that is neither a session nor one of
+    /// Drops from each page's picks (as its variants show them too) every id that is neither a session nor one of
     /// <paramref name="modes"/> (a mode deleted since, or brought back by the designer's undo); a
     /// page left with none shows in every session again. True when anything changed.
     /// </summary>
     public static bool ForgetUnknownPicks(DashLayout layout, IReadOnlyCollection<DashMode> modes)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        bool changed = false;
-        foreach (DashPage page in layout.Pages.Concat((layout.Variants ?? []).SelectMany(variant => variant.Layout.Pages)))
+        return DashVariants.Update(layout, shown =>
         {
-            if (page.ShowIn is not { } showIn)
+            bool changed = false;
+            foreach (DashPage page in shown.Pages)
             {
-                continue;
+                if (page.ShowIn is not { } showIn)
+                {
+                    continue;
+                }
+
+                List<string> known = showIn.Where(id => Sessions.Contains(id) || modes.Any(mode => mode.Id == id)).ToList();
+                if (known.Count != showIn.Count)
+                {
+                    page.ShowIn = known.Count > 0 ? known : null;
+                    changed = true;
+                }
             }
 
-            List<string> known = showIn.Where(id => Sessions.Contains(id) || modes.Any(mode => mode.Id == id)).ToList();
-            if (known.Count != showIn.Count)
-            {
-                page.ShowIn = known.Count > 0 ? known : null;
-                changed = true;
-            }
-        }
-
-        return changed;
+            return changed;
+        });
     }
 
     /// <summary>A mode id the designer made up: lowercase letters, digits and dashes, not a session's id.</summary>

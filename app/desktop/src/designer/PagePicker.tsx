@@ -172,8 +172,14 @@ export function PagePicker({
             className="menu-item"
             onClick={() => {
               setAddMenu(null)
-              const result = addPage(layout, 'Page')
-              if (apply(() => result.layout)) onSelectPage(result.page.id)
+              // Made inside the edit, so its id is free across the dash's versions too.
+              const made: { id?: string } = {}
+              const done = apply((current) => {
+                const result = addPage(current, 'Page')
+                made.id = result.page.id
+                return result.layout
+              })
+              if (done && made.id) onSelectPage(made.id)
             }}
           >
             <Plus />

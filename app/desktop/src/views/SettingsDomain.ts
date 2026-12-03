@@ -1,5 +1,6 @@
 import type { DashColours, DashUnits } from '@sprint/dashboard'
 import { parseColours } from '../colours'
+import type { AppLogo, SprintMark } from '../shell/build'
 
 /**
  * Settings domain model and parsing: the `AppSettings` fields the Settings page shows and
@@ -33,6 +34,13 @@ export const DELTA_BASELINES: ReadonlyArray<{ id: DeltaBaseline; label: string; 
   { id: 'YourFastest', label: 'Your fastest', detail: 'Your fastest lap ever with the car and track, from any session' },
 ]
 
+/** The logos, in the order the Settings page offers them (host `AppLogo`), each with the mark it puts on. */
+export const LOGOS: ReadonlyArray<{ id: AppLogo; mark: SprintMark; label: string }> = [
+  { id: 'Stable', mark: 'stable', label: 'Normal' },
+  { id: 'Beta', mark: 'beta', label: 'Beta' },
+  { id: 'Dev', mark: 'dev', label: 'Dev' },
+]
+
 /** The Units choices, in the order the Settings page offers them. */
 export const UNITS: ReadonlyArray<{ id: DashUnits; label: string; detail: string }> = [
   { id: 'Metric', label: 'Metric', detail: 'Dashes show km/h, °C, kPa and litres' },
@@ -49,6 +57,8 @@ export type AppSettings = {
   deltaBaseline: DeltaBaseline
   /** What colours mean and where values change colour, on the dashes, the pit wall and in Analysis (host `AppSettings.Colours`). */
   colours: DashColours
+  /** The Sprint mark the driver picked for the sidebar, the designer and the window icon; null: the build's own (host `AppSettings.Logo`). */
+  logo: AppLogo | null
 }
 
 const str = (row: Record<string, unknown>, key: string, fallback: string): string => {
@@ -63,6 +73,7 @@ export const parseSettings = (row: Record<string, unknown>): AppSettings => ({
   units: row.units === 'Imperial' ? 'Imperial' : 'Metric',
   deltaBaseline: row.deltaBaseline === 'YourFastest' ? 'YourFastest' : 'SessionBest',
   colours: parseColours(row.colours),
+  logo: LOGOS.find((option) => option.id === row.logo)?.id ?? null,
 })
 
 /** Whether a Settings section answers every word of `query` (the explorer's search), by its name, its group heading or its keywords. */

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, type BrowserWindowConstructorOptions, Menu, nativeTheme, screen, shell, type IpcMainInvokeEvent, type IpcMainEvent, type WebContents } from 'electron'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,7 +17,8 @@ import { readDashIds, readDesignerDashId } from './designerRoute.js'
 import { PitWallWindows } from './pitWallWindows.js'
 import { pitWallQuery, readPitWallTarget, readPitWallWindows, readTraceLap } from './pitWallRoute.js'
 import { Updates } from './updates.js'
-import { nextZoomFactor, readSavedZoom, zoomStepFor, type ZoomStep } from './uiZoom.js'
+import { nextZoomFactor, readUiZoom, zoomStepFor, type ZoomStep } from './uiZoom.js'
+import { iconFile, readLogo, type BuildMark } from './appLogo.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const desktopRoot = path.resolve(__dirname, '..')
@@ -26,7 +27,10 @@ const desktopRoot = path.resolve(__dirname, '..')
 // is never mistaken for, or grouped with, the installed Sprint (orange; a beta is green, scripts/package.mjs).
 const devBuild = !app.isPackaged
 const APP_NAME = devBuild ? 'Sprint Dev' : 'Sprint'
-const APP_ICON = path.join(desktopRoot, 'resources', devBuild ? 'icon-dev.png' : 'icon.png')
+// The build's own mark: red for a dev run, green for a beta (a version with a suffix), orange for a release.
+const BUILD_MARK: BuildMark = devBuild ? 'dev' : app.getVersion().includes('-') ? 'beta' : 'stable'
+/** The windows' icon: the build's mark until Settings › Appearance picks another (`applyLogo`). */
+let appIcon = path.join(desktopRoot, 'resources', iconFile(null, BUILD_MARK))
 const hostProject = path.resolve(desktopRoot, '..', 'Sprint.Desktop.Host', 'Sprint.Desktop.Host.csproj')
 const STATE_POLL_INTERVAL_MS = 250
 const X86_DOTNET = 'C:\\Program Files (x86)\\dotnet\\dotnet.exe'
@@ -118,10 +122,22 @@ async function pollTick(): Promise<void> {
     // Pages and tiles the engineer put in their own windows open and close with the layout.
     pitWall.reconcile(readPitWallWindows(state))
     updates.reconcile(state)
+    applyLogo(readLogo(state))
+    applyZoom(readUiZoom(state))
   } catch (error) {
     console.error('[sprint] state poll failed:', error)
   }
   scheduleNextPoll()
+}
+
+/** Puts the picked logo on every app window, as its window and taskbar icon (Windows and Linux; macOS keeps its Dock icon). */
+function applyLogo(logo: ReturnType<typeof readLogo>): void {
+  // Window icons exist on Windows and Linux only (BrowserWindow.setIcon).
+  if (isMac) return
+  const next = path.join(desktopRoot, 'resources', iconFile(logo, BUILD_MARK))
+  if (next === appIcon) return
+  appIcon = next
+  for (const window of appWindows) window.setIcon(appIcon)
 }
 
 function ensurePolling(): void {
@@ -311,6 +327,44 @@ ipcMain.handle('sprint:lap-discard', (_event: IpcMainInvokeEvent, token: unknown
   if (openedLapFile?.token === token) openedLapFile = undefined
 })
 
+/** The dash file filter for both dialogs; the host names the file. */
+const DASH_FILE_FILTERS = [{ name: 'Sprint dash', extensions: ['sprintdash'] }]
+const MAX_DASH_FILE_BYTES = 2 * 1024 * 1024
+
+/** Saves a dash as a .sprintdash wherever the driver picks; the host only produces the text. */
+ipcMain.handle('sprint:dash-export', async (event: IpcMainInvokeEvent, dashId: unknown) => {
+  if (typeof dashId !== 'string' || dashId.length === 0) throw new Error('A dash id is required.')
+  const file = await nativeHost.dashFile(dashId)
+  if (!file.ok) return { outcome: 'failed', error: file.error }
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options = { defaultPath: path.join(app.getPath('downloads'), path.basename(file.fileName)), filters: DASH_FILE_FILTERS }
+  const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (choice.canceled || !choice.filePath) return { outcome: 'cancelled' }
+  try {
+    await writeFile(choice.filePath, file.text, 'utf8')
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be written.' }
+  }
+  return { outcome: 'saved', fileName: path.basename(choice.filePath) }
+})
+
+/** Opens a .sprintdash and has the host add it as a dash of its own (it never replaces one). */
+ipcMain.handle('sprint:dash-import', async (event: IpcMainInvokeEvent) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options = { properties: ['openFile' as const], filters: DASH_FILE_FILTERS }
+  const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+  const filePath = choice.filePaths[0]
+  if (choice.canceled || !filePath) return { outcome: 'cancelled' }
+  try {
+    if ((await stat(filePath)).size > MAX_DASH_FILE_BYTES) return { outcome: 'failed', error: 'That file is far too large to be a Sprint dash.' }
+    const result = await nativeHost.importDash(await readFile(filePath, 'utf8'))
+    if (isRecord(result) && result.outcome === 'Imported' && typeof result.name === 'string') return { outcome: 'imported', name: result.name }
+    return { outcome: 'failed', error: isRecord(result) && typeof result.error === 'string' ? result.error : 'The dash could not be added.' }
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be read.' }
+  }
+})
+
 /** A folder picker (the first-run setup's game folder): the chosen path, or null when cancelled. */
 ipcMain.handle('sprint:pick-folder', async (event: IpcMainInvokeEvent, title: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
@@ -417,25 +471,26 @@ function isOpenDebugKey(input: Electron.Input): boolean {
 const appWindows = new Set<BrowserWindow>()
 
 /**
- * The UI zoom, kept by Sprint itself in `<userData>/ui-zoom.json` and written the moment it changes.
+ * The UI zoom, kept in the host's settings (`settings.uiZoom`), saved there the moment it changes.
  * Chromium remembers a zoom per page too, but writes it to its profile late: an update quits into
- * the installer before it does, so a reset to 100% was lost and the old zoom came back after every
- * update. Every page load sets this one instead (`createAppWindow`).
+ * the installer before it does, so a reset to 100% was lost and an old zoom came back. Every page
+ * load sets this one instead (`createAppWindow`); the state poll keeps it current.
  */
-const ZOOM_FILE = 'ui-zoom.json'
-let uiZoom: number | undefined
+let uiZoom = 1
+// The zoom the host's settings last held. Only a change there counts: a poll already on its way
+// when a zoom key went down still carries the old value, and must not undo the new one.
+let settingsZoom = 1
 
-function savedZoom(): number {
-  if (uiZoom === undefined) {
-    let text: string | null
-    try {
-      text = readFileSync(path.join(app.getPath('userData'), ZOOM_FILE), 'utf8')
-    } catch {
-      text = null
-    }
-    uiZoom = readSavedZoom(text)
+/** Takes the zoom the host's settings hold and puts it on every app window when it changed there. */
+function applyZoom(factor: number): void {
+  if (factor === settingsZoom) return
+  settingsZoom = factor
+  if (factor === uiZoom) return
+  uiZoom = factor
+  for (const window of appWindows) {
+    window.webContents.setZoomFactor(uiZoom)
+    fitCaptionButtons(window)
   }
-  return uiZoom
 }
 
 /**
@@ -445,11 +500,7 @@ function savedZoom(): number {
 function zoomUi(contents: WebContents, step: ZoomStep): void {
   uiZoom = nextZoomFactor(contents.getZoomFactor(), step)
   contents.setZoomFactor(uiZoom)
-  try {
-    writeFileSync(path.join(app.getPath('userData'), ZOOM_FILE), JSON.stringify({ factor: uiZoom }))
-  } catch (error) {
-    console.error('[sprint] could not save the UI zoom:', error)
-  }
+  void nativeHost.command({ type: 'settings.update', uiZoom }).catch((error: unknown) => console.error('[sprint] could not save the UI zoom:', error))
   for (const window of appWindows) fitCaptionButtons(window)
 }
 
@@ -550,7 +601,7 @@ function createSplashWindow(): BrowserWindow {
     show: false,
     title: APP_NAME,
     backgroundColor: chrome.kind === 'vibrancy' ? TRANSPARENT : chrome.background,
-    icon: APP_ICON,
+    icon: appIcon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -580,7 +631,7 @@ function createAppWindow({ size, title, query }: AppWindowOptions): BrowserWindo
     ...size,
     title,
     ...chromeOptions(currentChrome()),
-    icon: APP_ICON,
+    icon: appIcon,
     // An agent run never appears on screen; it is driven and captured over CDP. A merely hidden
     // window paints nothing, so it renders offscreen instead.
     show: !agentRun,
@@ -628,7 +679,7 @@ function createAppWindow({ size, title, query }: AppWindowOptions): BrowserWindo
   appWindows.add(window)
   window.once('closed', () => appWindows.delete(window))
   window.webContents.on('did-finish-load', () => {
-    window.webContents.setZoomFactor(savedZoom())
+    window.webContents.setZoomFactor(uiZoom)
     fitCaptionButtons(window)
   })
 
@@ -783,7 +834,10 @@ async function bootstrap(): Promise<void> {
   // while it looks for an update and installs one. Installing quits into the installer instead.
   const splash = updates.supported ? createSplashWindow() : null
   await startNativeHost()
-  if (splash && (await updates.atLaunch(await nativeHost.state().catch(() => null)))) return
+  const launchState = await nativeHost.state().catch(() => null)
+  if (splash && (await updates.atLaunch(launchState))) return
+  // The first window opens at the saved zoom, before the first poll has read it.
+  applyZoom(readUiZoom(launchState))
   const baseUrl = rendererBaseUrl()
   hud = new TrainingHud(
     (windowId) => hudRouteFor(baseUrl, windowId),

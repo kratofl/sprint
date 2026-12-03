@@ -3,7 +3,7 @@ import { nodeWidgets, shownChild, type DashGroupNode, type DashNode } from '@spr
 import type { DashGroupMode } from '@sprint/dashboard'
 import { Switch } from '../shell/Switch'
 import { GeometryFields, blurOnEnter } from './controls'
-import { addLayer, deleteNodes, nodeRect, renameGroup, setGroupFramed, setGroupMode, setHidden, setNodeRect, setShownFirst, takeOutOfGroup } from './groupOps'
+import { deleteNodes, nodeRect, renameGroup, setGroupFramed, setGroupMode, setHidden, setNodeRect, setShownFirst, takeOutOfGroup } from './groupOps'
 import { NodeIcon, nodeName } from './NodeLabel'
 import type { Mutate } from './useDesignerDoc'
 
@@ -18,9 +18,11 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
 
 /**
  * The inspector for a selected group: its place and size (resizing scales its widgets), whether it
- * shows all its children or one at a time, and for one at a time (a widget stack) its layers with
- * the one the wheel shows first, else the widgets in it, each of which can be taken out. Sprint's
- * group frame round its widgets, on or off. Below: its name, ungroup, hide and delete, all as one.
+ * shows all its children or one at a time, and for one at a time (a widget stack) its layers — how
+ * many widgets each holds, the one the wheel shows first, the one the canvas shows (`shownLayer`;
+ * a click on a row shows and selects that one) and a delete for each — else the widgets in it,
+ * each of which can be taken out. Sprint's group frame round its widgets, on or off. Below: its
+ * name, ungroup, hide and delete, all as one.
  */
 export function GroupInspector({
   pageId,
@@ -29,6 +31,9 @@ export function GroupInspector({
   onSelect,
   onUngroup,
   onRefused,
+  shownLayer,
+  onPickLayer,
+  onAddLayer,
 }: {
   pageId: string
   node: DashGroupNode
@@ -36,6 +41,10 @@ export function GroupInspector({
   onSelect: (ids: string[]) => void
   onUngroup: () => void
   onRefused: (message: string) => void
+  /** The layer the canvas shows, for a stack. */
+  shownLayer?: string
+  onPickLayer: (layerId: string) => void
+  onAddLayer: () => void
 }) {
   const { group } = node
   const stack = group.mode === 'oneAtATime'
@@ -133,39 +142,38 @@ export function GroupInspector({
           <ul className="designer-layers">
             {node.children.map((child) => {
               const first = shown?.id === child.id
+              const widgets = nodeWidgets(child).length
               return (
-                <li key={child.id} className="designer-layer">
-                  <button type="button" className="designer-layer-main" onClick={() => onSelect([child.id])}>
+                <li key={child.id} className={child.id === shownLayer ? 'designer-layer is-shown' : 'designer-layer'}>
+                  <button type="button" className="designer-layer-main" aria-current={child.id === shownLayer} onClick={() => onPickLayer(child.id)}>
                     <NodeIcon node={child} layer />
                     <span className="designer-row-label">{nodeName(child)}</span>
                   </button>
+                  <span className="designer-layer-count">{widgets === 0 ? 'Empty' : count(widgets, 'widget', 'widgets')}</span>
                   {first ? (
                     <span className="designer-layer-first">
-                      <Star size={12} /> Shown first
+                      <Star size={12} /> First
                     </span>
                   ) : (
                     <button type="button" className="designer-layer-make" onClick={() => apply((current) => setShownFirst(current, pageId, node.id, child.id))}>
                       Make first
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="icon-button designer-layer-delete"
+                    aria-label={`Delete ${nodeName(child)}`}
+                    title={widgets === 0 ? 'Delete layer' : 'Delete layer and its widgets'}
+                    onClick={() => apply((current) => deleteNodes(current, pageId, [child.id]))}
+                  >
+                    <X size={14} />
+                  </button>
                 </li>
               )
             })}
           </ul>
-          <button
-            type="button"
-            className="button small subtle"
-            onClick={() => {
-              // The new layer is selected, so it is the one shown for arranging.
-              const added: { id?: string } = {}
-              const done = apply((current) => {
-                const result = addLayer(current, pageId, node.id)
-                added.id = result?.layerId
-                return result?.layout ?? null
-              })
-              if (done && added.id !== undefined) onSelect([added.id])
-            }}
-          >
+          {/* The new layer is picked and selected, so the canvas shows it for arranging. */}
+          <button type="button" className="button small subtle" onClick={onAddLayer}>
             <Plus /> Add layer
           </button>
           <p className="field-hint">The wheel starts on {shown ? nodeName(shown) : 'nothing yet'}. A button set to Next layer or Previous layer (Devices › Controls) switches it while you drive.</p>

@@ -66,15 +66,32 @@ export interface DashAlert {
  * `lapReview`: the lap review's six cells (`lapReviewCells` reads them); absent shows the defaults.
  * `pitLimiter`: the overlay shown while the pit limiter is on (`pitLimiterOf` reads it); absent
  * shows the default style with no widgets of its own.
- * `variants`: the dash's versions for a device, game, class or car (host `DashVariants`); the host
- * draws the one matching the screen and car. The renderer ignores them.
+ * `variants`: the dash's versions for a device, game, class or car (host `DashVariants`), each only
+ * what it changes; the host draws the dash with every matching one applied. The renderer ignores them.
  */
 export interface DashLayout { id: string; name: string; category?: string; mode: string; colSizes?: number[]; rowSizes?: number[]; screenProfile?: string; gridCols: number; gridRows: number; pages: DashPage[]; idlePage?: DashPage | null; alerts: DashAlert[]; theme?: DashTheme; lapReview?: DashLapReview; pitLimiter?: DashPitLimiter; variants?: DashVariant[] }
-/** What a variant replaces of its dash: everything the designer's sections draw. */
-export type DashVariantLayout = Pick<DashLayout, 'gridCols' | 'gridRows' | 'colSizes' | 'rowSizes' | 'pages' | 'idlePage' | 'lapReview' | 'pitLimiter'>
 /** Where a variant applies; an absent level matches anything, and at least one is set. */
 export interface DashVariantScope { device?: string; game?: string; carClass?: string; car?: string }
-export interface DashVariant { scope: DashVariantScope; layout: DashVariantLayout }
+/**
+ * What a version changes on one page it inherits (host `DashPageChanges`), by item id: the ids it
+ * removed, the widgets and groups it changed or added (whole), the item order when it differs,
+ * and the page's settings that differ. `showIn: []` is every session; `jump: 'never'` no jump.
+ */
+export interface DashPageChanges {
+  removed?: string[]; widgets?: DashWidget[]; groups?: DashWidgetGroup[]; order?: string[]
+  name?: string; showIn?: string[]; jump?: DashPageJump | 'never'
+}
+/**
+ * What a version changes of what its scope inherits (host `DashVariantChanges`): page changes by
+ * page id (the idle page's too), pages it added (whole) or removed, the page order when it
+ * differs, an idle page of its own (whole) and the lap review and pit limiter when they differ
+ * (null: none). Never the grid: a version always draws on its dash's.
+ */
+export interface DashVariantChanges {
+  pages?: Record<string, DashPageChanges>; addedPages?: DashPage[]; removedPages?: string[]; pageOrder?: string[]
+  idlePage?: DashPage; lapReview?: DashLapReview | null; pitLimiter?: DashPitLimiter | null
+}
+export interface DashVariant { scope: DashVariantScope; changes: DashVariantChanges }
 
 export { DashCanvas, DashColoursContext, DashUnitsContext, type DashCanvasProps } from './DashCanvas'
 export { dashboardWidgetTypes, isDashWidgetType, type DashWidgetType } from './widgetTypes'

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { pageTree, resolvePreviewFrame, type DashGroupNode, type DashLayout, type DashNode, type DashPreviewState, type DashWidgetType, type GridSpan } from '@sprint/dashboard'
+import { pageTree, resolvePreviewFrame, type DashGroupNode, type DashLayout, type DashNode, type DashWidget, type DashPreviewState, type DashWidgetType, type GridSpan } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
 import { addWidget, addWidgetAt } from '../views/DashesDomain'
 import { DesignerCanvas, dropCell, type DragState, type PointerPos } from './DesignerCanvas'
@@ -10,16 +10,49 @@ import { PageInspector, type ModeActions } from './PageInspector'
 import { PagePicker } from './PagePicker'
 import { WidgetInspector } from './WidgetInspector'
 import { WidgetLibrary } from './WidgetLibrary'
-import { addLayer, addTarget, arrangedLayers, deleteNodes, duplicateNodes, findNode, flattenTree, groupNodes, moveNode, openStacks, parentGroup, setHidden, stackOnto, topmost, translateNodes, ungroup, withLayersShown } from './groupOps'
+import {
+  addLayer,
+  addTarget,
+  addToStack,
+  arrangedLayers,
+  deleteNodes,
+  duplicateNodes,
+  findNode,
+  flattenTree,
+  groupNodes,
+  isEmptyLayer,
+  moveNode,
+  parentGroup,
+  setHidden,
+  shownStacks,
+  stackAtCell,
+  stackOnto,
+  topmost,
+  translateNodes,
+  ungroup,
+  withLayersShown,
+  type AddTarget,
+} from './groupOps'
+import { nodeName } from './NodeLabel'
 import { NodeMenu } from './NodeMenu'
 import type { MenuAnchor } from '../shell/Menu'
 import { isInOverlay, isTypingTarget } from './keys'
 import { shownPage } from './layoutOps'
 import { BEZEL, useStageCanvas } from './useStageCanvas'
+import { VersionMarks, type VersionMarksData } from './VersionMarks'
+import { itemChanges, removedWidgets, type ScopeView } from './variants'
+import { isValidRect, pageOverlaps } from '../views/DashesDomain'
 import type { CanvasView } from './CanvasViews'
 import type { DesignerDocApi, Mutate } from './useDesignerDoc'
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
+/** The library's foot line while a stack takes what is added: into its empty layer, or as a new layer. */
+function stackHint(target: Extract<AddTarget, { kind: 'stack' }>): string {
+  return target.layer && isEmptyLayer(target.layer)
+    ? `Click a widget to put it in ${nodeName(target.layer)}, or drag it onto the stack.`
+    : `Click a widget to add it as a layer of ${target.stack.group.name}, or drag it onto the stack.`
+}
 
 /**
  * What the section shows round the widgets when it edits an overlay's instead of a page's (the
@@ -27,6 +60,15 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
  * is selected (in place of the page's), and the spots the overlay covers. There is no page picker.
  */
 export type OverlayStage = { backdrop: (width: number, height: number) => ReactNode; aboveStage: ReactNode; panel: ReactNode; covered: readonly GridSpan[] }
+
+/** What the window knows of the picked scope's version (DashDesigner.tsx); absent for the dash itself. */
+export type VersionInfo = {
+  view: ScopeView
+  inheritedName: string
+  bringBack: (pageId: string, id: string) => void
+  leaveOut: (pageId: string, id: string) => void
+  backToInherited: (pageId: string, id: string) => void
+}
 
 /**
  * The Layout section: the dash in a device-style bezel in the middle of the stage — its outline, or
@@ -37,7 +79,7 @@ export type OverlayStage = { backdrop: (width: number, height: number) => ReactN
  * right-click on a widget or group offers the same as a menu (`NodeMenu`), and moves it into a group. With nothing selected, the right panel is
  * the page's own (`PageInspector`): the sessions and modes it shows in, and when it jumps. With
  * an `overlay`, the same tools edit an overlay's widgets (`PitLimiterSection` hands it a doc whose
- * one page is the overlay).
+ * one page is the overlay). With a scope's `version`, its marks sit over the canvas (VersionMarks).
  */
 export function LayoutSection({
   doc,
@@ -49,6 +91,7 @@ export function LayoutSection({
   previewState,
   showGrid,
   overlay,
+  version,
 }: {
   doc: DesignerDocApi
   frame: TelemetryFrame | null
@@ -62,6 +105,8 @@ export function LayoutSection({
   previewState: DashPreviewState
   showGrid: boolean
   overlay?: OverlayStage
+  /** A picked scope's own version: what it changes of what it inherits, and its actions. */
+  version?: VersionInfo
 }) {
   const { layout, apply } = doc
   const [selection, setSelection] = useState<string[]>([])
@@ -82,7 +127,10 @@ export function LayoutSection({
   const selected = selection.filter((id) => findNode(tree, id) !== null)
   const selectedNodes = topmost(tree, selected)
   const arranged = arrangedLayers(tree, selected, picked)
+  const stacks = shownStacks(tree, arranged)
   const target = addTarget(tree, selected, arranged)
+  // A drop outside every stack goes into the selected group, or onto the page while a stack is the target.
+  const placeGroup = target.kind === 'group' ? target.target.group : null
 
   // A one-shot note for a refused edit; it clears itself, never repeats.
   const flashValidation = (message: string): void => {
@@ -217,24 +265,57 @@ export function LayoutSection({
     )
   }
 
+  /** Shows a stack's layer on the canvas (it stays shown when deselected) and selects it. */
+  const pickLayer = (stackId: string, layerId: string): void => {
+    setPicked(new Map(picked).set(stackId, layerId))
+    setSelection([layerId])
+  }
+
   const addLayerTo = (stackId: string): void => {
     applyAndSelect(
       (current) => {
         const result = addLayer(current, pageId, stackId)
         return result ? { layout: result.layout, value: result.layerId } : null
       },
-      (layerId) => [layerId],
+      (layerId) => {
+        setPicked(new Map(picked).set(stackId, layerId))
+        return [layerId]
+      },
       "Can't add a layer here.",
     )
   }
 
+  /**
+   * Adds a widget from the library and selects it: clicked (`cell` null) into the target, dropped
+   * onto `cell`. Into a stack (the target, or the stack under the drop) it fills the stack's cell
+   * and its layer shows. The widget is made inside the edit, so its id is free across the dash's
+   * versions too (variants.ts `editAt`).
+   */
   const addAndSelect = (type: DashWidgetType, cell: { col: number; row: number } | null): void => {
-    const result = cell ? addWidgetAt(layout, pageId, type, cell.col, cell.row, target.group) : addWidget(layout, pageId, type, target)
-    if (!result || !apply(() => result.layout)) {
-      flashValidation(cell ? "It doesn't fit there — drop it onto free space big enough for it." : 'There is no free space on this page for another widget.')
+    const stack = cell ? stackAtCell(stacks, cell.col, cell.row) : target.kind === 'stack' ? target.stack : null
+    const made: { widget?: DashWidget } = {}
+    const done = apply((current) => {
+      const result = stack
+        ? addToStack(current, pageId, stack.id, arranged.get(stack.id), type)
+        : cell
+          ? addWidgetAt(current, pageId, type, cell.col, cell.row, placeGroup)
+          : addWidget(current, pageId, type, target.kind === 'group' ? target.target : undefined)
+      if (result) made.widget = result.widget
+      return result?.layout ?? null
+    })
+    const widget = made.widget
+    if (!done || !widget) {
+      flashValidation(
+        stack
+          ? `It doesn't fit in ${stack.group.name} — a widget outside the stack sits in its cell.`
+          : cell
+            ? "It doesn't fit there — drop it onto free space big enough for it."
+            : 'There is no free space on this page for another widget.',
+      )
       return
     }
-    setSelection([result.widget.id])
+    if (stack) setPicked(new Map(picked).set(stack.id, widget.group === stack.id ? widget.id : (widget.group ?? widget.id)))
+    setSelection([widget.id])
   }
 
   const onDrop = (type: DashWidgetType, pointer: PointerPos): void => {
@@ -287,9 +368,32 @@ export function LayoutSection({
   const frameShown = resolvePreviewFrame(previewState, frame)
   const only = selectedNodes.length === 1 ? selectedNodes[0] : undefined
 
+  // The picked scope's version on this page: what it removed, its own widgets, what doesn't fit.
+  const changes = version && page ? itemChanges(version.view, page.id) : null
+  const versionMarks: VersionMarksData | null =
+    version && page && changes
+      ? {
+          inheritedName: version.inheritedName,
+          removed: removedWidgets(version.view, page.id),
+          own: new Set([...changes].filter(([, change]) => change !== 'removed').map(([id]) => id)),
+          conflicts: version.view.conflicts.filter((conflict) => conflict.pageId === page.id).map((conflict) => conflict.widget),
+          onBringBack: (id) => version.bringBack(page.id, id),
+          onLeaveOut: (id) => version.leaveOut(page.id, id),
+          canPlace: (widget, rect) => isValidRect(rect, layout.gridCols, layout.gridRows) && !pageOverlaps(page, rect, widget.id, widget.group ?? null),
+          onPlace: (widget, rect) =>
+            apply((current) => ({
+              ...current,
+              pages: current.pages.map((candidate) => (candidate.id === page.id ? { ...candidate, widgets: [...candidate.widgets, { ...widget, ...rect }] } : candidate)),
+              idlePage: current.idlePage && current.idlePage.id === page.id ? { ...current.idlePage, widgets: [...current.idlePage.widgets, { ...widget, ...rect }] } : current.idlePage,
+            })),
+        }
+      : null
+  const versionChange = only?.kind === 'widget' ? changes?.get(only.id) : undefined
+
   const stage =
     page && canvas ? (
       <div className="designer-bezel" style={{ padding: BEZEL }}>
+        <div className="designer-version-host">
         <DesignerCanvas
           canvasRef={canvasRef}
           layout={layout}
@@ -304,24 +408,25 @@ export function LayoutSection({
           view={overlay ? 'preview' : view}
           selection={selected}
           onSelect={setSelection}
-          stacks={openStacks(tree, selected)}
+          stacks={stacks}
           arranged={arranged}
-          onPickLayer={(stackId, layerId) => {
-            setPicked(new Map(picked).set(stackId, layerId))
-            setSelection([layerId])
-          }}
+          onPickLayer={pickLayer}
           onAddLayer={addLayerTo}
           onGroup={groupSelection}
           onStackOnto={stackWidgetOnto}
           onSwap={swapWidget}
           onMenu={openMenu}
-          placeGroup={target.group}
+          placeGroup={placeGroup}
           dragState={dragState}
           setDragState={setDragState}
           commit={commit}
           backdrop={overlay?.backdrop}
           covered={overlay?.covered}
         />
+        {versionMarks && !overlay && (
+          <VersionMarks data={versionMarks} layout={layout} widgets={withLayersShown(page, arranged).widgets} width={canvas.width} height={canvas.height} />
+        )}
+        </div>
       </div>
     ) : (
       !page && <p className="muted">This dash has no pages yet.</p>
@@ -339,6 +444,7 @@ export function LayoutSection({
           setDragState={setDragState}
           onAdd={(type) => addAndSelect(type, null)}
           onDrop={onDrop}
+          hint={target.kind === 'stack' ? stackHint(target) : undefined}
           head={!overlay && <PagePicker layout={layout} pageId={page.id} onSelectPage={selectPage} apply={apply} modes={modes.modes} />}
         />
       )}
@@ -357,7 +463,26 @@ export function LayoutSection({
       )}
 
       {only?.kind === 'widget' && (
-        <WidgetInspector key={only.id} layout={layout} pageId={pageId} widget={only.widget} apply={apply} onDeselect={() => setSelection([])} />
+        <WidgetInspector
+          key={only.id}
+          layout={layout}
+          pageId={pageId}
+          widget={only.widget}
+          apply={apply}
+          onDeselect={() => setSelection([])}
+          versionNote={
+            version && versionChange && versionChange !== 'removed' ? (
+              <div className="designer-version-note">
+                <span>{versionChange === 'added' ? 'Added in this version' : 'Changed in this version'}</span>
+                {versionChange === 'changed' && (
+                  <button type="button" className="button small subtle" onClick={() => version.backToInherited(pageId, only.id)}>
+                    {`Back to ${version.inheritedName}`}
+                  </button>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
       )}
       {only?.kind === 'group' && (
         <GroupInspector
@@ -366,6 +491,9 @@ export function LayoutSection({
           node={only}
           apply={apply}
           onSelect={setSelection}
+          shownLayer={arranged.get(only.id)}
+          onPickLayer={(layerId) => pickLayer(only.id, layerId)}
+          onAddLayer={() => addLayerTo(only.id)}
           onUngroup={ungroupSelection}
           onRefused={flashValidation}
         />

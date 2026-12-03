@@ -8,7 +8,8 @@
 // siblings, in `page.groups` order.
 //
 // A group "one at a time" is a widget stack: each direct child (a widget or a group) is a layer,
-// and only `shown_first` (else the first child) is drawn. Layers of one stack are the only widgets
+// and only `shown_first` (else the first child) is drawn — or, when that layer holds no widget,
+// the first layer that does, so an empty layer never blanks the stack. Layers of one stack are the only widgets
 // allowed to overlap (`may_overlap`). A hidden widget or group is not drawn but still holds its
 // place on the grid.
 
@@ -116,11 +117,14 @@ pub fn page_tree(page: &DashPage) -> Vec<DashNode<'_>> {
     ordered(&entries, None)
 }
 
-/// The layer a one-at-a-time group draws: its `shown_first` child while that exists, else its
-/// first.
+/// The layer a one-at-a-time group draws: the one the wheel switched it to (`layers`) while that
+/// exists, else its `shown_first` child, else its first; when that one holds no widget, the first
+/// layer that does.
 pub fn shown_child<'n, 'a>(group: &DashWidgetGroup, children: &'n [DashNode<'a>], layers: &BTreeMap<String, String>) -> Option<&'n DashNode<'a>> {
     let pick = |id: Option<&str>| children.iter().find(|child| Some(child.id()) == id);
-    pick(layers.get(&group.id).map(String::as_str)).or_else(|| pick(group.shown_first.as_deref())).or(children.first())
+    let has_widgets = |node: &&DashNode| !node_widgets(node).is_empty();
+    let chosen = pick(layers.get(&group.id).map(String::as_str)).or_else(|| pick(group.shown_first.as_deref())).or(children.first());
+    chosen.filter(has_widgets).or_else(|| children.iter().find(has_widgets)).or(chosen)
 }
 
 /// Every widget under a node (itself, for a widget), in draw order, hidden or not.
@@ -278,6 +282,23 @@ mod tests {
         assert_eq!(ids(&switched("one")), ["a"]);
         assert_eq!(ids(&switched("gone")), ["b"], "a layer no longer in the stack falls back to the one shown first");
         assert_eq!(ids(&BTreeMap::new()), ["b"]);
+    }
+
+    #[test]
+    fn a_stack_showing_an_empty_layer_draws_the_first_layer_that_holds_widgets_instead() {
+        let p = page(
+            vec![widget("b", Some("two"))],
+            vec![
+                DashWidgetGroup { shown_first: Some("empty".to_owned()), ..group("stack", OneAtATime, None) },
+                group("one", Together, Some("stack")),
+                group("two", Together, Some("stack")),
+                group("empty", Together, Some("stack")),
+            ],
+        );
+        assert_eq!(drawn(&p), ["b"], "shown first is empty");
+        let switched = BTreeMap::from([("stack".to_owned(), "one".to_owned())]);
+        let ids: Vec<&str> = drawn_widgets_with(&p, &switched).into_iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["b"], "switched to an empty layer");
     }
 
     #[test]

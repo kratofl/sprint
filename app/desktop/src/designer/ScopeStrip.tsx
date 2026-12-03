@@ -1,8 +1,9 @@
-import { Car, ChevronDown, ChevronRight, Gamepad2, Monitor, Tags, type LucideIcon } from 'lucide-react'
+import { Car, ChevronDown, ChevronRight, Gamepad2, Monitor, RotateCcw, Tags, type LucideIcon } from 'lucide-react'
 import type { DashLayout } from '@sprint/dashboard'
 import { gameName } from '../views/AnalysisBrowseDomain'
 import { DASH_RULE_CLASSES, type Device, type DeviceDashRule } from '../views/DevicesDomain'
 import { carClassOf, isPointable, placeName, placesOf, scopeName, shownDash, type DashScope } from './dashScope'
+import { changeCount } from './variantChanges'
 import { dropVariant, isDashItself, ownVariant, shownVariant } from './variants'
 
 /** A picker in the strip: its icon, a native select (keyboard and screen readers get it for free), a chevron. */
@@ -30,11 +31,20 @@ function Pick({ icon: Icon, label, value, options, onChange }: {
 
 const ALL = ''
 
+/** What the scope shows without a version of its own, by name: a broader scope's version, else the dash itself. */
+export function inheritedName(dash: DashLayout, scope: DashScope, devices: readonly Device[]): string {
+  const inherited = shownVariant(ownVariant(dash, scope) ? dropVariant(dash, scope) : dash, scope)
+  return inherited
+    ? scopeName({ device: inherited.scope.device ?? null, game: inherited.scope.game ?? null, carClass: inherited.scope.carClass ?? null, car: inherited.scope.car ?? null }, devices)
+    : dash.name
+}
+
 /**
  * The designer's title bar: Device › Game › Class › Car, which version of the dash the sections
  * edit (variants.ts). The window is the dash, so there is no dash picker. Nothing picked is the
- * dash itself. A scope with a version of its own says so and can drop it (`onDropVariant`); one
- * without says what it shows instead ("Same as …"), and the first edit there makes its own. Where
+ * dash itself. A scope with a version of its own counts what it changes of what it inherits and can
+ * reset to it (`onDropVariant`); one without says what it shows instead ("Same as …"), and the
+ * first edit there makes its own. Where
  * the wheel shows another dash in that scope (the device's dash rules), "Use here" makes it show
  * this one (`onPoint`).
  */
@@ -68,8 +78,6 @@ export function ScopeStrip({
   const exists = (id: string): boolean => layouts.some((layout) => layout.id === id)
   const onWheel = shownDash(scope, devices, allDevices, exists)
   const own = ownVariant(dash, scope)
-  // What the scope shows without a version of its own: a broader scope's version, else the dash itself.
-  const inherited = shownVariant(own ? dropVariant(dash, scope) : dash, scope)
   const unique = (values: readonly string[]): string[] => [...new Map(values.filter((value) => value.trim() !== '').map((value) => [value.toLowerCase(), value])).values()]
   const ruleValues = (kind: DeviceDashRule['kind']): string[] => [...devices.flatMap((device) => device.dashRules), ...allDevices].filter((rule) => rule.kind === kind).map((rule) => rule.value)
   const gameOptions = unique([...games, ...ruleValues('game'), ...(scope.game ? [scope.game] : [])])
@@ -80,9 +88,8 @@ export function ScopeStrip({
   const deviceOptions = [{ value: ALL, label: 'All devices' }, ...devices.map((device) => ({ value: device.id, label: device.name }))]
   // The wheel shows another dash in this scope (its device's dash rules): "Use here" points the scope at this one.
   const elsewhere = isPointable(scope) && onWheel !== null && onWheel.dashId !== dash.id
-  const inheritedName = inherited
-    ? scopeName({ device: inherited.scope.device ?? null, game: inherited.scope.game ?? null, carClass: inherited.scope.carClass ?? null, car: inherited.scope.car ?? null }, devices)
-    : dash.name
+  const from = inheritedName(dash, scope, devices)
+  const changes = own ? changeCount(own.changes) : 0
 
   return (
     <div className="designer-scope" role="group" aria-label="Where this dash is used">
@@ -118,15 +125,15 @@ export function ScopeStrip({
       />
       {!isDashItself(scope) &&
         (own ? (
-          <span className="designer-scope-note">
-            <span className="muted">Own version</span>
-            <button type="button" className="button small subtle" title={`Drop this version: the scope shows the same as ${inheritedName} again`} onClick={onDropVariant}>
-              Remove
+          <span className="designer-scope-note designer-scope-changes">
+            <span className="muted">{`${scopeName(scope, devices)} version · ${changes} ${changes === 1 ? 'change' : 'changes'} from ${from}`}</span>
+            <button type="button" className="button small subtle" title={`Drop this version: the scope shows the same as ${from} again`} onClick={onDropVariant}>
+              <RotateCcw size={12} /> {`Reset to ${from}`}
             </button>
           </span>
         ) : (
-          <span className="designer-scope-note muted" title="Your first change here makes a version of its own; the rest keeps showing the same.">
-            {`Same as ${inheritedName}`}
+          <span className="designer-scope-note muted" title={`Your first change here makes a version of its own; everything else keeps following ${from}.`}>
+            {`Same as ${from}`}
           </span>
         ))}
       {elsewhere && (

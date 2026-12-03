@@ -9,7 +9,8 @@
 // to place it, so it comes after its non-empty siblings, in `page.groups` order.
 //
 // A group "one at a time" is a widget stack: each direct child (a widget or a group) is a layer,
-// and only `shownFirst` (else the first child) is drawn. Layers of one stack are the only widgets
+// and only `shownFirst` (else the first child) is drawn — or, when that layer holds no widget, the
+// first layer that does, so an empty layer never blanks the stack. Layers of one stack are the only widgets
 // allowed to overlap (`mayOverlap`); everything else keeps the page's no-overlap rule. A hidden
 // widget or group is not drawn but still holds its place on the grid.
 
@@ -81,9 +82,14 @@ export function pageTree(page: DashPage): DashNode[] {
   return ordered(null)
 }
 
-/** The layer a one-at-a-time group draws: its `shownFirst` child while that exists, else its first. */
+/**
+ * The layer a one-at-a-time group draws: its `shownFirst` child while that exists, else its first;
+ * when that one holds no widget, the first layer that does.
+ */
 export function shownChild(node: DashGroupNode): DashNode | null {
-  return node.children.find((child) => child.id === node.group.shownFirst) ?? node.children[0] ?? null
+  const pick = node.children.find((child) => child.id === node.group.shownFirst) ?? node.children[0] ?? null
+  if (pick === null || nodeWidgets(pick).length > 0) return pick
+  return node.children.find((child) => nodeWidgets(child).length > 0) ?? pick
 }
 
 /** Every widget under a node (itself, for a widget), in draw order, hidden or not. */

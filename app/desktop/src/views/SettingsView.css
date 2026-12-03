@@ -359,3 +359,74 @@
   margin: 12px 16px;
   color: var(--label-secondary);
 }
+
+/* Appearance › Logo: the app icons themselves, the picked one ringed (neutral) with a check on its
+   corner. */
+.settings-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 16px;
+}
+
+.settings-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label-secondary);
+  font: inherit;
+}
+
+.settings-logo[aria-checked='true'] {
+  color: var(--label);
+  font-weight: 600;
+}
+
+.settings-logo-icon {
+  position: relative;
+  display: block;
+}
+
+.settings-logo-icon img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+}
+
+.settings-logo:hover .settings-logo-icon img {
+  border-color: var(--control-stroke);
+}
+
+.settings-logo[aria-checked='true'] .settings-logo-icon img {
+  border-color: var(--label);
+}
+
+.settings-logo:focus-visible {
+  outline: none;
+}
+
+.settings-logo:focus-visible .settings-logo-icon img {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.settings-logo-check {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--label);
+  color: var(--surface);
+}

@@ -510,6 +510,36 @@ public sealed class RuntimeCoordinator
                 applied = true;
             }
 
+            // Null clears the pick: the app wears its build's own mark again.
+            if (command.TryGetProperty("logo", out JsonElement logoElement) && logoElement.ValueKind == JsonValueKind.Null)
+            {
+                this._runtime.Settings.Logo = null;
+                applied = true;
+            }
+            else if (TryStringField(command, "logo", out string logoText))
+            {
+                if (!Enum.TryParse(logoText, ignoreCase: false, out AppLogo logo) || Enum.GetName(logo) != logoText)
+                {
+                    error = $"unknown logo: {logoText} (Stable, Beta or Dev)";
+                    return false;
+                }
+
+                this._runtime.Settings.Logo = logo;
+                applied = true;
+            }
+
+            if (command.TryGetProperty("uiZoom", out JsonElement _))
+            {
+                if (!TryDouble(command, "uiZoom", out double uiZoom) || !double.IsFinite(uiZoom) || uiZoom < AppSettings.MinUiZoom || uiZoom > AppSettings.MaxUiZoom)
+                {
+                    error = $"uiZoom must be a number from {AppSettings.MinUiZoom} to {AppSettings.MaxUiZoom}";
+                    return false;
+                }
+
+                this._runtime.Settings.UiZoom = uiZoom;
+                applied = true;
+            }
+
             if (TryStringField(command, "devicesUiViewMode", out string devicesUiViewMode) && !string.IsNullOrWhiteSpace(devicesUiViewMode))
             {
                 if (!OverviewViewModes.Contains(devicesUiViewMode.Trim(), StringComparer.OrdinalIgnoreCase))
@@ -1392,9 +1422,9 @@ public sealed class RuntimeCoordinator
 
         candidate.Id = existing.Id;
         candidate.Category = existing.Category;
-        // A client from before groups may still send widget stacks, and the designer's undo can
-        // bring back the pick of a mode deleted since.
-        DashWidgetStackMigration.Apply(candidate);
+        // A client from before groups may still send widget stacks (in the dash or a version's own
+        // pages), and the designer's undo can bring back the pick of a mode deleted since.
+        DashVariants.Update(candidate, DashWidgetStackMigration.Apply);
         DashPageModes.ForgetUnknownPicks(candidate, this._runtime.Settings.DashModes);
 
         if (!DashLayoutValidator.IsValid(candidate)) { error = "layout is invalid"; return false; }

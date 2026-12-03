@@ -531,6 +531,8 @@ app.MapGet("/api/state", () =>
         // Catalog ids plugged in but not added yet, one per device (the Add device dialog).
         foundDevices = DeviceDetection.FindNew(runtime.Catalog, runtime.Devices, usbPresent),
         dashLayouts = runtime.DashLayouts,
+        // Dash files a newer Sprint wrote, left alone: the Dashes page says which Sprint to update to.
+        incompatibleDashes = runtime.IncompatibleDashes.Select(dash => new { id = dash.Id, name = dash.Name, savedBy = dash.SavedBy, hint = DashFileFormat.UpdateHint(dash) }),
         // Dash id -> screen profile id -> widgets that size would leave out (only sizes that lose any).
         dashRefitLosses = dashRefitLosses.For(runtime.DashLayouts),
         // Built-ins in their fixed order, then the user's own, so the Dashes page hardcodes neither.
@@ -854,6 +856,35 @@ app.MapPost("/api/laps/import", async (HttpRequest request, CancellationToken ct
         lapTimeSeconds = lap.LapTimeSeconds,
         hasPositions = lap.Trace.TryGetChannel(LapTraceChannels.WorldX, out float[] _),
     }, json);
+});
+
+// Dash files: a dash as a .sprintdash to share, and one back. Electron owns the file dialogs and
+// the disk; these only turn a dash into text and text into a dash of its own.
+app.MapGet("/api/dashes/{dashId}/file", (string dashId, HttpContext context) =>
+{
+    DashLayout? dash = runtime.DashLayouts.FirstOrDefault(layout => string.Equals(layout.Id, dashId, StringComparison.OrdinalIgnoreCase));
+    if (dash is null)
+    {
+        return Results.NotFound(new { error = "That dash is no longer here." });
+    }
+
+    string name = string.Concat(dash.Name.Split(Path.GetInvalidFileNameChars())).Trim();
+    context.Response.Headers["x-dash-filename"] = Uri.EscapeDataString($"{(name.Length > 0 ? name : "dash")}.sprintdash");
+    return Results.Text(runtime.DashFile(dash), "application/json");
+});
+
+app.MapPost("/api/dashes/import", async (HttpRequest request, CancellationToken ct) =>
+{
+    if (request.ContentLength is > DesktopRuntime.MaxDashFileBytes)
+    {
+        return Results.Json(new { outcome = "Failed", error = "That file is far too large to be a Sprint dash." }, json);
+    }
+
+    using StreamReader reader = new(request.Body);
+    DashImportResult imported = runtime.ImportDash(await reader.ReadToEndAsync(ct));
+    return imported.Dash is { } dash
+        ? Results.Json(new { outcome = "Imported", dashId = dash.Id, name = dash.Name }, json)
+        : Results.Json(new { outcome = "Failed", error = imported.Error }, json);
 });
 
 app.MapGet("/api/planner/context", async (CancellationToken ct) =>

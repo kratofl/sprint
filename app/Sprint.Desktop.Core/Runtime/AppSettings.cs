@@ -81,6 +81,26 @@ public sealed class AppSettings
     public DeltaBaseline DeltaBaseline { get; set; } = DeltaBaseline.SessionBest;
 
     /// <summary>
+    /// Which Sprint mark the app wears: in the sidebar, the designer and as the window's taskbar
+    /// icon. Null until the driver picks one: then the running build's own (red dev, green beta,
+    /// orange release). The Electron main process sets the icon; the host only keeps it.
+    /// </summary>
+    [JsonPropertyName("logo")]
+    public AppLogo? Logo { get; set; }
+
+    /// <summary>
+    /// How far the app's windows are zoomed (Ctrl/⌘ +, − and 0), 0.5–2. The Electron main process
+    /// sets it on every page load and saves each change here at once; Chromium's own remembered
+    /// zoom is written too late to survive an update.
+    /// </summary>
+    [JsonPropertyName("uiZoom")]
+    public double UiZoom { get; set; } = 1;
+
+    /// <summary>The zoom range the app offers (electron/uiZoom.ts).</summary>
+    public const double MinUiZoom = 0.5;
+    public const double MaxUiZoom = 2;
+
+    /// <summary>
     /// The first-run setup (driver, game folder, results import) was finished, so it is not
     /// shown again. False by default, so an install from before the setup existed sees it once.
     /// </summary>
@@ -215,6 +235,20 @@ public enum DeltaBaseline
 
     /// <summary>Your fastest lap ever with the car and track, from any session.</summary>
     YourFastest,
+}
+
+/// <summary>Which Sprint mark the app wears, when the driver picked one. Stored by name.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AppLogo>))]
+public enum AppLogo
+{
+    /// <summary>Orange, as a release.</summary>
+    Stable,
+
+    /// <summary>Green, as a beta.</summary>
+    Beta,
+
+    /// <summary>Red, as a dev build.</summary>
+    Dev,
 }
 
 /// <summary>Which Sprint server the driver chose. Stored by name.</summary>

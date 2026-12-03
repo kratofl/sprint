@@ -83,6 +83,16 @@ public sealed class DashLayout
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<DashVariant>? Variants { get; set; }
 
+    /// <summary>The file format this dash was written in (<see cref="DashFileFormat"/>); null in files from before formats were written.</summary>
+    [JsonPropertyName("format")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Format { get; set; }
+
+    /// <summary>The Sprint version that wrote the file, so a Sprint too old to read it can say which one to update to.</summary>
+    [JsonPropertyName("savedBy")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SavedBy { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
@@ -336,8 +346,8 @@ public sealed class DashPageJumpJsonConverter : JsonConverter<DashPageJump?>
 /// <summary>
 /// How a group shows its direct children. <see cref="Together"/> is a plain folder;
 /// <see cref="OneAtATime"/> is a widget stack: each child (a widget or a group) is a layer and the
-/// wheel shows <see cref="DashWidgetGroup.ShownFirst"/>, else the first. Runtime layer switching
-/// (a button binding) is a documented deferral, so today a stack always shows that layer.
+/// wheel starts on <see cref="DashWidgetGroup.ShownFirst"/>, else the first (passing over a layer
+/// with no widget). Next layer and Previous layer buttons switch it while driving (<see cref="DashPageCycle"/>).
 /// </summary>
 [JsonConverter(typeof(DashGroupModeJsonConverter))]
 public enum DashGroupMode

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronRight, LayoutDashboard, LayoutGrid, List, MoreHorizontal, Plus, Settings, X } from 'lucide-react'
+import { ChevronRight, Download, LayoutDashboard, LayoutGrid, List, MoreHorizontal, Plus, Settings, X } from 'lucide-react'
 import type { DashAlertSettings, DashLayout } from '@sprint/dashboard'
-import type { ButtonState, DashCategoryLists, DashRefitLosses, SprintCommand, SprintState } from '../bridge'
+import { bridge, type ButtonState, type DashCategoryLists, type DashRefitLosses, type SprintCommand, type SprintState } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog } from '../shell/ContentDialog'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
@@ -32,7 +32,7 @@ import {
   screenChoices,
   visibleDashGroups,
 } from './DashesDomain'
-import type { DashGroup, DashesFilter, DashesViewMode } from './DashesDomain'
+import { parseIncompatibleDashes, type DashGroup, type IncompatibleDash, type DashesFilter, type DashesViewMode } from './DashesDomain'
 import { deviceScreenSizes, parseDevices, type Device } from './DevicesDomain'
 import { CategoryMenu, DashMenu } from './DashesMenus'
 import type { MenuAnchor } from '../shell/Menu'
@@ -114,7 +114,8 @@ export function DashesView({
   const [pendingViewMode, setPendingViewMode] = useState<DashesViewMode | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  // What the last action said: an edit the host refused, or a dash file saved, added or turned away.
+  const [notice, setNotice] = useState<DashNoticeShown | null>(null)
   const [showSettings, setShowSettings] = useState(openSettings)
   // What raised the open menu; focus returns there when it closes.
   const menuOrigin = useRef<HTMLElement | null>(null)
@@ -191,12 +192,27 @@ export function DashesView({
   const find = (dashId: string): DashLayout | null => layouts.find((layout) => layout.id === dashId) ?? null
 
   const runAction = async (command: SprintCommand): Promise<void> => {
-    setActionError(null)
+    setNotice(null)
     try {
       await send(command)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'The dash could not be updated.')
+      setNotice({ tone: 'error', title: 'Dash not updated', message: error instanceof Error ? error.message : 'The dash could not be updated.' })
     }
+  }
+
+  // A dash as a .sprintdash to share, and one back as a dash of its own.
+  const exportDash = async (dashId: string): Promise<void> => {
+    setNotice(null)
+    const result = await bridge.exportDash(dashId)
+    if (result.outcome === 'saved') setNotice({ tone: 'success', title: 'Dash exported', message: `Saved as ${result.fileName}.` })
+    else if (result.outcome === 'failed') setNotice({ tone: 'error', title: 'Dash not exported', message: result.error })
+  }
+
+  const importDash = async (): Promise<void> => {
+    setNotice(null)
+    const result = await bridge.importDash()
+    if (result.outcome === 'imported') setNotice({ tone: 'success', title: 'Dash added', message: `"${result.name}" is in your dashes now.` })
+    else if (result.outcome === 'failed') setNotice({ tone: 'error', title: 'Dash not added', message: result.error })
   }
 
   const chooseViewMode = (mode: DashesViewMode): void => {
@@ -206,13 +222,13 @@ export function DashesView({
 
   const createDash = async (dash: NewDash): Promise<void> => {
     setDialog(null)
-    setActionError(null)
+    setNotice(null)
     pendingCreateIds.current = new Set(layouts.map((layout) => layout.id))
     try {
       await send(buildDashCreate(dash))
     } catch (error) {
       pendingCreateIds.current = null
-      setActionError(error instanceof Error ? error.message : 'The dash could not be created.')
+      setNotice({ tone: 'error', title: 'Dash not created', message: error instanceof Error ? error.message : 'The dash could not be created.' })
     }
   }
 
@@ -240,6 +256,8 @@ export function DashesView({
     },
   })
 
+  // Dash files a newer Sprint wrote, left alone on disk: each says which Sprint to update to.
+  const incompatible = runtime.kind === 'ready' ? parseIncompatibleDashes(runtime.sprint) : []
   const menuDash = menu?.kind === 'dash' ? find(menu.dashId) : null
   const deletingDash = dialog?.kind === 'deleteDash' ? find(dialog.dashId) : null
   const filingDash = dialog?.kind === 'newCategory' ? find(dialog.dashId) : null
@@ -250,6 +268,9 @@ export function DashesView({
       <PageHeader title="Dashes">
         <button type="button" className="button primary" onClick={() => setDialog({ kind: 'newDash' })}>
           <Plus /> New dash
+        </button>
+        <button type="button" className="button subtle" title="Add a dash someone shared as a .sprintdash file" onClick={() => void importDash()}>
+          <Download /> Import…
         </button>
         {layouts.length > 0 && (
           <>
@@ -272,7 +293,8 @@ export function DashesView({
 
       {layouts.length === 0 ? (
         <>
-          {actionError && <DashActionError message={actionError} onDismiss={() => setActionError(null)} />}
+          {notice && <DashNotice notice={notice} onDismiss={() => setNotice(null)} />}
+          {incompatible.map((dash) => <IncompatibleNotice key={dash.id} dash={dash} />)}
           <div className="card">
             <div className="empty-state">
               <LayoutDashboard size={28} strokeWidth={1.5} />
@@ -304,7 +326,8 @@ export function DashesView({
             }
             count={filter.kind === 'all' ? plural(layouts.length) : `${shownCount} of ${plural(layouts.length)}`}
           />
-          {actionError && <DashActionError message={actionError} onDismiss={() => setActionError(null)} />}
+          {notice && <DashNotice notice={notice} onDismiss={() => setNotice(null)} />}
+          {incompatible.map((dash) => <IncompatibleNotice key={dash.id} dash={dash} />)}
           {visible.length === 0 && <p className="muted devices-none">No dashes in this category.</p>}
           {visible.map((group) => (
             <section key={group.title} className="devices-group" aria-label={group.title}>
@@ -365,6 +388,7 @@ export function DashesView({
           onDuplicate={() => setDialog({ kind: 'duplicateDash', dashId: menuDash.id })}
           onSetCategory={(category) => void runAction(buildDashSetCategory(menuDash.id, category))}
           onNewCategory={() => setDialog({ kind: 'newCategory', dashId: menuDash.id })}
+          onExport={() => void exportDash(menuDash.id)}
           onDelete={() => setDialog({ kind: 'deleteDash', dashId: menuDash.id })}
         />
       )}
@@ -504,16 +528,29 @@ function DashTile({ layout, onOpen, onDelete, onMenu }: DashItemProps) {
 
 const plural = (count: number) => `${count} ${count === 1 ? 'dash' : 'dashes'}`
 
-/** A dash action the host refused, under the tool row until dismissed. */
-function DashActionError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+/** What the last action said, under the tool row until dismissed: a refused edit, or a dash file saved, added or turned away. */
+type DashNoticeShown = { tone: 'error' | 'success'; title: string; message: string }
+
+function DashNotice({ notice, onDismiss }: { notice: DashNoticeShown; onDismiss: () => void }) {
   return (
-    <div className="infobar error dashes-infobar" role="alert">
-      <span className="infobar-icon">!</span>
-      <strong className="infobar-title">Dash not updated</strong>
-      <span className="infobar-message">{message}</span>
+    <div className={`infobar ${notice.tone} dashes-infobar`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+      <span className="infobar-icon">{notice.tone === 'error' ? '!' : '✓'}</span>
+      <strong className="infobar-title">{notice.title}</strong>
+      <span className="infobar-message">{notice.message}</span>
       <button type="button" className="icon-button" aria-label="Dismiss" onClick={onDismiss}>
         <X size={14} />
       </button>
+    </div>
+  )
+}
+
+/** A dash file only a newer Sprint can open: it stays on disk untouched, and this says which Sprint to update to. */
+function IncompatibleNotice({ dash }: { dash: IncompatibleDash }) {
+  return (
+    <div className="infobar warning dashes-infobar" role="status">
+      <span className="infobar-icon">!</span>
+      <strong className="infobar-title">Needs a newer Sprint</strong>
+      <span className="infobar-message">{dash.hint}</span>
     </div>
   )
 }

@@ -15,7 +15,8 @@ import { widgetIcon } from './widgetIcons'
  * captures the pointer on the item, follows it over the canvas (the spots that take it light up)
  * and drops onto the cell under it on release — or adds it like a click if the pointer never
  * reached the canvas. The idle page takes idle-capable widgets only. `off` says why nothing can be
- * added (the full-screen pit limiter): the items are then out of reach and the line says so.
+ * added (the full-screen pit limiter): the items are then out of reach and the line says so. `hint`
+ * replaces the foot line's usual advice (where a click puts the widget, while a stack takes it).
  */
 export function WidgetLibrary({
   isIdlePage,
@@ -28,6 +29,7 @@ export function WidgetLibrary({
   onDrop,
   off,
   head,
+  hint,
 }: {
   isIdlePage: boolean
   canvasRef: RefObject<HTMLDivElement | null>
@@ -40,6 +42,7 @@ export function WidgetLibrary({
   off?: string
   /** What heads the pane above the library: the Layout section's page picker. */
   head?: ReactNode
+  hint?: string
 }) {
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
@@ -129,7 +132,7 @@ export function WidgetLibrary({
           </section>
         ))}
       </div>
-      <p className="field-hint designer-sidebar-foot">{off ?? (isIdlePage ? 'The idle page takes widgets that work without a session.' : 'Drag onto free space, or click to add.')}</p>
+      <p className="field-hint designer-sidebar-foot">{off ?? hint ?? (isIdlePage ? 'The idle page takes widgets that work without a session.' : 'Drag onto free space, or click to add.')}</p>
     </aside>
   )
 }

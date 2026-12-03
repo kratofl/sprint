@@ -219,6 +219,25 @@ export class NativeHost {
     return this.json('/api/laps/import', { method: 'POST', body: bytes, headers: { 'content-type': 'application/octet-stream' } }, 60_000)
   }
 
+  /** A dash as `.sprintdash` text, or the host's reason it cannot be shared. The filename is a suggestion for the save dialog. */
+  async dashFile(dashId: string): Promise<{ ok: true; text: string; fileName: string } | { ok: false; error: string }> {
+    if (!this.address) throw new Error('Native runtime is not ready.')
+    const response = await fetch(`${this.address}/api/dashes/${encodeURIComponent(dashId)}/file`, {
+      headers: { authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      return { ok: false, error: isRecord(body) && typeof body.error === 'string' ? body.error : `Runtime ${response.status}` }
+    }
+    return { ok: true, text: await response.text(), fileName: decodeURIComponent(response.headers.get('x-dash-filename') ?? 'dash.sprintdash') }
+  }
+
+  /** Adds a `.sprintdash` as a dash of its own; the host answers with what it was, or why not. */
+  async importDash(text: string): Promise<unknown> {
+    return this.json('/api/dashes/import', { method: 'POST', body: text, headers: { 'content-type': 'application/json' } }, 30_000)
+  }
+
   async stop(): Promise<void> {
     const child = this.child
     if (!child) return

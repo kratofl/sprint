@@ -115,6 +115,11 @@ public sealed class DesktopRuntime : IDesktopRuntime
     public ObservableCollection<CatalogDevice> Catalog { get; } = [];
     public ObservableCollection<SavedDevice> Devices { get; } = [];
     public ObservableCollection<DashLayout> DashLayouts { get; } = [];
+
+    /// <summary>Dash files a newer Sprint wrote, left alone on disk: the Dashes page says which Sprint to update to.</summary>
+    public IReadOnlyList<IncompatibleDash> IncompatibleDashes => this._incompatibleDashes;
+    private readonly List<IncompatibleDash> _incompatibleDashes = [];
+
     public ReadOnlyObservableCollection<SetupProgram> SetupTemplates { get; }
     public ObservableCollection<SetupProgram> SetupPrograms { get; } = [];
 
@@ -709,13 +714,98 @@ public sealed class DesktopRuntime : IDesktopRuntime
         return !string.Equals(before, layout.Category, StringComparison.Ordinal);
     }
 
+    /// <summary>The most a dash file may weigh: far more than any dash, far less than anything harmful.</summary>
+    public const int MaxDashFileBytes = 2 * 1024 * 1024;
+
+    /// <summary>A dash as a file to share (export): this dash as Sprint saves it, its format and version stamped on a copy.</summary>
+    public string DashFile(DashLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        DashLayout copy = Clone(layout);
+        DashFileFormat.Stamp(copy);
+        return JsonSerializer.Serialize(copy, JsonOptions);
+    }
+
+    /// <summary>
+    /// Adds a dash from a file someone exported: a newer Sprint's file is turned away with the
+    /// version to update to; an older one is brought up to date like a dash on disk. It always gets an
+    /// id of its own, so it never replaces a dash here; its category is adopted as on load.
+    /// </summary>
+    public DashImportResult ImportDash(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length > MaxDashFileBytes)
+        {
+            return new DashImportResult(null, "That file is far too large to be a Sprint dash.");
+        }
+
+        DashLayout? layout;
+        try
+        {
+            using (JsonDocument document = JsonDocument.Parse(text))
+            {
+                if (DashFileFormat.TooNew(document.RootElement, "dash") is { } tooNew)
+                {
+                    return new DashImportResult(null, DashFileFormat.UpdateHint(tooNew));
+                }
+            }
+
+            layout = JsonSerializer.Deserialize<DashLayout>(text, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            layout = null;
+        }
+
+        if (layout is null || layout.Pages is null)
+        {
+            return new DashImportResult(null, "That file is not a Sprint dash.");
+        }
+
+        layout.Id = this.NextDashId();
+        layout.Name = string.IsNullOrWhiteSpace(layout.Name) ? "Imported dash" : layout.Name.Trim();
+        DashMigrations.Apply(layout);
+        NormalizeLayoutProfile(layout);
+        if (!DashLayoutValidator.IsValid(layout))
+        {
+            return new DashImportResult(null, "That dash file is damaged: Sprint cannot draw it.");
+        }
+
+        this.AdoptDashCategory(layout);
+        this.DashLayouts.Add(layout);
+        this.SaveDashLayout(layout);
+        this._log.Info($"Dash imported: id={layout.Id} name={layout.Name}.");
+        return new DashImportResult(layout, null);
+    }
+
+    /// <summary>Whether a newer Sprint's file on disk holds this id.</summary>
+    private bool IsIncompatibleDashId(string id) =>
+        this._incompatibleDashes.Any(dash => string.Equals(dash.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The dash file at <paramref name="path"/> when a newer Sprint wrote it; null when this one reads it (or it is unreadable, which loading reports).</summary>
+    private static IncompatibleDash? TooNewDash(string path)
+    {
+        try
+        {
+            using (FileStream stream = File.OpenRead(path))
+            using (JsonDocument document = JsonDocument.Parse(stream))
+            {
+                return DashFileFormat.TooNew(document.RootElement, Path.GetFileNameWithoutExtension(path));
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A fresh, unused dash id.</summary>
     private string NextDashId()
     {
         string stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff");
         string id = $"layout-{stamp}";
         int index = 2;
-        while (this.DashLayouts.Any(layout => string.Equals(layout.Id, id, StringComparison.OrdinalIgnoreCase)))
+        while (this.DashLayouts.Any(layout => string.Equals(layout.Id, id, StringComparison.OrdinalIgnoreCase)) || this.IsIncompatibleDashId(id))
         {
             id = $"layout-{stamp}-{index}";
             index++;
@@ -925,6 +1015,14 @@ public sealed class DesktopRuntime : IDesktopRuntime
         {
             foreach (string file in Directory.EnumerateFiles(this._layoutsPath, "*.json"))
             {
+                // A newer Sprint's file stays as it is: never read, migrated or saved over.
+                if (TooNewDash(file) is { } tooNew)
+                {
+                    this._incompatibleDashes.Add(tooNew);
+                    this._log.Warn($"Dash {tooNew.Id} needs a newer Sprint (saved by {tooNew.SavedBy ?? "an unknown version"}); left as it is.");
+                    continue;
+                }
+
                 DashLayout? layout = this.LoadJson<DashLayout>(file);
                 if (layout is null)
                 {
@@ -941,6 +1039,7 @@ public sealed class DesktopRuntime : IDesktopRuntime
                     migrated |= this.AdoptDashCategory(layout);
                     if (migrated)
                     {
+                        DashFileFormat.Stamp(layout);
                         SaveJson(file, layout);
                     }
                     layouts.Add(layout);
@@ -966,7 +1065,9 @@ public sealed class DesktopRuntime : IDesktopRuntime
             }
 
             seededAny = true;
-            bool free = preset.Id == DefaultPresetId ? layouts.Count == 0 : layouts.All(layout => layout.Id != preset.Id);
+            // Never over a newer Sprint's file with the same id.
+            bool free = !this.IsIncompatibleDashId(preset.Id)
+                && (preset.Id == DefaultPresetId ? layouts.Count == 0 : layouts.All(layout => layout.Id != preset.Id));
             if (free)
             {
                 NormalizeLayoutProfile(preset);
@@ -1104,6 +1205,7 @@ public sealed class DesktopRuntime : IDesktopRuntime
 
         layout.Theme?.NormalizeProtectedColors();
         DashLooks.Flatten(layout);
+        DashFileFormat.Stamp(layout);
         SaveJson(Path.Combine(this._layoutsPath, $"{layout.Id}.json"), layout);
         this._log.Debug($"Dash saved: id={layout.Id} pages={layout.Pages.Count}.");
     }

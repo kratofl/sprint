@@ -1,8 +1,7 @@
 import type { DashCategoryLists, DashRefitLosses, SprintCommand } from '../bridge'
 import { dashboardWidgetTypes, groupParents, isDashPitLimiterStyle, isDashWidgetGroup, isDashWidgetType, mayOverlap, stackLayers } from '@sprint/dashboard'
 import { DEFAULT_PIT_LIMITER_STYLE, formIndex, holdsSmallest, layoutRect, referenceSize, widgetForms, type WidgetForm } from '@sprint/dashboard'
-import type { DashAlert, DashLayout, DashPitLimiter, DashPage, DashTheme, DashVariant, DashVariantScope, DashWidget, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
-import { variantLayoutOf } from '../designer/variants'
+import type { DashAlert, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
 
 /**
@@ -84,18 +83,67 @@ const trackSizes = (value: unknown, count: number): number[] | undefined =>
 
 const VARIANT_LEVELS = ['device', 'game', 'carClass', 'car'] as const
 
-/** A host row's variants that are whole: a scope naming at least one level, content that reads like a dash's. */
-function parseVariants(value: unknown, id: string): DashVariant[] {
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+/** One page's changes in a host variant row, or null when a part of it is not whole. */
+function parsePageChanges(value: unknown): DashPageChanges | null {
+  if (!isRecord(value)) return null
+  const { removed, widgets, groups, order, name, showIn, jump } = value
+  if (removed !== undefined && removed !== null && !isStringList(removed)) return null
+  if (widgets !== undefined && widgets !== null && !(Array.isArray(widgets) && widgets.every(isDashWidgetRow))) return null
+  if (groups !== undefined && groups !== null && !(Array.isArray(groups) && groups.every(isDashWidgetGroup))) return null
+  if (order !== undefined && order !== null && !isStringList(order)) return null
+  if (showIn !== undefined && showIn !== null && !isStringList(showIn)) return null
+  const changes: DashPageChanges = {}
+  if (removed) changes.removed = removed
+  if (widgets) changes.widgets = widgets
+  if (groups) changes.groups = groups
+  if (order) changes.order = order
+  if (typeof name === 'string') changes.name = name
+  if (showIn) changes.showIn = showIn
+  if (jump === 'outLap' || jump === 'flyingLap' || jump === 'never') changes.jump = jump
+  return changes
+}
+
+/** A host variant row's changes, or null when a part of them is not whole (the host never sends one). */
+function parseVariantChanges(value: unknown): DashVariantChanges | null {
+  if (!isRecord(value)) return null
+  const changes: DashVariantChanges = {}
+  if (isRecord(value.pages)) {
+    const pages: Record<string, DashPageChanges> = {}
+    for (const [pageId, raw] of Object.entries(value.pages)) {
+      const page = parsePageChanges(raw)
+      if (!page) return null
+      pages[pageId] = page
+    }
+    changes.pages = pages
+  }
+  if (Array.isArray(value.addedPages)) {
+    if (!value.addedPages.every(isDashPageRow)) return null
+    changes.addedPages = value.addedPages
+  }
+  if (isStringList(value.removedPages)) changes.removedPages = value.removedPages
+  if (isStringList(value.pageOrder)) changes.pageOrder = value.pageOrder
+  if (isDashPageRow(value.idlePage)) changes.idlePage = value.idlePage
+  if (value.lapReview === null) changes.lapReview = null
+  else if (isRecord(value.lapReview) && Array.isArray(value.lapReview.cells)) changes.lapReview = { cells: value.lapReview.cells.filter((cell): cell is string => typeof cell === 'string') }
+  if (value.pitLimiter === null) changes.pitLimiter = null
+  else if (isRecord(value.pitLimiter)) changes.pitLimiter = parsePitLimiter(value.pitLimiter)
+  return changes
+}
+
+/** A host row's variants that are whole: a scope naming at least one level, and changes. */
+function parseVariants(value: unknown): DashVariant[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((row): DashVariant[] => {
-    if (!isRecord(row) || !isRecord(row.scope) || !isRecord(row.layout)) return []
+    if (!isRecord(row) || !isRecord(row.scope)) return []
     const scope: DashVariantScope = {}
     for (const level of VARIANT_LEVELS) {
       const named = row.scope[level]
       if (typeof named === 'string' && named.trim() !== '') scope[level] = named
     }
-    const shown = parseDashLayout({ ...row.layout, id })
-    return Object.keys(scope).length > 0 && shown ? [{ scope, layout: variantLayoutOf(shown) }] : []
+    const changes = parseVariantChanges(row.changes)
+    return Object.keys(scope).length > 0 && changes ? [{ scope, changes }] : []
   })
 }
 
@@ -130,7 +178,7 @@ export function parseDashLayout(row: Record<string, unknown>): DashLayout | null
   // The renderer reads each cell defensively (lapReviewCells); only the shape is checked here.
   if (isRecord(row.lapReview) && Array.isArray(row.lapReview.cells)) layout.lapReview = { cells: row.lapReview.cells.filter((cell): cell is string => typeof cell === 'string') }
   if (isRecord(row.pitLimiter)) layout.pitLimiter = parsePitLimiter(row.pitLimiter)
-  const variants = parseVariants(row.variants, row.id)
+  const variants = parseVariants(row.variants)
   if (variants.length > 0) layout.variants = variants
 
   return layout
@@ -485,8 +533,29 @@ export function nextName(base: string, exists: (name: string) => boolean): strin
   }
 }
 
+/** Ids the dash and its versions use beyond the layout being edited: per page, its widgets' and groups'; and its pages'. */
+export type IdsInUse = { items: (pageId: string, id: string) => boolean; pages: (id: string) => boolean }
+
+// Set by `withIdsInUse` for the length of one edit (designer/variants.ts `editAt`).
+let idsInUse: IdsInUse | null = null
+
+/**
+ * Runs `edit` with `inUse` taken as well: a widget, group or page it makes never takes one of those
+ * ids, so a version's own item and a later one in its dash never share one.
+ */
+export function withIdsInUse<T>(inUse: IdsInUse, edit: () => T): T {
+  const before = idsInUse
+  idsInUse = inUse
+  try {
+    return edit()
+  } finally {
+    idsInUse = before
+  }
+}
+
 /** Whether `id` is taken on the page: widgets and groups share one id space, since a stack's `shownFirst` names either. */
-export const pageIdTaken = (page: DashPage, id: string): boolean => page.widgets.some((widget) => widget.id === id) || (page.groups ?? []).some((group) => group.id === id)
+export const pageIdTaken = (page: DashPage, id: string): boolean =>
+  page.widgets.some((widget) => widget.id === id) || (page.groups ?? []).some((group) => group.id === id) || (idsInUse?.items(page.id, id) ?? false)
 
 function cloneLayout(layout: DashLayout): DashLayout {
   return structuredClone(layout)
@@ -507,7 +576,7 @@ export function findWidget(layout: DashLayout, pageId: string, widgetId: string)
 export function addPage(layout: DashLayout, name: string): { layout: DashLayout; page: DashPage } {
   const next = cloneLayout(layout)
   const baseName = name.trim() || 'Page'
-  const idExists = (id: string) => next.idlePage?.id === id || next.pages.some((page) => page.id === id)
+  const idExists = (id: string) => next.idlePage?.id === id || next.pages.some((page) => page.id === id) || (idsInUse?.pages(id) ?? false)
   const nameExists = (value: string) => next.idlePage?.name === value || next.pages.some((page) => page.name === value)
   const page: DashPage = { id: nextId(slugify(baseName), idExists), name: nextName(baseName, nameExists), widgets: [] }
   next.pages.push(page)
@@ -566,7 +635,8 @@ export type WidgetTarget = { group: string | null; within?: GridRect }
 
 const ON_PAGE: WidgetTarget = { group: null }
 
-function newWidget(page: DashPage, type: DashWidgetType, rect: GridRect, group: string | null): DashWidget {
+/** A new widget of `type` at `rect` in `group` (null: on the page), with an id free on the page. */
+export function newWidget(page: DashPage, type: DashWidgetType, rect: GridRect, group: string | null): DashWidget {
   const widget: DashWidget = { id: nextId(slugify(type.replace(/_/g, '-')), (id) => pageIdTaken(page, id)), type, ...rect }
   if (group !== null) widget.group = group
   return widget
@@ -997,3 +1067,16 @@ export const parseDashesViewMode = (settings: Record<string, unknown>): DashesVi
 }
 
 export const buildDashesViewMode = (mode: DashesViewMode): SprintCommand => ({ type: 'settings.update', dashesUiViewMode: mode })
+
+/** A dash file a newer Sprint wrote (host `IncompatibleDash`): left alone, with what the driver reads about updating. */
+export type IncompatibleDash = { id: string; name: string; savedBy: string | null; hint: string }
+
+/** `state.incompatibleDashes`, narrowed once; not part of the typed `SprintState`. */
+export function parseIncompatibleDashes(sprint: unknown): IncompatibleDash[] {
+  if (!isRecord(sprint) || !Array.isArray(sprint.incompatibleDashes)) return []
+  return sprint.incompatibleDashes.flatMap((row): IncompatibleDash[] =>
+    isRecord(row) && typeof row.id === 'string' && typeof row.name === 'string' && typeof row.hint === 'string'
+      ? [{ id: row.id, name: row.name, savedBy: typeof row.savedBy === 'string' ? row.savedBy : null, hint: row.hint }]
+      : [],
+  )
+}

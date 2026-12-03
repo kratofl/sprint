@@ -130,6 +130,59 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
+    public void SettingsUpdate_Logo_IsUnsetUntilPicked_OnlyTakesItsNames_AndNullClearsIt()
+    {
+        RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
+        try
+        {
+            Assert.Null(runtime.Settings.Logo);
+
+            Assert.True(coordinator.Execute(Command("""{"type":"settings.update","logo":"Beta"}"""), out string error), error);
+            Assert.Equal(AppLogo.Beta, new DesktopRuntime(dataRoot, PresetRoot).Settings.Logo);
+
+            foreach (string unknown in new[] { "beta", "Build", "2", "Blue" })
+            {
+                Assert.False(coordinator.Execute(Command($$"""{"type":"settings.update","logo":"{{unknown}}"}"""), out string rejected));
+                Assert.Contains("unknown logo", rejected);
+            }
+
+            Assert.Equal(AppLogo.Beta, runtime.Settings.Logo);
+
+            Assert.True(coordinator.Execute(Command("""{"type":"settings.update","logo":null}"""), out error), error);
+            Assert.Null(new DesktopRuntime(dataRoot, PresetRoot).Settings.Logo);
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
+    public void SettingsUpdate_UiZoom_IsSavedAtOnceAndStaysInItsRange()
+    {
+        RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
+        try
+        {
+            Assert.Equal(1, runtime.Settings.UiZoom);
+
+            Assert.True(coordinator.Execute(Command("""{"type":"settings.update","uiZoom":1.25}"""), out string error), error);
+            Assert.Equal(1.25, new DesktopRuntime(dataRoot, PresetRoot).Settings.UiZoom);
+
+            foreach (string unusable in new[] { "0.2", "3", "\"1.1\"" })
+            {
+                Assert.False(coordinator.Execute(Command($$"""{"type":"settings.update","uiZoom":{{unusable}}}"""), out string rejected));
+                Assert.Contains("uiZoom", rejected);
+            }
+
+            Assert.Equal(1.25, runtime.Settings.UiZoom);
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
     public void SettingsColours_ChangeTheThemeTheGearRedlineAndLimitsAndPersist()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);

@@ -279,6 +279,10 @@
   const state = structuredClone(window.__SPRINT_PREVIEW_STATE__ ?? {})
   if (params.get('collapsed') === '1') state.settings = { ...state.settings, sidebarCollapsed: true }
   if (params.get('units') === 'Imperial') state.settings = { ...state.settings, units: 'Imperial' }
+  // Settings › Appearance › Logo: Stable, Beta or Dev (default: none picked, the build's own).
+  if (params.has('logo')) state.settings = { ...state.settings, logo: params.get('logo') }
+  // A dash file a newer Sprint wrote, left alone: the Dashes page says which Sprint to update to.
+  if (params.get('newerDash') === '1') state.incompatibleDashes = [{ id: 'layout-endurance', name: 'Endurance night', savedBy: '2.3.0', hint: '"Endurance night" was saved by Sprint 2.3.0. Update Sprint to 2.3.0 or newer to open it.' }]
   // screenState=<ScreenConnectionState>: every USB screen reports that state, e.g. PermissionDenied (no WinUSB driver).
   const screenState = params.get('screenState')
   if (screenState) for (const screen of state.screens ?? []) if (screen.hardware) screen.hardware.status = { state: screenState, detail: null, isConnected: screenState === 'Connected' }
@@ -1220,12 +1224,36 @@
     )
   }
 
+  // Picks an option in each `select=<css selector>=<value>` native select, through React's own
+  // change handling (the native value setter, then a bubbling change), e.g. the dash designer's
+  // scope: `select=select[aria-label="Class"]=Hypercar` (URL-encoded).
+  const selectLater = (steps) => {
+    steps.forEach((step) => {
+      const split = step.lastIndexOf('=')
+      const selector = step.slice(0, split)
+      const value = step.slice(split + 1)
+      const started = Date.now()
+      const timer = setInterval(() => {
+        const element = document.querySelector(selector)
+        if (!element && Date.now() - started < 2500) return
+        clearInterval(timer)
+        if (!(element instanceof HTMLSelectElement)) {
+          console.warn(`[preview] no select matches "${selector}"`)
+          return
+        }
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(element, value)
+        element.dispatchEvent(new Event('change', { bubbles: true }))
+      }, 20)
+    })
+  }
+
   whenShellReady(() => {
     const view = params.get('view')
     if (view && view !== 'Home') openView(view)
     if (params.get('palette') === '1') {
       window.dispatchEvent(new KeyboardEvent('keydown', { [mac ? 'metaKey' : 'ctrlKey']: true, key: 'k', code: 'KeyK', bubbles: true }))
     }
+    selectLater(params.getAll('select'))
     clickInOrder(params.getAll('click'))
     const focusAt = 50 * (params.getAll('click').length + 1)
     setTimeout(() => clearLater(params.get('clear'), params.get('blur') === '1'), focusAt)

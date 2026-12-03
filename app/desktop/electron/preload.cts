@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('sprint', {
   openLapFile: (): Promise<unknown> => ipcRenderer.invoke('sprint:lap-open'),
   importLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-import', token),
   discardLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-discard', token),
+  /** A dash as a .sprintdash file, and one back as a dash of its own. */
+  exportDash: (dashId: string): Promise<unknown> => ipcRenderer.invoke('sprint:dash-export', dashId),
+  importDash: (): Promise<unknown> => ipcRenderer.invoke('sprint:dash-import'),
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke('sprint:pick-folder', title),
   diagnosticsLogs: (minLevel: string, text: string): Promise<unknown> => ipcRenderer.invoke('sprint:diagnostics-logs', minLevel, text),
   planContext: (): Promise<unknown> => ipcRenderer.invoke('sprint:plan-context'),

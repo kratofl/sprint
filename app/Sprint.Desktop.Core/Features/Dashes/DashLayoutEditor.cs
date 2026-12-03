@@ -113,7 +113,7 @@ public static class DashLayoutEditor
 
     /// <summary>
     /// Retargets a layout to a screen profile: tags it with the profile id and refits
-    /// its grid to the profile's fixed grid, its variants' with it. The single shared primitive behind the
+    /// its grid to the profile's fixed grid, its variants' own widgets with it. The single shared primitive behind the
     /// runtime's change-size / duplicate-to-size and the editor's target-size selector.
     /// </summary>
     public static void ApplyScreenProfile(DashLayout layout, ScreenProfile profile)
@@ -121,11 +121,6 @@ public static class DashLayoutEditor
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(profile);
         layout.ScreenProfileId = profile.Id;
-        if (!layout.HasTracks)
-        {
-            RefitLayoutToGrid(layout, profile.GridCols, profile.GridRows);
-        }
-
         DashVariants.Update(layout, shown =>
         {
             if (shown.HasTracks)
@@ -250,7 +245,7 @@ public static class DashLayoutEditor
 
                 widget = new DashWidget
                 {
-                    Id = NextWidgetId(page, Slug(type.Replace('_', '-'))),
+                    Id = NextWidgetId(layout, page, Slug(type.Replace('_', '-'))),
                     Type = type,
                     Col = col,
                     Row = row,
@@ -292,7 +287,7 @@ public static class DashLayoutEditor
 
         widget = new DashWidget
         {
-            Id = NextWidgetId(page, Slug(type.Replace('_', '-'))),
+            Id = NextWidgetId(layout, page, Slug(type.Replace('_', '-'))),
             Type = type,
             Col = c,
             Row = r,
@@ -489,10 +484,12 @@ public static class DashLayoutEditor
         }
     }
 
+    // A page id a version uses counts too, so a version's own page and a later one in the dash never share it.
     private static bool PageIdExists(DashLayout layout, string pageId)
     {
         return string.Equals(layout.IdlePage?.Id, pageId, StringComparison.OrdinalIgnoreCase) ||
-            layout.Pages.Any(page => string.Equals(page.Id, pageId, StringComparison.OrdinalIgnoreCase));
+            layout.Pages.Any(page => string.Equals(page.Id, pageId, StringComparison.OrdinalIgnoreCase)) ||
+            DashVariants.PageIdInUse(layout, pageId);
     }
 
     private static string NextPageName(DashLayout layout, string baseName)
@@ -561,9 +558,9 @@ public static class DashLayoutEditor
         return false;
     }
 
-    private static string NextWidgetId(DashPage page, string baseId)
+    private static string NextWidgetId(DashLayout layout, DashPage page, string baseId)
     {
-        if (!WidgetIdExists(page, baseId))
+        if (!WidgetIdExists(layout, page, baseId))
         {
             return baseId;
         }
@@ -571,16 +568,19 @@ public static class DashLayoutEditor
         for (int index = 2; ; index++)
         {
             string candidate = $"{baseId}-{index}";
-            if (!WidgetIdExists(page, candidate))
+            if (!WidgetIdExists(layout, page, candidate))
             {
                 return candidate;
             }
         }
     }
 
-    private static bool WidgetIdExists(DashPage page, string widgetId)
+    // Widgets and groups share one id space per page, and an id a version of the dash uses on the page counts too.
+    private static bool WidgetIdExists(DashLayout layout, DashPage page, string widgetId)
     {
-        return page.Widgets.Any(widget => string.Equals(widget.Id, widgetId, StringComparison.OrdinalIgnoreCase));
+        return page.Widgets.Any(widget => string.Equals(widget.Id, widgetId, StringComparison.OrdinalIgnoreCase)) ||
+            page.Groups.Any(group => string.Equals(group.Id, widgetId, StringComparison.OrdinalIgnoreCase)) ||
+            DashVariants.ItemIdInUse(layout, page.Id, widgetId);
     }
 
     /// <summary>Whether two widgets share at least one grid cell.</summary>

@@ -3,7 +3,7 @@ import { PanelLeft } from 'lucide-react'
 import type { AppView } from '../bridge'
 import { platform } from '../platform'
 import { BuildMark } from './BuildMark'
-import type { RunningBuild } from './build'
+import type { SprintMark } from './build'
 import { footerNav, primaryNav, type NavItem } from './nav'
 
 /** Lucide's default stroke is heavier than the brand's line icons; 1.6 matches the mockups. */
@@ -11,7 +11,7 @@ const ICON_STROKE = 1.6
 
 /**
  * The full-height 224px sidebar: every page by name, one click away. Its top band, level with the
- * toolbar, holds the Sprint mark in the build's colour (BuildMark.tsx) and name, then the toggle,
+ * toolbar, holds the Sprint mark (BuildMark.tsx) and name, then the toggle,
  * which folds the sidebar to a 56px rail of icons (the persisted `sidebarCollapsed` setting):
  * labels leave, each page keeps its name as tooltip and accessible name. Pages sit under their
  * groups (Drive, Car & rig, Team); Settings, with a dot while an update is out, and Help at the
@@ -24,14 +24,14 @@ const ICON_STROKE = 1.6
  */
 export function Sidebar({
   view,
-  build,
+  mark,
   collapsed,
   onToggle,
   onSelect,
   updateAvailable,
 }: {
   view: AppView
-  build: RunningBuild | null
+  mark: SprintMark
   collapsed: boolean
   onToggle: () => void
   onSelect: (view: AppView) => void
@@ -63,7 +63,7 @@ export function Sidebar({
       <div className="sidebar-band">
         {platform === 'mac' ? null : (
           <span className="sidebar-brand">
-            <BuildMark build={build} />
+            <BuildMark mark={mark} />
             <span className="sidebar-item-label">Sprint</span>
           </span>
         )}
