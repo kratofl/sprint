@@ -20,7 +20,8 @@ node scripts/preview/screenshot.mjs --view Devices --theme dark --out <abs>/devi
 node scripts/preview/screenshot.mjs --view Home --theme light --query "collapsed=1&palette=1" --out <abs>/home.png
 node scripts/preview/screenshot.mjs --view Devices --theme dark --query "platform=mac" --out <abs>/devices-mac-dark.png
 
-# Retake the README's and driver guide's screenshots (assets/screenshots/, dark and light) after a visible UI change
+# Retake the README's and driver guide's screenshots (assets/screenshots/, dark and light) after a visible UI change.
+# Runs the real app on the recordings first (capture-run.mjs, about five minutes; see State payloads)
 node scripts/preview/readme-shots.mjs
 ```
 
@@ -64,6 +65,7 @@ drops them.
 | `screenState=<state>` | Every USB screen reports that state (`ScreenConnectionState`), e.g. `PermissionDenied` for a screen without the WinUSB driver or `DeviceBusy` |
 | `collapsed=1` | The sidebar folded to a rail of icons (on macOS: hidden, the toolbar offers it back) |
 | `palette=1` | Opens the command palette |
+| `capture=1` | Draws the capture `build-preview.mjs --capture <file>` loaded (State payloads) instead of the sample: its state, lap traces and plan targets, with none of the sample's made-up laps, friends, setups or sessions |
 | `version=<x.y.z>` | The version the status bar shows; `readme-shots.mjs` passes the latest release tag. Default: the sample's |
 | `update=1` | Reports an available update (Settings dot + the toolbar's update button); also `downloading`, `installing`, `checking`, `idle`, `failed`, `unsupported` |
 | `splash=1` | The launch splash window instead of the app (open it at `--size 440,300`) |
@@ -134,3 +136,10 @@ drops them.
   The script starts the host with its own bearer token, reads one state, asks it
   to shut down and stops its process tree by PID if needed; run
   `dotnet build-server shutdown` afterwards.
+- A run capture (`.dev/readme-capture/capture.json`, gitignored, rewritten each time): a real
+  run's state, lap traces and plan targets, which `capture-run.mjs <out.json>` takes from an agent
+  run on the recordings (`app/recordings`) mid-race; its header says what it sets up. The run reads
+  setups and results from an empty stand-in folder, never the installed game's, and the replay's
+  "Replay · <file>" source reads as Le Mans Ultimate. `readme-shots.mjs` draws the overview, plan,
+  On track and Analysis shots from one; the device, dashes and pit wall stay on the sample (no
+  wheel attached, no laps on Dashes, and a pit wall needs a second Sprint linked as the engineer).

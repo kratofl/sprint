@@ -14,7 +14,7 @@ for every stint, and puts the targets on your wheel from the next lap.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/session-plan-dark.png" />
-  <img src="../../assets/screenshots/session-plan-light.png" alt="A session plan: practice laps, the qualifying target and the race fuel per stint" />
+  <img src="../../assets/screenshots/session-plan-light.png" alt="A session plan: the qualifying target from your fastest lap and the race fuel per stint" />
 </picture>
 
 ## Compare your laps
@@ -26,14 +26,14 @@ pressed it, to read and rewrite here afterwards.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/analysis-dark.png" />
-  <img src="../../assets/screenshots/analysis-light.png" alt="A lap compared with a friend’s: time gained, speed, pedals and the line on the track" />
+  <img src="../../assets/screenshots/analysis-light.png" alt="A race lap compared with the fastest qualifying lap: time gained, speed, pedals and the line on the track" />
 </picture>
 
 On track picks a lap to chase and draws it over the game while you drive.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/on-track-dark.png" />
-  <img src="../../assets/screenshots/on-track-light.png" alt="On track: the laps here, yours and friends’, and the one being chased" />
+  <img src="../../assets/screenshots/on-track-light.png" alt="On track: your laps here and the one being chased" />
 </picture>
 
 ## Your dash, on your wheel

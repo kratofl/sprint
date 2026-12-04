@@ -70,8 +70,15 @@
 //                         the wheel (showing). Default: three sent, the newest on the wheel
 //                         pitwallRace=control: the Race page with Race control and Pit stop in view.
 //                         pitwallFlags=none: a quiet green race, no feed, no stop seen yet (the track's typical pit loss)
+//   capture=1             the payload build-preview.mjs --capture loaded (capture-run.mjs: a real run on the
+//                         recordings) instead of the sample: its state, lap traces and plan targets, and
+//                         none of the laps, friends, setups and sessions the stub makes up for the sample
 ;(() => {
   const params = new URLSearchParams(window.location.search)
+  // capture=1: what capture-run.mjs read from a real run, as { state, traces: { "<sessionId>/<lap>": trace },
+  // planTargets: { <planId>: targets } }. Real and made-up data never share a screen, so with it the
+  // sample shaping below is skipped and anything not captured comes back empty.
+  const capture = params.get('capture') === '1' ? (window.__SPRINT_PREVIEW_CAPTURE__ ?? null) : null
 
   // The host's `link` state (PeerLinkState) for one phase. Inviting is always the driver, Joining the engineer.
   const previewLink = (phase, role) => {
@@ -279,7 +286,7 @@
     }
   }
 
-  const state = structuredClone(window.__SPRINT_PREVIEW_STATE__ ?? {})
+  const state = structuredClone(capture?.state ?? window.__SPRINT_PREVIEW_STATE__ ?? {})
   if (params.get('collapsed') === '1') state.settings = { ...state.settings, sidebarCollapsed: true }
   if (params.get('units') === 'Imperial') state.settings = { ...state.settings, units: 'Imperial' }
   // Settings › Appearance › Logo: Stable, Beta or Dev (default: none picked, the build's own).
@@ -354,8 +361,11 @@
   const sampleCars = { 'Porsche 963': ['HYP', 'Porsche'], 'Ferrari 499P': ['HYP', 'Ferrari'], 'Oreca 07': ['LMP2 ELMS', 'Oreca'], 'BMW M4 LMGT3': ['LMGT3', 'BMW'] }
   const sampleCountries = { 'Circuit de Spa-Francorchamps': 'BE', 'Autodromo Nazionale Monza': 'IT', 'Circuit de la Sarthe': 'FR' }
   const marksOf = (car, track) => ({ car, classTag: sampleCars[car]?.[0] ?? null, make: sampleCars[car]?.[1] ?? null, country: sampleCountries[track] ?? null })
-  for (const session of state.recentSessions ? [state.recentSessions.last, ...state.recentSessions.earlier] : []) session.marks ??= marksOf(session.car, session.track)
-  state.planMarks = Object.fromEntries((state.plans ?? []).map((plan) => [plan.id, marksOf(plan.car, plan.track)]))
+  // A capture carries the host's own marks.
+  if (!capture) {
+    for (const session of state.recentSessions ? [state.recentSessions.last, ...state.recentSessions.earlier] : []) session.marks ??= marksOf(session.car, session.track)
+    state.planMarks = Object.fromEntries((state.plans ?? []).map((plan) => [plan.id, marksOf(plan.car, plan.track)]))
+  }
   const linkSession = state.link.session
   state.linkMarks = linkSession ? marksOf(linkSession.car, linkSession.track) : null
   if (params.has('version')) state.updates = { ...state.updates, version: params.get('version') }
@@ -383,22 +393,24 @@
     lapOn('spa-0920', 3, 126.031, '2026-09-20T17:40:00+00:00', 'TimeOnly'),
     lapOn('spa-0920', 2, 126.4, '2026-09-20T17:40:00+00:00', 'FullTrace'),
   ]
-  state.compare =
-    training === 'none'
-      ? { courses: [], course: null, laps: [], lapCount: 0, target: null, hudOpen: false, arranging: false, fullscreen: false }
-      : {
-          courses: [spa, { game: 'LeMansUltimate', trackCourse: 'Autodromo Nazionale Monza', carModel: 'Porsche 963', marks: marksOf('Porsche 963', 'Autodromo Nazionale Monza') }],
-          course: spa,
-          laps: trainingLaps,
-          lapCount: 42,
-          target: params.get('chase') === 'none' ? null : { sessionId: 'shared-ada', lapNumber: 3, label: '2:04.880 · Ada Brandt', lapTimeSeconds: 124.88 },
-          hudOpen: training === 'on',
-          arranging: training === 'arrange',
-          fullscreen: params.get('fullscreen') === '1',
-          metersBehind: 200,
-          metersAhead: 600,
-        }
-  state.settings = { ...state.settings, liveCompare: { version: 3, panelIds: ['throttle', 'brake', 'speed'], showDelta: true, layouts: [] } }
+  if (!capture) {
+    state.compare =
+      training === 'none'
+        ? { courses: [], course: null, laps: [], lapCount: 0, target: null, hudOpen: false, arranging: false, fullscreen: false }
+        : {
+            courses: [spa, { game: 'LeMansUltimate', trackCourse: 'Autodromo Nazionale Monza', carModel: 'Porsche 963', marks: marksOf('Porsche 963', 'Autodromo Nazionale Monza') }],
+            course: spa,
+            laps: trainingLaps,
+            lapCount: 42,
+            target: params.get('chase') === 'none' ? null : { sessionId: 'shared-ada', lapNumber: 3, label: '2:04.880 · Ada Brandt', lapTimeSeconds: 124.88 },
+            hudOpen: training === 'on',
+            arranging: training === 'arrange',
+            fullscreen: params.get('fullscreen') === '1',
+            metersBehind: 200,
+            metersAhead: 600,
+          }
+    state.settings = { ...state.settings, liveCompare: { version: 3, panelIds: ['throttle', 'brake', 'speed'], showDelta: true, layouts: [] } }
+  }
 
   // One HUD window's messages (electron/hudFeed.ts): a braking zone 250 m ahead of the car. The
   // delta gets three, 300 m apart, so its gaining/losing trend has track behind it.
@@ -619,7 +631,7 @@
   // with times only and a friend's shared lap, so the list has groups, tags and a faster friend.
   // `analysis=list` shows it instead of the open session. The open session's course laps add
   // the quali (your best here) and Ada's lap, for "your best here" and compare's pickers.
-  if (state.analysis) {
+  if (!capture && state.analysis) {
     const base = state.analysis.filter?.sessions ?? []
     const runsOf = { 'sample-spa-practice': 3, 'sample-spa-quali': 1, 'sample-monza-race': 1, 'sample-lemans-practice': 2 }
     const spaContext = base.find((entry) => entry.id === 'sample-spa-practice')?.context
@@ -667,7 +679,7 @@
 
   // The host names cars by what they are, with the game's model beside it: the sample's older
   // model-named contexts get that shape here.
-  if (state.analysis) {
+  if (!capture && state.analysis) {
     const names = { 'Porsche 963': 'Hypercar Porsche', 'BMW M4 LMGT3': 'LMGT3 BMW', 'Ferrari 499P': 'Hypercar Ferrari', 'Oreca 07': 'LMP2 ELMS' }
     const named = (entry) =>
       entry?.context && names[entry.context.carModel]
@@ -719,7 +731,7 @@
 
   // Each session's label as the host words it (LapCorpusFilter.Label): the kind and the start in
   // local time (`localClock`), as the session rows show it.
-  if (state.analysis) {
+  if (!capture && state.analysis) {
     const hostLabel = (entry) => (entry.sharedFrom ? `Shared by ${entry.sharedFrom}` : `${entry.kind} · ${localClock(entry.startedAt)}`)
     for (const entry of state.analysis.sessions ?? []) entry.label = hostLabel(entry)
     if (state.analysis.session) state.analysis.session.label = hostLabel(state.analysis.session)
@@ -727,7 +739,7 @@
 
   // What the host adds to every session from its circuit and class catalogs (CorpusSession):
   // the circuit, the layout within it, its country and the class as racing tags it.
-  if (state.analysis) {
+  if (!capture && state.analysis) {
     const circuits = {
       'Circuit de Spa-Francorchamps': ['spa', 'Circuit de Spa-Francorchamps', 'Grand Prix', 'BE'],
       'Circuit de Spa-Francorchamps Endurance': ['spa', 'Circuit de Spa-Francorchamps', 'Endurance', 'BE'],
@@ -833,7 +845,7 @@
       return null
     },
     subscribe: () => () => undefined,
-    analysisTrace: async (sessionId, lapNumber) => sampleTrace(sessionId, lapNumber),
+    analysisTrace: async (sessionId, lapNumber) => (capture ? (capture.traces?.[`${sessionId}/${lapNumber}`] ?? null) : sampleTrace(sessionId, lapNumber)),
     // A friend's lap file (electron/main.ts sprint:lap-open): read by the host, nothing filed yet.
     openLapFile: async () =>
       params.get('lapFile') === 'damaged'
@@ -844,7 +856,8 @@
           },
     importLapFile: async () => ({ outcome: 'Imported', sharedBy: 'Ada Brandt', track: 'Circuit de Spa-Francorchamps', car: 'Porsche 963', lapTimeSeconds: 124.88 }),
     discardLapFile: async () => null,
-    setups: async () => (setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
+    // A capture holds no setups: the run's game folder was an empty stand-in (capture-run.mjs).
+    setups: async () => (capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
     setupSheet: async (id, version) => sampleSheet(id, version),
     // electron/main.ts sprint:setup-export: the save dialog is skipped; the host's answers are not.
     exportSetup: async (id) => {
@@ -870,6 +883,7 @@
     // A plan's target choices, resolved over the payload's own lap history the way the host's
     // PlanTargetResolver does: per session kind, the fastest/median/slowest valid lap and every lap.
     planTargets: async (planId) => {
+      if (capture) return capture.planTargets?.[planId] ?? { scopes: [] }
       const plan = (state.plans ?? []).find((candidate) => candidate.id === planId)
       if (!plan) return { scopes: [] }
       const sessions = (state.lapHistory ?? []).filter((session) => session.context?.trackCourse === plan.track && session.context?.carModel === plan.car)
