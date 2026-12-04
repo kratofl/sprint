@@ -247,8 +247,8 @@ telemetryEngine.Start();
 // target onto the delta tracker. Built over the SAME lapHistoryStore/lapTraceStore/plannerService
 // instances above -- not fresh ones -- so a recorded lap or a plan write is visible on the very
 // next /api/state poll and a plan.* command sees exactly what the ingest loop just did.
-// The engineer's target lap, sent over the live link, wins over the plan's.
-PlanTargetDelivery planTargets = new(() => plannerService.ReadActive(PlanTargetDelivery.Aim.Of), lapHistoryStore, fuelHistory, () => peerLink.State.Radio?.TargetLapSeconds, () => runtime.Settings.DeltaBaseline == DeltaBaseline.SessionBest);
+// The engineer's target lap and fuel per lap, sent over the live link, win over the plan's.
+PlanTargetDelivery planTargets = new(() => plannerService.ReadActive(PlanTargetDelivery.Aim.Of), lapHistoryStore, fuelHistory, () => peerLink.State.Radio?.TargetLapSeconds, () => peerLink.State.Radio?.TargetFuelPerLapLiters, () => runtime.Settings.DeltaBaseline == DeltaBaseline.SessionBest);
 TelemetryIngestionPipeline ingestion = new(
     runtime,
     plannerService,

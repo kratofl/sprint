@@ -62,8 +62,8 @@ screen setup, the screen maker's driver setup or [Zadig](https://zadig.akeo.ie).
 
 Link two PCs directly, no server needed, and your engineer gets a pit wall: timing, the track,
 flags and race control, fuel and stint plan, the car and live telemetry traces, arranged as they
-like across one or more screens. Box now, a new target lap or any short message goes straight to
-your wheel, and the engineer sees when you've read it.
+like across one or more screens. Box now, a new target lap, a fuel target to save down to or any
+short message goes straight to your wheel, and the engineer sees when you've read it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/pit-wall-dark.png" />

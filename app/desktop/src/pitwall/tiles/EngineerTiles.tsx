@@ -4,20 +4,34 @@ import { bridge } from '../../bridge'
 import { MenuLayer, type MenuAnchor } from '../../shell/Menu'
 import { Status } from '../../shell/Status'
 import { headlineTarget } from '../../views/SessionPlannerDomain'
-import { MAX_RADIO_TEXT, RADIO_CALLS, deliveryStatus, openable, ownWindows, sentClock, stepTarget, targetText, type WindowTarget } from '../radio'
+import {
+  MAX_RADIO_TEXT,
+  RADIO_CALLS,
+  deliveryStatus,
+  fuelText,
+  openable,
+  ownWindows,
+  plannedFuel,
+  sentClock,
+  stepFuel,
+  stepTarget,
+  targetText,
+  type WindowTarget,
+} from '../radio'
 import { TileEmpty, TileFrame, type FrameProps, type TileData } from '../tileFrame'
 import { carNumber, lapClock, playerOf } from '../timing'
 
 /**
- * The radio to the driver's wheel: one press for a call, a new target lap a tenth at a time, or a
- * typed line; below, what was sent and what became of it (on the wheel, seen, not acknowledged).
- * The host refuses what the wheel cannot show, and says why.
+ * The radio to the driver's wheel: one press for a call, a new target lap a tenth at a time, a new
+ * fuel per lap 0.05 L at a time, or a typed line; below, what was sent and what became of it (on the
+ * wheel, seen, not acknowledged). The host refuses what the wheel cannot show, and says why.
  */
 export function RadioTile({ data, frame }: { data: TileData; frame: FrameProps }) {
   const { radio, actions, pitWall } = data
   const player = pitWall ? playerOf(pitWall.field) : null
   const planned = pitWall?.plan ? (headlineTarget(pitWall.plan)?.lapTimeSeconds ?? null) : null
   const [target, setTarget] = useState<number | null>(null)
+  const [fuel, setFuel] = useState<number | null>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   if (!radio || !actions) return <TileFrame frame={frame} title="Radio" />
@@ -32,10 +46,12 @@ export function RadioTile({ data, frame }: { data: TileData; frame: FrameProps }
 
   // The stepper starts from the plan's target lap, else the driver's best this session.
   const shownTarget = target ?? planned ?? player?.bestLap ?? null
-  const send = (message: string, targetLapSeconds?: number) => {
+  // The fuel stepper starts from the plan's fuel per lap, else what the car burns now.
+  const shownFuel = fuel ?? plannedFuel(pitWall)
+  const send = (message: string, targets: { targetLapSeconds?: number; targetFuelPerLapLiters?: number } = {}) => {
     setError(null)
     actions
-      .send({ type: 'radio.send', text: message, ...(targetLapSeconds === undefined ? {} : { targetLapSeconds }) })
+      .send({ type: 'radio.send', text: message, ...targets })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The message was not sent.'))
   }
 
@@ -71,7 +87,44 @@ export function RadioTile({ data, frame }: { data: TileData; frame: FrameProps }
             <Plus size={14} />
           </button>
         </span>
-        <button type="button" className="button" disabled={shownTarget === null} onClick={() => shownTarget !== null && send(targetText(shownTarget), shownTarget)}>
+        <button
+          type="button"
+          className="button"
+          disabled={shownTarget === null}
+          onClick={() => shownTarget !== null && send(targetText(shownTarget), { targetLapSeconds: shownTarget })}
+        >
+          Send
+        </button>
+      </div>
+      <div className="pw-radio-target">
+        <span className="pw-radio-label">Fuel per lap</span>
+        <span className="pw-stepper">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="0.05 L less"
+            disabled={shownFuel === null}
+            onClick={() => shownFuel !== null && setFuel(stepFuel(shownFuel, -1))}
+          >
+            <Minus size={14} />
+          </button>
+          <span className="pw-stepper-value tabular">{shownFuel === null ? '—' : `${shownFuel.toFixed(2)} L`}</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="0.05 L more"
+            disabled={shownFuel === null}
+            onClick={() => shownFuel !== null && setFuel(stepFuel(shownFuel, 1))}
+          >
+            <Plus size={14} />
+          </button>
+        </span>
+        <button
+          type="button"
+          className="button"
+          disabled={shownFuel === null}
+          onClick={() => shownFuel !== null && send(fuelText(shownFuel), { targetFuelPerLapLiters: shownFuel })}
+        >
           Send
         </button>
       </div>

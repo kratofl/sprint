@@ -91,19 +91,19 @@
       ? {
           canSend: params.get('linkPeer') !== 'older',
           sent: params.get('radio') === 'none' ? [] : [
-            { id: 3, text: 'Target lap 2:04.5', targetLapSeconds: 124.5, sentAt: minutesAgo(0.2), delivery: 'OnWheel' },
-            { id: 2, text: 'Save fuel', targetLapSeconds: null, sentAt: minutesAgo(1.5), delivery: 'Seen' },
-            { id: 1, text: 'Yellow ahead', targetLapSeconds: null, sentAt: minutesAgo(4), delivery: 'Unanswered' },
+            { id: 3, text: 'Target lap 2:04.5', targetLapSeconds: 124.5, targetFuelPerLapLiters: null, sentAt: minutesAgo(0.2), delivery: 'OnWheel' },
+            { id: 2, text: 'Target fuel 3.40 L/lap', targetLapSeconds: null, targetFuelPerLapLiters: 3.4, sentAt: minutesAgo(1.5), delivery: 'Seen' },
+            { id: 1, text: 'Yellow ahead', targetLapSeconds: null, targetFuelPerLapLiters: null, sentAt: minutesAgo(4), delivery: 'Unanswered' },
           ],
         }
       : (() => {
-          const box = { id: 4, text: 'Box now', targetLapSeconds: null, receivedAt: minutesAgo(0.1), seen: false }
+          const box = { id: 4, text: 'Box now', targetLapSeconds: null, targetFuelPerLapLiters: null, receivedAt: minutesAgo(0.1), seen: false }
           const earlier = [
-            { id: 3, text: 'Target lap 2:04.5', targetLapSeconds: 124.5, receivedAt: minutesAgo(1), seen: true },
-            { id: 2, text: 'Save fuel', targetLapSeconds: null, receivedAt: minutesAgo(3), seen: true },
+            { id: 3, text: 'Target lap 2:04.5', targetLapSeconds: 124.5, targetFuelPerLapLiters: null, receivedAt: minutesAgo(1), seen: true },
+            { id: 2, text: 'Target fuel 3.40 L/lap', targetLapSeconds: null, targetFuelPerLapLiters: 3.4, receivedAt: minutesAgo(3), seen: true },
           ]
           const showing = params.get('radio') === 'showing'
-          return { received: showing ? [box, ...earlier] : earlier, showing: showing ? box : null, targetLapSeconds: 124.5 }
+          return { received: showing ? [box, ...earlier] : earlier, showing: showing ? box : null, targetLapSeconds: 124.5, targetFuelPerLapLiters: 3.4 }
         })()
     switch (phase) {
       case 'Preparing':

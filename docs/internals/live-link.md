@@ -83,7 +83,8 @@ twice a second, radar ten times a second, and the shared plan and its target lap
 
 ## The radio to the driver's wheel
 
-The one thing that goes the other way: the engineer's calls and target laps (`PeerRadio.cs`).
+The one thing that goes the other way: the engineer's calls, target laps and fuel targets
+(`PeerRadio.cs`).
 
 - **A message is sent again until the driver's PC says how it ended** (`RadioOutbox`), every 500 ms,
   and every copy is answered with where it stands: on the wheel, seen, or left unanswered. A lost
@@ -93,8 +94,17 @@ The one thing that goes the other way: the engineer's calls and target laps (`Pe
   15 s or until any wheel button is pressed. That press is taken for the message, not run as the
   button's function; the game still gets it. Encoders do not count. Browser displays and the HUD do
   not show it.
-- **A target lap is a number, not a lap.** It replaces the plan's `target.lapTime` from the next line
-  while the link lasts; the delta's reference curve stays the plan's lap or the driver's fastest.
+- **Targets are numbers, not laps, and replace the plan's at the next line.** A target lap replaces
+  `target.lapTime`; the delta's reference curve stays the plan's lap or the driver's fastest. A fuel
+  target is litres a lap, the figure the plan's fuel per lap is, and replaces
+  `target.fuelPerLapLiters`: the `fuel_target` widget outside a race and the lap review's fuel line.
+  In a race `fuel_target` stays the margin at the flag, so the driver sees the engineer's figure on
+  the banner and in the lap review. The newest of each kind counts, apart from the other; nothing
+  clears one but the link ending, and a session change keeps them, as the link does.
 - **The driver's PC checks what arrives like the engineer's checks what is sent**: one line, at most
-  48 characters, a target between 20 s and an hour. The peer runs code we do not control.
-- Level 5 carries it; the pit wall's Radio tile says so when the driver's Sprint is older.
+  48 characters, a target lap between 20 s and an hour, a fuel target between 0.1 and 100 L. The
+  peer runs code we do not control.
+- Level 5 carries the radio, level 6 its fuel target (`targetFuelPerLap`, which a level-5 driver
+  would show as text but never put on the dash, so the engineer's side refuses it). The pit wall's
+  Radio tile says so when the driver's Sprint is older: in place of the radio, or for the fuel
+  target when it is sent.

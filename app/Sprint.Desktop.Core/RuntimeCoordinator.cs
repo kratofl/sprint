@@ -375,13 +375,17 @@ public sealed class RuntimeCoordinator
         return true;
     }
 
-    /// <summary>The engineer's message to the driver's wheel: <c>text</c>, and <c>targetLapSeconds</c> for a new target lap.</summary>
+    /// <summary>
+    /// The engineer's message to the driver's wheel: <c>text</c>, <c>targetLapSeconds</c> for a new
+    /// target lap and <c>targetFuelPerLapLiters</c> for a new fuel per lap.
+    /// </summary>
     private bool RadioSend(JsonElement command, out string error)
     {
         if (this._link is not { } link) { error = LinkUnavailable; return false; }
         if (!TryString(command, "text", out string text)) { error = "text is required"; return false; }
-        if (!TryOptionalDouble(command, "targetLapSeconds", out double? target, out error)) return false;
-        return link.TrySendRadio(text, target, out error);
+        if (!TryOptionalDouble(command, "targetLapSeconds", out double? lap, out error)) return false;
+        if (!TryOptionalDouble(command, "targetFuelPerLapLiters", out double? fuel, out error)) return false;
+        return link.TrySendRadio(text, lap, fuel, out error);
     }
 
     /// <summary>The driver marks the message on their wheel seen from the app, as a wheel button does.</summary>

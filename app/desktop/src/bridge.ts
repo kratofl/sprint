@@ -222,18 +222,21 @@ export type LinkPeer = { app: string | null; match: 'Same' | 'PeerOlder' | 'Peer
 
 /** What became of a radio message the engineer sent (host: `RadioDelivery`). */
 export type RadioDelivery = 'Sending' | 'OnWheel' | 'Seen' | 'Unanswered'
-/** A message the engineer sent the driver (host: `RadioSent`); `targetLapSeconds` when it gave a new target lap. */
-export type RadioSent = { id: number; text: string; targetLapSeconds: number | null; sentAt: string; delivery: RadioDelivery }
+/**
+ * A message the engineer sent the driver (host: `RadioSent`); `targetLapSeconds` when it gave a new
+ * target lap, `targetFuelPerLapLiters` when it gave a new fuel per lap.
+ */
+export type RadioSent = { id: number; text: string; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null; sentAt: string; delivery: RadioDelivery }
 /** A message from the engineer on the driver's side (host: `RadioReceived`). */
-export type RadioReceived = { id: number; text: string; targetLapSeconds: number | null; receivedAt: string; seen: boolean }
+export type RadioReceived = { id: number; text: string; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null; receivedAt: string; seen: boolean }
 /**
  * The engineer's radio to the driver's wheel (host: `PeerRadioState`), as each side sees it: the
  * engineer what was sent and whether the driver's Sprint can take it, the driver what arrived,
- * what is on the wheel now and the newest target lap.
+ * what is on the wheel now and the newest target lap and fuel per lap.
  */
 export type LinkRadio =
   | { side: 'Engineer'; sent: RadioSent[]; canSend: boolean }
-  | { side: 'Driver'; received: RadioReceived[]; showing: RadioReceived | null; targetLapSeconds: number | null }
+  | { side: 'Driver'; received: RadioReceived[]; showing: RadioReceived | null; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null }
 
 /**
  * The live link to an engineer's or a driver's desktop (host: `PeerLinkState`), one shape per
@@ -767,21 +770,43 @@ const parseRadioSent = (value: unknown): RadioSent[] =>
   Array.isArray(value)
     ? value.flatMap((item: unknown) =>
         isRecord(item) && typeof item.id === 'number' && typeof item.text === 'string' && isRadioDelivery(item.delivery)
-          ? [{ id: item.id, text: item.text, targetLapSeconds: optionalNumber(item.targetLapSeconds), sentAt: text(item.sentAt), delivery: item.delivery }]
+          ? [
+              {
+                id: item.id,
+                text: item.text,
+                targetLapSeconds: optionalNumber(item.targetLapSeconds),
+                targetFuelPerLapLiters: optionalNumber(item.targetFuelPerLapLiters),
+                sentAt: text(item.sentAt),
+                delivery: item.delivery,
+              },
+            ]
           : [],
       )
     : []
 
 const parseRadioReceived = (value: unknown): RadioReceived | null =>
   isRecord(value) && typeof value.id === 'number' && typeof value.text === 'string'
-    ? { id: value.id, text: value.text, targetLapSeconds: optionalNumber(value.targetLapSeconds), receivedAt: text(value.receivedAt), seen: value.seen === true }
+    ? {
+        id: value.id,
+        text: value.text,
+        targetLapSeconds: optionalNumber(value.targetLapSeconds),
+        targetFuelPerLapLiters: optionalNumber(value.targetFuelPerLapLiters),
+        receivedAt: text(value.receivedAt),
+        seen: value.seen === true,
+      }
     : null
 
 const parseLinkRadio = (value: unknown, role: LinkRole): LinkRadio | null => {
   if (!isRecord(value)) return null
   if (role === 'Engineer') return { side: 'Engineer', sent: parseRadioSent(value.sent), canSend: value.canSend === true }
   const received = Array.isArray(value.received) ? value.received.flatMap((item: unknown) => parseRadioReceived(item) ?? []) : []
-  return { side: 'Driver', received, showing: parseRadioReceived(value.showing), targetLapSeconds: optionalNumber(value.targetLapSeconds) }
+  return {
+    side: 'Driver',
+    received,
+    showing: parseRadioReceived(value.showing),
+    targetLapSeconds: optionalNumber(value.targetLapSeconds),
+    targetFuelPerLapLiters: optionalNumber(value.targetFuelPerLapLiters),
+  }
 }
 
 const parseLiveLink = (value: unknown): LiveLink => {
