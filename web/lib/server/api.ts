@@ -7,15 +7,18 @@ import { graphqlRequest, type ApiResult } from '../api/request.ts'
 export const apiUrl = () => process.env.API_URL ?? 'http://localhost:8080'
 
 // Calls the API from the server with the given session token (null when signed
-// out). Gives up after 10 s so a hung API shows as unavailable, not a hung page.
+// out), on behalf of the browser at `clientAddress` when known. Gives up after
+// 10 s so a hung API shows as unavailable, not a hung page.
 export function callApi<TData, TVariables>(
   operation: Operation<TData, TVariables>,
   variables: TVariables,
   token: string | null,
+  clientAddress?: string,
 ): Promise<ApiResult<TData>> {
   return graphqlRequest(operation, variables, {
     url: apiUrl(),
     token,
+    clientAddress,
     fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(10_000) }),
   })
 }

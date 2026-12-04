@@ -11,11 +11,29 @@ namespace Sprint.Api.GraphQL;
 public sealed class Mutation
 {
     // ── Auth (anonymous) ────────────────────────────────────────────────────
-    public Task<AuthResponse> Register(AuthRequest input, [Service] UserService users, CancellationToken ct) =>
-        users.RegisterAsync(input, ct);
+    /// <summary>Creates an account and signs it in. Rate limited per client address (<see cref="SignInThrottle"/>).</summary>
+    public Task<AuthResponse> Register(
+        AuthRequest input,
+        [GlobalState(ClientAddress.StateKey)] string? clientAddress,
+        [Service] SignInThrottle throttle,
+        [Service] UserService users,
+        CancellationToken ct)
+    {
+        throttle.Register(clientAddress ?? ClientAddress.Unknown);
+        return users.RegisterAsync(input, ct);
+    }
 
-    public Task<AuthResponse> Login(AuthRequest input, [Service] UserService users, CancellationToken ct) =>
-        users.LoginAsync(input, ct);
+    /// <summary>Signs in with email and password. Rate limited per client address and per email (<see cref="SignInThrottle"/>).</summary>
+    public Task<AuthResponse> Login(
+        AuthRequest input,
+        [GlobalState(ClientAddress.StateKey)] string? clientAddress,
+        [Service] SignInThrottle throttle,
+        [Service] UserService users,
+        CancellationToken ct)
+    {
+        throttle.Login(clientAddress ?? ClientAddress.Unknown, UserService.NormalizeEmail(input.Email) ?? "");
+        return users.LoginAsync(input, ct);
+    }
 
     /// <summary>Trades the single-use ticket a Discord sign-in ended with for a JWT. Anonymous.</summary>
     public Task<AuthResponse> RedeemSignInTicket(string ticket, [Service] DiscordSignIn discord, CancellationToken ct) =>

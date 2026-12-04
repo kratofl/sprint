@@ -184,6 +184,12 @@ Then open `https://sprint.your-domain.tld` in a browser.
 - **Access control:** Cloudflare Access can put a login in front of the web
   hostname. Never in front of the api hostname: the desktop app and Discord's
   sign-in callback cannot pass it.
+- **Sign-in rate limits:** the API limits `login` and `register` per client
+  address, which it reads from `CF-Connecting-IP` when the request comes from a
+  loopback or private-network peer (the tunnel, the web container); the web
+  passes that header on. A reverse proxy other than the tunnel must set it to
+  the client's address (nginx: `proxy_set_header CF-Connecting-IP $remote_addr;`),
+  or every visitor shares the proxy's address and its limit.
 - **Streaming:** WebSockets (live telemetry from the desktop) and server-sent
   events (live view on the web) pass through the tunnel. Cloudflare drops a
   connection that is idle for 100 s, so both keep themselves alive.

@@ -33,6 +33,7 @@ JwtTokenService jwt = new JwtTokenService(signingKey);
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<TokenRevocations>();
+builder.Services.AddSingleton<SignInThrottle>();
 builder.Services.AddSprintAuthentication(jwt);
 builder.Services.AddAuthorization();
 
@@ -79,7 +80,8 @@ builder.Services
     .AddGraphQLServer()
     .AddAuthorization()
     .AddQueryType<Query>()
-    .AddMutationType<Mutation>();
+    .AddMutationType<Mutation>()
+    .AddHttpRequestInterceptor<ClientAddressInterceptor>();
 
 WebApplication app = builder.Build();
 

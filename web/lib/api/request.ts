@@ -9,9 +9,12 @@ export type ApiResult<TData> =
 
 // Where and how to send a request. `fetch` is injected so the client is
 // testable without a server; `token` is the session JWT, or null when signed out.
+// `clientAddress` is the browser's address, for the API's sign-in rate limits:
+// every call from this server would otherwise count against the server's own.
 export type ApiTarget = {
   url: string
   token: string | null
+  clientAddress?: string
   fetch: (input: string, init: RequestInit) => Promise<Response>
 }
 
@@ -28,6 +31,7 @@ export async function graphqlRequest<TData, TVariables>(
 ): Promise<ApiResult<TData>> {
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' }
   if (target.token !== null) headers.authorization = `Bearer ${target.token}`
+  if (target.clientAddress !== undefined) headers['cf-connecting-ip'] = target.clientAddress
   let response: Response
   try {
     response = await target.fetch(`${target.url}/graphql`, {

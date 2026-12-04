@@ -163,11 +163,14 @@ function isId(value: unknown): value is string {
 }
 
 // Login and Register share one shape (both alias their result to `session`).
+// The API rate-limits both per browser address, so the address Cloudflare
+// Tunnel states for the browser is passed on.
 async function authenticate(operation: typeof LoginDocument, form: FormData): Promise<AuthFormState> {
   const email = field(form, 'email')
   const request = await headers()
+  const clientAddress = request.get('cf-connecting-ip') ?? undefined
   const outcome = authOutcome(
-    await callApi(operation, { input: { email, password: field(form, 'password') } }, null),
+    await callApi(operation, { input: { email, password: field(form, 'password') } }, null, clientAddress),
     { secure: servedOverHttps(request.get('x-forwarded-proto'), request.get('origin')), now: Date.now() },
   )
   if (outcome.kind === 'failed') return { error: outcome.message, email }
