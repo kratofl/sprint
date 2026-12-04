@@ -12,13 +12,17 @@ public static class SetupExportDestination
     /// <summary>Why a path inside the game's folder is turned away.</summary>
     public const string InGameFolder = "Sprint never saves into the game's folder. Save the setup somewhere else, then copy it in yourself.";
 
+    /// <summary>How many links a game folder may lead through before it is taken for a loop and every destination refused.</summary>
+    public const int MaxLinkHops = 40;
+
     /// <summary>
     /// Why a setup file may not be saved at <paramref name="destination"/>, or null when it may.
     /// It may not inside any of <paramref name="gameFolders"/> (the install and the folder setups
     /// are read from; empty entries are ignored), nor at a path that is not a full one.
     /// <paramref name="destination"/> comes already resolved. Each game folder is resolved through
     /// <paramref name="linkTarget"/>: for one full path, where that folder finally leads when it is
-    /// a link (symlink, junction), or null when it is none. The host asks the disk.
+    /// a link (symlink, junction), or null when it is none. The host asks the disk. A game folder
+    /// that leads through more than <see cref="MaxLinkHops"/> links refuses every destination.
     /// </summary>
     public static string? Refusal(string destination, IEnumerable<string> gameFolders, Func<string, string?> linkTarget)
     {
@@ -46,8 +50,12 @@ public static class SetupExportDestination
                 continue;
             }
 
+            if (Resolved(folder, linkTarget) is not { } root)
+            {
+                return "The game's folder leads through too many links to tell where it is. Save the setup somewhere else, then copy it in yourself.";
+            }
+
             // Ignoring case refuses more than a case-sensitive disk would need, never less.
-            string root = Resolved(folder, linkTarget);
             if (target.Equals(root, StringComparison.OrdinalIgnoreCase)
                 || target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
@@ -59,23 +67,42 @@ public static class SetupExportDestination
     }
 
     /// <summary>
-    /// <paramref name="folder"/> walked from its root, each folder on it that is a link replaced by
-    /// where it finally leads, so a junction anywhere on the game's path is followed like the write would.
+    /// <paramref name="folder"/> as the write would reach it: walked from its root, the first folder
+    /// on it that is a link replaced by where it leads, and the walk started again on the new path
+    /// (whose own folders may be links too) until no folder on it is one. Null after
+    /// <see cref="MaxLinkHops"/> replacements.
     /// </summary>
-    private static string Resolved(string folder, Func<string, string?> linkTarget)
+    private static string? Resolved(string folder, Func<string, string?> linkTarget)
     {
         string full = Normalized(folder);
-        string resolved = Path.GetPathRoot(full) ?? "";
-        foreach (string part in full[resolved.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        for (int hops = 0; hops <= MaxLinkHops; hops++)
         {
-            resolved = Path.Combine(resolved, part);
-            if (linkTarget(resolved) is { } target && Path.IsPathFullyQualified(target))
+            if (FirstLinkFollowed(full, linkTarget) is not { } next)
             {
-                resolved = Normalized(target);
+                return full;
+            }
+
+            full = next;
+        }
+
+        return null;
+    }
+
+    /// <summary><paramref name="full"/> with its first folder from the root that is a link replaced by where it leads; null when none is.</summary>
+    private static string? FirstLinkFollowed(string full, Func<string, string?> linkTarget)
+    {
+        string walked = Path.GetPathRoot(full) ?? "";
+        string[] parts = full[walked.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        for (int index = 0; index < parts.Length; index++)
+        {
+            walked = Path.Combine(walked, parts[index]);
+            if (linkTarget(walked) is { } target && Path.IsPathFullyQualified(target))
+            {
+                return Normalized(Path.Join(target, string.Join(Path.DirectorySeparatorChar, parts[(index + 1)..])));
             }
         }
 
-        return resolved;
+        return null;
     }
 
     /// <summary>The full path with "..", "." and separators resolved and no trailing separator.</summary>

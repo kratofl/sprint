@@ -95,6 +95,21 @@ public sealed class RadioTests
         Assert.Equal(3.4, inbox.TargetFuelPerLapLiters);
     }
 
+    [Fact]
+    public void ALateResendOfAnOlderTargetDoesNotReplaceANewerOne()
+    {
+        RadioInbox inbox = new();
+        inbox.Receive(2, "Target lap 2:04.5", 124.5, null, T0);
+        inbox.Receive(4, "Target fuel 3.30 L/lap", null, 3.3, T0);
+
+        // Lost the first time and sent again after the newer ones arrived.
+        inbox.Receive(1, "Target lap 2:05.0", 125.0, null, T0 + RadioRules.Resend);
+        inbox.Receive(3, "Target fuel 3.40 L/lap", null, 3.4, T0 + RadioRules.Resend);
+
+        Assert.Equal(124.5, inbox.TargetLapSeconds);
+        Assert.Equal(3.3, inbox.TargetFuelPerLapLiters);
+    }
+
     [Theory]
     [InlineData("button:3", "dash.page.next", true)]
     [InlineData("button:3", null, true)]

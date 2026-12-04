@@ -69,6 +69,37 @@ public sealed class SetupExportDestinationTests
         Assert.Null(SetupExportDestination.Refusal(Path.Combine(library, "Data backup", "Race.svm"), [SetupsFolder], settingsLink));
     }
 
+    [Fact]
+    public void A_link_on_the_path_a_link_leads_to_is_followed_too()
+    {
+        // Games -> Mount\Games, and Mount itself -> Drive, so the write lands in Drive\Games.
+        string games = Path.Combine(Path.GetTempPath(), "Games");
+        string mount = Path.Combine(Path.GetTempPath(), "Mount");
+        string drive = Path.Combine(Path.GetTempPath(), "Drive");
+        Func<string, string?> linkTarget = path =>
+            string.Equals(path, games, StringComparison.OrdinalIgnoreCase) ? Path.Combine(mount, "Games")
+            : string.Equals(path, mount, StringComparison.OrdinalIgnoreCase) ? drive
+            : null;
+        string realSetup = Path.Combine(drive, "Games", "Le Mans Ultimate", "Race.svm");
+
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(realSetup, [Path.Combine(games, "Le Mans Ultimate")], linkTarget));
+        Assert.Null(SetupExportDestination.Refusal(Path.Combine(mount, "Games", "Race.svm"), [Path.Combine(games, "Le Mans Ultimate")], linkTarget));
+    }
+
+    [Fact]
+    public void A_game_folder_whose_links_go_round_in_a_loop_refuses_every_destination()
+    {
+        string first = Path.Combine(Path.GetTempPath(), "LoopA");
+        string second = Path.Combine(Path.GetTempPath(), "LoopB");
+        Func<string, string?> loop = path =>
+            string.Equals(path, first, StringComparison.OrdinalIgnoreCase) ? second
+            : string.Equals(path, second, StringComparison.OrdinalIgnoreCase) ? first
+            : null;
+        string downloads = Path.Combine(Path.GetTempPath(), "Downloads", "Race.svm");
+
+        Assert.NotNull(SetupExportDestination.Refusal(downloads, [Path.Combine(first, "Le Mans Ultimate")], loop));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("Race.svm")]

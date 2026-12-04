@@ -201,11 +201,15 @@ public sealed class RadioOutbox
 /// <see cref="RadioRules.OnWheel"/>; a wheel button press while it shows marks it, and any older
 /// unseen ones, seen. The targets are kept apart from the list, which is trimmed to
 /// <see cref="RadioRules.Kept"/> for the pit wall: a target stands until a newer one of its kind
-/// arrives or the link ends, which drops the inbox. Not thread-safe: the link's worker owns it.
+/// arrives or the link ends, which drops the inbox. Newer by message id, which the engineer's
+/// outbox counts up within a link, so a late resend of an older target does not replace it.
+/// Not thread-safe: the link's worker owns it.
 /// </summary>
 public sealed class RadioInbox
 {
     private readonly List<RadioReceived> _received = [];
+    private long _targetLapId;
+    private long _targetFuelId;
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<RadioReceived> Received => this._received;
@@ -231,8 +235,18 @@ public sealed class RadioInbox
 
         RadioReceived received = new(id, clean, targetLapSeconds, targetFuelPerLapLiters, now, Seen: false);
         this._received.Insert(0, received);
-        this.TargetLapSeconds = targetLapSeconds ?? this.TargetLapSeconds;
-        this.TargetFuelPerLapLiters = targetFuelPerLapLiters ?? this.TargetFuelPerLapLiters;
+        if (targetLapSeconds is not null && id > this._targetLapId)
+        {
+            this.TargetLapSeconds = targetLapSeconds;
+            this._targetLapId = id;
+        }
+
+        if (targetFuelPerLapLiters is not null && id > this._targetFuelId)
+        {
+            this.TargetFuelPerLapLiters = targetFuelPerLapLiters;
+            this._targetFuelId = id;
+        }
+
         if (this._received.Count > RadioRules.Kept)
             this._received.RemoveAt(this._received.Count - 1);
         return this.StateOf(received, now);

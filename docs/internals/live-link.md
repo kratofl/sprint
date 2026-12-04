@@ -101,7 +101,8 @@ The one thing that goes the other way: the engineer's calls, target laps and fue
   target is litres a lap, the figure the plan's fuel per lap is, and replaces
   `target.fuelPerLapLiters`: the `fuel_target` widget outside a race and the lap review's fuel line.
   In a race `fuel_target` stays the margin at the flag, so the driver sees the engineer's figure on
-  the banner and in the lap review. The newest of each kind counts, apart from the other; nothing
+  the banner and in the lap review. The newest of each kind counts, apart from the other, newest by
+  message id: a lost message is sent again and can arrive after a later one. Nothing
   clears one but the link ending, and a session change keeps them, as the link does.
 - **The driver's PC checks what arrives like the engineer's checks what is sent**: one line, at most
   48 characters, a target lap between 20 s and an hour, a fuel target between 0.1 and 100 L. The
