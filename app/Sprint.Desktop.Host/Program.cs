@@ -754,7 +754,8 @@ app.MapPost("/api/setups/export-destination", (SetupExportDestinationRequest bod
 {
     string? refusal = SetupExportDestination.Refusal(
         body.Path ?? "",
-        [GameProviders.LeMansUltimate.Folder, LmuInstall.Find() ?? "", setupLibrary.Folder ?? ""]);
+        [GameProviders.LeMansUltimate.Folder, LmuInstall.Find() ?? "", setupLibrary.Folder ?? ""],
+        FolderLinkTarget);
     return Results.Json(new { ok = refusal is null, error = refusal }, json);
 });
 
@@ -1156,6 +1157,20 @@ PlanContext LastSeenContext()
 {
     LastSeenContext seen = runtime.Settings.LastSeenContext;
     return new PlanContext(seen.Game, seen.Car, seen.Track);
+}
+
+// Where the folder at a full path finally leads when it is a symlink or junction, or null when it
+// is none, missing or unreadable: how the setup export check resolves the game's folders (#190).
+static string? FolderLinkTarget(string path)
+{
+    try
+    {
+        return new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true)?.FullName;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return null;
+    }
 }
 
 // The game's live source. Debug builds also honour two dev switches: SPRINT_TELEMETRY_REPLAY

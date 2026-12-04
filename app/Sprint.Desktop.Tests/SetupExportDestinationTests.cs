@@ -12,6 +12,9 @@ public sealed class SetupExportDestinationTests
     private static readonly string Install = Path.Combine(Path.GetTempPath(), "Steam", "steamapps", "common", "Le Mans Ultimate");
     private static readonly string SetupsFolder = Path.Combine(Install, "UserData", "player", "Settings");
 
+    /// <summary>A disk with no links on it.</summary>
+    private static readonly Func<string, string?> NoLinks = _ => null;
+
     [Theory]
     [InlineData("UserData", "player", "Settings", "Spa", "Race.svm")]
     [InlineData("UserData", "Race.svm", "", "", "")]
@@ -20,7 +23,7 @@ public sealed class SetupExportDestinationTests
     {
         string destination = Path.Combine(Install, a, b, c, d, e);
 
-        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(destination, [Install]));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(destination, [Install], NoLinks));
     }
 
     [Fact]
@@ -29,10 +32,10 @@ public sealed class SetupExportDestinationTests
         string sideways = Path.Combine(Path.GetTempPath(), "Steam", "steamapps", "common", "Other", "..", "Le Mans Ultimate", "Race.svm");
         string shouting = Path.Combine(Install.ToUpperInvariant(), "Race.svm");
 
-        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(sideways, [Install]));
-        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(shouting, [Install]));
-        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(Path.Combine(SetupsFolder, "Race.svm"), ["", SetupsFolder + Path.DirectorySeparatorChar]));
-        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(Install, [Install]));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(sideways, [Install], NoLinks));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(shouting, [Install], NoLinks));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(Path.Combine(SetupsFolder, "Race.svm"), ["", SetupsFolder + Path.DirectorySeparatorChar], NoLinks));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(Install, [Install], NoLinks));
     }
 
     [Fact]
@@ -41,10 +44,29 @@ public sealed class SetupExportDestinationTests
         string downloads = Path.Combine(Path.GetTempPath(), "Downloads", "Race.svm");
         string beside = Path.Combine(Install + " backup", "Race.svm");
 
-        Assert.Null(SetupExportDestination.Refusal(downloads, [Install, SetupsFolder]));
-        Assert.Null(SetupExportDestination.Refusal(beside, [Install]));
+        Assert.Null(SetupExportDestination.Refusal(downloads, [Install, SetupsFolder], NoLinks));
+        Assert.Null(SetupExportDestination.Refusal(beside, [Install], NoLinks));
         // No game folder known (the game is not installed): only the path's own shape matters.
-        Assert.Null(SetupExportDestination.Refusal(downloads, ["", "  "]));
+        Assert.Null(SetupExportDestination.Refusal(downloads, ["", "  "], NoLinks));
+    }
+
+    [Fact]
+    public void A_game_folder_reached_through_a_link_is_compared_where_the_link_leads()
+    {
+        // The game's install is set as a path through a junction (Games -> SteamLibrary\steamapps\common); Electron
+        // sends the destination as the disk resolves it, so it names the real folder.
+        string games = Path.Combine(Path.GetTempPath(), "Games");
+        string library = Path.Combine(Path.GetTempPath(), "SteamLibrary", "steamapps", "common");
+        string throughLink = Path.Combine(games, "Le Mans Ultimate");
+        Func<string, string?> linkTarget = path => string.Equals(path, games, StringComparison.OrdinalIgnoreCase) ? library : null;
+        string realSetup = Path.Combine(library, "Le Mans Ultimate", "UserData", "player", "Settings", "Race.svm");
+
+        Assert.Null(SetupExportDestination.Refusal(realSetup, [throughLink], NoLinks));
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(realSetup, [throughLink], linkTarget));
+        // A link deeper down is followed too, and a folder beside the link's target is still fine.
+        Func<string, string?> settingsLink = path => string.Equals(path, Path.Combine(Install, "UserData"), StringComparison.OrdinalIgnoreCase) ? Path.Combine(library, "Data") : null;
+        Assert.Equal(SetupExportDestination.InGameFolder, SetupExportDestination.Refusal(Path.Combine(library, "Data", "player", "Settings", "Race.svm"), [SetupsFolder], settingsLink));
+        Assert.Null(SetupExportDestination.Refusal(Path.Combine(library, "Data backup", "Race.svm"), [SetupsFolder], settingsLink));
     }
 
     [Theory]
@@ -53,6 +75,6 @@ public sealed class SetupExportDestinationTests
     [InlineData("Setups/Race.svm")]
     public void A_path_that_is_not_a_full_one_is_turned_away(string destination)
     {
-        Assert.NotNull(SetupExportDestination.Refusal(destination, [Install]));
+        Assert.NotNull(SetupExportDestination.Refusal(destination, [Install], NoLinks));
     }
 }

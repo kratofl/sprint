@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isRecord } from './frames.js'
 import { NativeHost } from './native-host.js'
+import { replaceFile, resolvedDestination } from './exportFile.js'
 import { hudRouteFor, TrainingHud } from './hud.js'
 import { HUD_CLOSED, readHudWanted } from './hudFeed.js'
 import { macMenuTemplate } from './appMenu.js'
@@ -383,10 +384,12 @@ ipcMain.handle('sprint:setup-export', async (event: IpcMainInvokeEvent, setupId:
   }
   const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
   if (choice.canceled || !choice.filePath) return { outcome: 'cancelled' }
-  const destination = await nativeHost.setupExportDestination(choice.filePath)
-  if (!destination.ok) return { outcome: 'failed', error: destination.error }
   try {
-    await writeFile(choice.filePath, file.bytes)
+    // Checked and written as the disk resolves it, so a junction or symlink cannot slip past the check.
+    const target = await resolvedDestination(choice.filePath)
+    const destination = await nativeHost.setupExportDestination(target)
+    if (!destination.ok) return { outcome: 'failed', error: destination.error }
+    await replaceFile(target, file.bytes)
   } catch (error) {
     return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be written.' }
   }

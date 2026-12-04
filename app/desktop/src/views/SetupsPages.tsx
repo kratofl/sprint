@@ -64,6 +64,7 @@ export function SetupPage({
   onBack,
   onVersion,
   onCompare,
+  exporting,
   onExport,
 }: {
   setup: SetupRef
@@ -79,6 +80,8 @@ export function SetupPage({
   onBack: () => void
   onVersion: (version: string | null) => void
   onCompare: (first: SetupRef, second: SetupRef | null) => void
+  /** An export is under way: Export… waits for it. */
+  exporting: boolean
   /** Saves the shown version (its id) as the game's file, wherever the driver picks. */
   onExport: (version: string) => void
 }) {
@@ -96,7 +99,8 @@ export function SetupPage({
         <button
           type="button"
           className="button"
-          disabled={state.kind !== 'ready' || exportUnavailable !== null}
+          disabled={exporting || state.kind !== 'ready' || exportUnavailable !== null}
+          aria-busy={exporting}
           title={exportUnavailable ?? undefined}
           onClick={() => {
             if (state.kind === 'ready') onExport(state.sheet.versionId)

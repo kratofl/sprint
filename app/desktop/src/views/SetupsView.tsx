@@ -47,6 +47,8 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   const [page, setPage] = useState<SetupsPage>(LIST_PAGE)
   const [shown, setShown] = useState(0)
   const [notice, setNotice] = useState<SetupsNotice | null>(null)
+  // True from Export… until the save is done or turned away, so a second click opens no second dialog.
+  const [exporting, setExporting] = useState(false)
   const library = useSetupLibrary(shown)
   usePageUp(page.kind === 'list' ? null : 'All setups', () => toList())
   const setups = library.kind === 'ready' ? library.setups : []
@@ -66,9 +68,14 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   // A setup version as the game's file, saved where the driver picks (never the game's folder).
   const exportSetup = async (setupId: string, version: string): Promise<void> => {
     setNotice(null)
-    const result = await bridge.exportSetup(setupId, version)
-    if (result.outcome === 'saved') setNotice({ tone: 'success', title: 'Setup exported', message: `Saved as ${result.fileName}.` })
-    else if (result.outcome === 'failed') setNotice({ tone: 'error', title: 'Setup not exported', message: result.error })
+    setExporting(true)
+    try {
+      const result = await bridge.exportSetup(setupId, version)
+      if (result.outcome === 'saved') setNotice({ tone: 'success', title: 'Setup exported', message: `Saved as ${result.fileName}.` })
+      else if (result.outcome === 'failed') setNotice({ tone: 'error', title: 'Setup not exported', message: result.error })
+    } finally {
+      setExporting(false)
+    }
   }
   const noticeBar = notice === null ? null : (
     <div className={`infobar ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
@@ -97,6 +104,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
         canCompare={setups.length > 1}
         onBack={toList}
         onVersion={(version) => setPage({ kind: 'setup', setup: { id: page.setup.id, version } })}
+        exporting={exporting}
         onExport={(version) => void exportSetup(page.setup.id, version)}
         onCompare={(first: SetupRef, second: SetupRef | null) => {
           const pair = comparePair(setups, first.id)
