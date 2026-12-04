@@ -57,15 +57,33 @@ public sealed class CloudAccountTests : IDisposable
     }
 
     [Fact]
-    public async Task SigningOutForgetsTheAccountButRemembersTheServer()
+    public async Task SigningOutRevokesTheTokenAndForgetsTheAccountButRemembersTheServer()
+    {
+        List<string> requests = [];
+        FakeServer accepting = FakeServer.Accepting("ada@sprint.gg", "Ada");
+        CloudAccount account = this.Account(new FakeServer(body =>
+        {
+            requests.Add(body);
+            return body.Contains("signOut", StringComparison.Ordinal) ? """{"data":{"signOut":true}}""" : accepting.Respond(body);
+        }));
+        await account.SignInAsync("http://localhost:8080", "ada@sprint.gg", "pw");
+
+        await account.SignOutAsync();
+
+        Assert.Contains("signOut", requests[^1], StringComparison.Ordinal);
+        CloudAccountState restarted = this.Account(FakeServer.Accepting("ada@sprint.gg", "Ada")).State;
+        Assert.Equal(new CloudAccountState(false, "http://localhost:8080", "", ""), restarted);
+    }
+
+    [Fact]
+    public async Task SigningOutWhileTheServerIsUnreachableStillSignsTheDesktopOut()
     {
         CloudAccount account = this.Account(FakeServer.Accepting("ada@sprint.gg", "Ada"));
         await account.SignInAsync("http://localhost:8080", "ada@sprint.gg", "pw");
 
-        account.SignOut();
+        await this.Account(new FakeServer(_ => throw new HttpRequestException("No such host is known."))).SignOutAsync();
 
-        CloudAccountState restarted = this.Account(FakeServer.Accepting("ada@sprint.gg", "Ada")).State;
-        Assert.Equal(new CloudAccountState(false, "http://localhost:8080", "", ""), restarted);
+        Assert.False(this.Account(FakeServer.Accepting("ada@sprint.gg", "Ada")).State.SignedIn);
     }
 
     [Fact]
@@ -121,6 +139,8 @@ public sealed class CloudAccountTests : IDisposable
     /// <summary>Answers the login and me operations the way the Sprint API does.</summary>
     private sealed class FakeServer(Func<string, string> respond) : HttpMessageHandler
     {
+        public string Respond(string body) => respond(body);
+
         public static FakeServer Accepting(string email, string displayName) => new(body => body.Contains("login(", StringComparison.Ordinal)
             ? """{"data":{"login":{"token":"tok"}}}"""
             : """{"data":{"me":{"id":"u1","email":""" + Quote(email) + ""","displayName":""" + Quote(displayName) + ""","createdAt":"2026-01-01T00:00:00Z"}}}""");

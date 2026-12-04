@@ -132,3 +132,15 @@ public sealed class SessionEngineerExclusionEntity
     public string EngineerId { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>
+/// A signed-out token, refused until <see cref="ExpiresAt"/> (its own expiry); after that its
+/// lifetime refuses it anyway, so the row is pruned.
+/// </summary>
+public sealed class RevokedTokenEntity
+{
+    /// <summary>The token's <c>jti</c> claim.</summary>
+    [Key]
+    public string Jti { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}

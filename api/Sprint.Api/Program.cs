@@ -1,6 +1,5 @@
 using System.Reflection;
 using HotChocolate.Execution;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Sprint.Api;
@@ -28,19 +27,13 @@ builder.Services.AddSingleton(new ServerInfo(version));
 builder.Services.AddSingleton(PublicUrls.FromConfig(config));
 builder.Services.AddSingleton(TimeProvider.System);
 
-// ── Auth (HS256 JWT, shared key for issuing + validating) ──────────────────────
+// ── Auth (HS256 JWT, shared key for issuing + validating; signed-out tokens refused) ──
 SymmetricSecurityKey signingKey = JwtTokenService.KeyFromSecret(config["JWT_SECRET"]);
 JwtTokenService jwt = new JwtTokenService(signingKey);
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<PasswordHasher>();
-
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters = jwt.ValidationParameters;
-    });
+builder.Services.AddSingleton<TokenRevocations>();
+builder.Services.AddSprintAuthentication(jwt);
 builder.Services.AddAuthorization();
 
 // ── Discord sign-in (on iff DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are set) ────

@@ -21,6 +21,14 @@ public sealed class Mutation
     public Task<AuthResponse> RedeemSignInTicket(string ticket, [Service] DiscordSignIn discord, CancellationToken ct) =>
         discord.RedeemAsync(ticket, ct);
 
+    /// <summary>
+    /// Ends the session of the token this request carries: it is refused from now on, everywhere.
+    /// The user's other devices stay signed in.
+    /// </summary>
+    [Authorize]
+    public Task<bool> SignOut(ClaimsPrincipal user, [Service] TokenRevocations revocations, CancellationToken ct) =>
+        revocations.RevokeAsync(user, ct);
+
     /// <summary>Sets the name other people see: engineers, and the live session the driver streams.</summary>
     [Authorize]
     public Task<UserProfile> SetDisplayName(string displayName, ClaimsPrincipal user, [Service] UserService users, CancellationToken ct) =>

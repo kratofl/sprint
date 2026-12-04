@@ -1031,9 +1031,9 @@ app.MapPost("/api/cloud/pull", async (CancellationToken ct) =>
     return Results.Json(report, json);
 });
 
-app.MapPost("/api/account/sign-out", () =>
+app.MapPost("/api/account/sign-out", async (CancellationToken ct) =>
 {
-    cloudAccount.SignOut();
+    await cloudAccount.SignOutAsync(ct);
     return Results.NoContent();
 });
 

@@ -12,6 +12,7 @@ public sealed class SprintDbContext(DbContextOptions<SprintDbContext> options) :
     public DbSet<EngineerInviteEntity> EngineerInvites => this.Set<EngineerInviteEntity>();
     public DbSet<EngineerLinkEntity> EngineerLinks => this.Set<EngineerLinkEntity>();
     public DbSet<SessionEngineerExclusionEntity> SessionEngineerExclusions => this.Set<SessionEngineerExclusionEntity>();
+    public DbSet<RevokedTokenEntity> RevokedTokens => this.Set<RevokedTokenEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,5 +28,6 @@ public sealed class SprintDbContext(DbContextOptions<SprintDbContext> options) :
         modelBuilder.Entity<EngineerLinkEntity>().HasKey(l => new { l.DriverId, l.EngineerId });
         modelBuilder.Entity<EngineerLinkEntity>().HasIndex(l => l.EngineerId);
         modelBuilder.Entity<SessionEngineerExclusionEntity>().HasKey(x => new { x.DriverId, x.SessionKey, x.EngineerId });
+        modelBuilder.Entity<RevokedTokenEntity>().HasIndex(t => t.ExpiresAt);
     }
 }

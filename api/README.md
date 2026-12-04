@@ -63,7 +63,8 @@ Open the GraphQL IDE (Nitro) at <http://localhost:8080/graphql>.
 - **Anonymous:** `health`, `serverSettings`, `engineerInvite`; `register`, `login`,
   `redeemSignInTicket`
 - **Account and data:** `me`, `sessions`/`session`, `setups`/`setup`,
-  `layouts`/`layout`; `setDisplayName`, `changePassword`, `updateServerSettings`,
+  `layouts`/`layout`; `signOut` (revokes the token it is sent with), `setDisplayName`,
+  `changePassword`, `updateServerSettings`,
   `createSession`, `saveSession`, `saveSetup`, `saveLayout`
 - **Race engineers:** `myEngineerInvites`, `myEngineers`, `myDrivers`,
   `visibleSessions`/`visibleSession`, `liveSessions`, `sessionTelemetry`;

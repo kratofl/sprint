@@ -71,6 +71,14 @@ public static class SchemaUpgrades
             CONSTRAINT "PK_SessionEngineerExclusions" PRIMARY KEY ("DriverId", "SessionKey", "EngineerId")
         )
         """,
+        // Signed-out tokens.
+        """
+        CREATE TABLE IF NOT EXISTS "RevokedTokens" (
+            "Jti" text NOT NULL PRIMARY KEY,
+            "ExpiresAt" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_RevokedTokens_ExpiresAt" ON "RevokedTokens" ("ExpiresAt")""",
     ];
 
     public static async Task ApplyAsync(SprintDbContext db, CancellationToken ct = default)

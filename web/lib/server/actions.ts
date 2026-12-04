@@ -15,6 +15,7 @@ import {
   RemoveEngineerDocument,
   RevokeEngineerInviteDocument,
   SetDisplayNameDocument,
+  SignOutDocument,
   UpdateServerSettingsDocument,
   type Operation,
 } from '../gql/operations'
@@ -48,9 +49,13 @@ export async function register(_previous: AuthFormState, form: FormData): Promis
   return authenticate(RegisterDocument, form)
 }
 
-// Clears the session cookie and returns to the sign-in page.
+// Revokes the session token at the API, clears the cookie and returns to the
+// sign-in page. Revoking is best effort: an API that is down or already refuses
+// the token still leaves the browser signed out.
 export async function signOut(): Promise<void> {
   const jar = await cookies()
+  const token = jar.get(sessionCookieName)?.value
+  if (token !== undefined) await callApi(SignOutDocument, {}, token)
   jar.delete(sessionCookieName)
   redirect('/sign-in')
 }
