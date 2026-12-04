@@ -45,6 +45,7 @@ public sealed class RuntimeCoordinator
     private readonly ButtonAssignment _buttons;
     private readonly SetupLibrary? _setups;
     private readonly Acknowledgements _acknowledgements;
+    private readonly TrackMarkers? _markers;
 
     /// <summary>
     /// <paramref name="planner"/>/<paramref name="analysis"/>/<paramref name="diagnosticsLog"/> default
@@ -64,7 +65,8 @@ public sealed class RuntimeCoordinator
     /// opting into a trace age limit deletes what is already past it at once rather than at the
     /// next start. <paramref name="buttons"/> must be the instance <c>/api/state</c> reads the
     /// button waiting to be assigned from. <paramref name="acknowledgements"/> must be the instance
-    /// the dash outputs read, or Ack would take nothing down.
+    /// the dash outputs read, or Ack would take nothing down. <paramref name="markers"/> must be the
+    /// instance the lap recorder takes presses from; without it Mark this spot does nothing.
     /// </summary>
     public RuntimeCoordinator(
         IDesktopRuntime runtime,
@@ -80,7 +82,8 @@ public sealed class RuntimeCoordinator
         LapTraceRetention? traceRetention = null,
         ButtonAssignment? buttons = null,
         SetupLibrary? setups = null,
-        Acknowledgements? acknowledgements = null)
+        Acknowledgements? acknowledgements = null,
+        TrackMarkers? markers = null)
     {
         this._runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         this._planner = planner ?? new SessionPlannerService(new LocalSessionPlanStore(Path.Combine(runtime.DataRoot, "session-plans")));
@@ -103,6 +106,7 @@ public sealed class RuntimeCoordinator
         this._buttons = buttons ?? new ButtonAssignment();
         this._setups = setups;
         this._acknowledgements = acknowledgements ?? new Acknowledgements();
+        this._markers = markers;
     }
 
     public bool Execute(JsonElement command, out string error)
@@ -1270,8 +1274,8 @@ public sealed class RuntimeCoordinator
         && this._link?.State is { Role: PeerRole.Driver, Radio.Showing: not null };
 
     /// <summary>
-    /// Runs a bound function. The app functions (Ack, the HUD) never look at a dash; only the page
-    /// functions resolve the dash the device shows.
+    /// Runs a bound function. The app functions (Ack, the HUD, Mark this spot) never look at a dash;
+    /// only the page functions resolve the dash the device shows.
     /// </summary>
     private void RunButton(string command, SavedDevice? device)
     {
@@ -1282,6 +1286,9 @@ public sealed class RuntimeCoordinator
                 return;
             case SprintCommands.CompareHudToggle:
                 this._liveCompare.SetHudOpen(!this._liveCompare.HudOpen, out _);
+                return;
+            case SprintCommands.MarkSpot:
+                this._markers?.Press();
                 return;
         }
 

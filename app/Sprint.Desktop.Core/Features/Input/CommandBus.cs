@@ -112,6 +112,9 @@ public static class SprintCommands
     /// <summary>Ack, an app action rather than a dash function: takes the alert up now down on every dash of every device and marks the engineer's message seen.</summary>
     public const string Acknowledge = "acknowledge";
 
+    /// <summary>Mark this spot (#18), an app action: drops a marker on the lap being driven, filed as a note on it in Analysis.</summary>
+    public const string MarkSpot = "lap.mark";
+
     public static void RegisterDefaults(CommandBus bus)
     {
         ArgumentNullException.ThrowIfNull(bus);

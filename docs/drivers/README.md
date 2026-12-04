@@ -21,7 +21,8 @@ for every stint, and puts the targets on your wheel from the next lap.
 
 Analysis opens a lap with its line on the track and every channel the car recorded. Compare it with
 any other lap, your own, imported or one a friend sent as a lap file, and see where it gains and
-loses, corner by corner.
+loses, corner by corner. A wheel button set to Mark this spot leaves a note on the lap where you
+pressed it, to read and rewrite here afterwards.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/analysis-dark.png" />

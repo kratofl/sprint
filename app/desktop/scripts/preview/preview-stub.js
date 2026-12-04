@@ -591,11 +591,12 @@
       rearCompound: 'Medium',
       fuelUsedLiters: lap.lapNumber === 1 ? null : 3 + ((lap.lapNumber * 7) % 15) / 100,
       completedAt: new Date(start + lap.lapNumber * 140_000 + (outingOf(lap.lapNumber) - 1) * 360_000).toISOString(),
-      // Lap 1 carries two of your notes (at C3, and where the bias went forward).
+      // Lap 1 carries three of your notes (at C3, where the bias went forward, and a spot marked from the wheel).
       notes: lap.lapNumber === 1
         ? [
             { id: 'note-c3', distanceMeters: 3190, text: 'Lift earlier into C3, the car rotates better with TC 5', author: 'Alex', createdAt: '2026-09-28T19:30:00Z', mine: true },
             { id: 'note-bias', distanceMeters: 4250, text: 'Bias forward helps the stop into C4', author: 'Alex', createdAt: '2026-09-28T19:31:00Z', mine: true },
+            { id: 'note-marker', distanceMeters: 5600, text: 'Marked while driving', author: 'Alex', createdAt: '2026-09-28T19:02:00Z', mine: true },
           ]
         : [],
     }))

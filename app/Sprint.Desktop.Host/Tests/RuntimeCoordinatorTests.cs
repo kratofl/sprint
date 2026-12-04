@@ -1054,6 +1054,34 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
+    public void MarkThisSpot_IsAButtonOnEveryDeviceAndAPressReachesTheMarkers()
+    {
+        string dataRoot = NewTempDataRoot();
+        try
+        {
+            DesktopRuntime runtime = new(dataRoot, PresetRoot);
+            TrackMarkers markers = new(new LapNotes(Path.Combine(dataRoot, "lap-notes.json")), () => "");
+            RuntimeCoordinator coordinator = new(runtime, markers: markers);
+            Assert.True(coordinator.Execute(Command("""{"type":"devices.add","catalogId":"generic-vocore"}"""), out _));
+            Assert.True(coordinator.Execute(Command("""{"type":"devices.add","catalogId":"bavarian-omega-v2-pro"}"""), out _));
+            Assert.All(
+                coordinator.ButtonFunctionsByDevice().Values,
+                functions => Assert.Contains(new ButtonFunction("lap.mark", "Mark this spot"), functions));
+
+            SavedDevice wheel = runtime.Devices.First(device => device.PresetId == "bavarian-omega-v2-pro");
+            Assert.True(coordinator.Execute(Command($$"""{"type":"devices.buttonListen","deviceId":"{{wheel.Id}}","command":"lap.mark"}"""), out string error), error);
+            coordinator.Press(new HardwareInputEvent(1, 2, "button:9"));
+            Assert.Equal(0, markers.Take());
+            coordinator.Press(new HardwareInputEvent(1, 2, "button:9"));
+            Assert.Equal(1, markers.Take());
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
     public void DashCreate_UnknownProfile_ReturnsError()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);

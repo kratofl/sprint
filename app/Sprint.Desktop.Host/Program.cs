@@ -137,9 +137,18 @@ SessionPlannerService plannerService = new(planStore, log, warnOnRaceFormatMisma
 // The notes the driver leaves on laps in Analysis; they go with a lap when it is shared.
 LapNotes lapNotes = new(Path.Combine(runtime.DataRoot, "lap-notes.json"), log);
 AnalysisController analysisController = new(new LapCorpusBrowser(lapHistoryStore, lapTraceStore, lapNotes), runSetups, setupLibrary);
+// Mark this spot on a wheel button: the recorder puts each press on the lap being driven and files
+// it among the notes above, signed like a note written in Analysis.
+TrackMarkers trackMarkers = new(lapNotes, () =>
+{
+    lock (runtime.SettingsGate)
+    {
+        return runtime.Settings.DriverName;
+    }
+});
 // Records every lap into the stores above; built here because Live Compare follows its open
 // session to know which course is being driven. Fed by the telemetry loop further down.
-LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log);
+LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log, markers: trackMarkers);
 // Leaving the garage fixes the setup for the run: keep the version the game just read, off the
 // telemetry thread, before the game can overwrite the file.
 lapHistoryRecorder.OutingStarted += () => ThreadPool.QueueUserWorkItem(_ =>
@@ -184,7 +193,7 @@ PitWallLayoutStore pitWallLayouts = new(runtime.DataRoot, log);
 LapTraceRetention lapTraceRetention = new(lapTraceStore, lapHistoryStore, log);
 // The wheel button the Controls tab is waiting for (devices.buttonListen, state.buttons).
 ButtonAssignment buttonAssignment = new();
-coordinator = new RuntimeCoordinator(runtime, plannerService, analysisController, liveLog, dashPageCycle, peerLink, liveCompare, gameFolder, lapHistoryStore, pitWallLayouts, lapTraceRetention, buttonAssignment, setupLibrary, acknowledgements);
+coordinator = new RuntimeCoordinator(runtime, plannerService, analysisController, liveLog, dashPageCycle, peerLink, liveCompare, gameFolder, lapHistoryStore, pitWallLayouts, lapTraceRetention, buttonAssignment, setupLibrary, acknowledgements, trackMarkers);
 
 // The plan dialogs' prefill, recorded game/car/track choices and Quick plan detection
 // (GET /api/planner/context), and their fuel calculator (POST /api/planner/fuel-estimate). Only
