@@ -27,7 +27,7 @@ public sealed class SignInThrottleTests
     }
 
     [Fact]
-    public async Task One_wrong_password_too_many_for_an_email_across_addresses_in_an_hour_is_throttled()
+    public async Task One_login_too_many_for_an_email_across_addresses_in_an_hour_is_throttled()
     {
         using SignInThrottle throttle = new(TimeProvider.System);
         // Spread over addresses, each within its own limits.
@@ -44,7 +44,8 @@ public sealed class SignInThrottleTests
         using SignInThrottle throttle = new(TimeProvider.System);
         Assert.True(await throttle.LoginAsync("203.0.113.50", "ada@sprint.gg", Succeed));
 
-        await UseUpEmailLimitAsync(throttle, "ada@sprint.gg");
+        // That first sign-in, from an address not yet remembered, took one of the email's permits.
+        await UseUpEmailLimitAsync(throttle, "ada@sprint.gg", SignInThrottle.LoginsPerEmailPerHour - 1);
 
         Assert.True(await throttle.LoginAsync("203.0.113.50", "ada@sprint.gg", Succeed));
         GraphQLException throttled = await Assert.ThrowsAsync<GraphQLException>(() => throttle.LoginAsync("203.0.113.51", "ada@sprint.gg", Succeed));
@@ -52,15 +53,20 @@ public sealed class SignInThrottleTests
     }
 
     [Fact]
-    public async Task Successful_sign_ins_do_not_use_up_the_limit_per_email()
+    public async Task Guesses_still_being_checked_count_so_a_burst_cannot_get_past_the_limit_per_email()
     {
         using SignInThrottle throttle = new(TimeProvider.System);
-        // Each from a fresh address, so none is remembered when it signs in.
-        for (int i = 0; i <= SignInThrottle.FailedLoginsPerEmailPerHour; i++)
-            Assert.True(await throttle.LoginAsync($"198.51.0.{i}", "ada@sprint.gg", Succeed));
+        TaskCompletionSource<bool> passwordCheck = new();
+        // A burst from many addresses, every password check still running.
+        List<Task<bool>> burst = [];
+        for (int i = 0; i < SignInThrottle.LoginsPerEmailPerHour; i++)
+            burst.Add(throttle.LoginAsync($"198.51.100.{i}", "ada@sprint.gg", () => passwordCheck.Task));
 
-        // The whole allowance of wrong guesses is still there.
-        await UseUpEmailLimitAsync(throttle, "ada@sprint.gg", addressPrefix: "192.0.2");
+        GraphQLException throttled = await Assert.ThrowsAsync<GraphQLException>(() => throttle.LoginAsync("203.0.113.50", "ada@sprint.gg", Succeed));
+        Assert.Equal(SignInThrottle.ErrorCode, throttled.Errors[0].Code);
+
+        passwordCheck.SetResult(false);
+        await Task.WhenAll(burst);
     }
 
     [Fact]
@@ -117,12 +123,12 @@ public sealed class SignInThrottleTests
         Assert.Contains("'web'", error.Message);
     }
 
-    /// <summary>Spends the email's hourly allowance of wrong guesses, one per address so no other limit is hit.</summary>
-    private static async Task UseUpEmailLimitAsync(SignInThrottle throttle, string email, string addressPrefix = "198.51.100")
+    /// <summary>Spends the email's hourly allowance on wrong guesses, one per address so no other limit is hit.</summary>
+    private static async Task UseUpEmailLimitAsync(SignInThrottle throttle, string email, int permitsLeft = SignInThrottle.LoginsPerEmailPerHour)
     {
-        for (int i = 0; i < SignInThrottle.FailedLoginsPerEmailPerHour; i++)
+        for (int i = 0; i < permitsLeft; i++)
         {
-            GraphQLException wrong = await Assert.ThrowsAsync<GraphQLException>(() => throttle.LoginAsync($"{addressPrefix}.{i}", email, Fail));
+            GraphQLException wrong = await Assert.ThrowsAsync<GraphQLException>(() => throttle.LoginAsync($"198.51.100.{i}", email, Fail));
             Assert.NotEqual(SignInThrottle.ErrorCode, wrong.Errors[0].Code);
         }
     }

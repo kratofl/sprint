@@ -188,8 +188,8 @@ Then open `https://sprint.your-domain.tld` in a browser.
   hostname. Never in front of the api hostname: the desktop app and Discord's
   sign-in callback cannot pass it.
 - **Sign-in rate limits:** `login` allows 20 attempts a minute per client
-  address, 5 a minute per account from one address and 50 wrong passwords an
-  hour per account from all addresses together. That last limit is shared with
+  address, 5 a minute per account from one address and 50 attempts an hour per
+  account from all addresses together. That last limit is shared with
   whoever guesses at the account: an address the account signed in from in the
   last 30 days skips it (remembered in memory, so a restart forgets), but from a
   new address its owner is locked out until the hour is up. `register` allows 5
