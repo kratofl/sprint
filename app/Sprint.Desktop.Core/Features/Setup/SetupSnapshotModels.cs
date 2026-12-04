@@ -83,6 +83,14 @@ public sealed class SetupSnapshot
     [JsonPropertyName("values")]
     public List<SetupSnapshotValue> Values { get; set; } = [];
 
+    /// <summary>
+    /// The file byte for byte as the game wrote it, comments and all: the template an export
+    /// writes out (#190). Not part of <see cref="Id"/>, so two saves differing only in a comment
+    /// keep the first one's file. Null for a version Sprint captured before it kept files.
+    /// </summary>
+    [JsonPropertyName("original")]
+    public byte[]? Original { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 

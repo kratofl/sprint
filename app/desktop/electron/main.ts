@@ -365,6 +365,34 @@ ipcMain.handle('sprint:dash-import', async (event: IpcMainInvokeEvent) => {
   }
 })
 
+/**
+ * Saves a setup version as the game's own file wherever the driver picks, except the game's folder:
+ * the host produces the bytes and checks the chosen place before anything is written (#190).
+ */
+ipcMain.handle('sprint:setup-export', async (event: IpcMainInvokeEvent, setupId: unknown, versionId: unknown) => {
+  if (typeof setupId !== 'string' || setupId.length === 0 || typeof versionId !== 'string' || versionId.length === 0) {
+    throw new Error('A setup id and version are required.')
+  }
+  const file = await nativeHost.setupFile(setupId, versionId)
+  if (!file.ok) return { outcome: 'failed', error: file.error }
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const fileName = path.basename(file.fileName)
+  const options = {
+    defaultPath: path.join(app.getPath('downloads'), fileName),
+    filters: [{ name: 'Setup', extensions: [path.extname(fileName).slice(1) || 'svm'] }],
+  }
+  const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (choice.canceled || !choice.filePath) return { outcome: 'cancelled' }
+  const destination = await nativeHost.setupExportDestination(choice.filePath)
+  if (!destination.ok) return { outcome: 'failed', error: destination.error }
+  try {
+    await writeFile(choice.filePath, file.bytes)
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be written.' }
+  }
+  return { outcome: 'saved', fileName: path.basename(choice.filePath) }
+})
+
 /** A folder picker (the first-run setup's game folder): the chosen path, or null when cancelled. */
 ipcMain.handle('sprint:pick-folder', async (event: IpcMainInvokeEvent, title: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)

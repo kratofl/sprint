@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Check, ChevronDown, GitCompareArrows, History } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, FileUp, GitCompareArrows, History } from 'lucide-react'
 import { Popover } from '../shell/Menu'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { viewLabel } from '../shell/nav'
@@ -51,7 +51,8 @@ function SetupTabs({ tab, onTab, counts }: { tab: SetupTab; onTab: (tab: SetupTa
 /**
  * One setup opened from the list: its values on five tabs as the game wrote them, and the
  * versions Sprint kept of it. Older versions open in place, with a way back to the one the game
- * holds now.
+ * holds now. Export… saves the shown version as the game's file; a version Sprint kept no
+ * original of cannot be, and the page says why.
  */
 export function SetupPage({
   setup,
@@ -63,13 +64,14 @@ export function SetupPage({
   onBack,
   onVersion,
   onCompare,
+  onExport,
 }: {
   setup: SetupRef
   /** The setup's name, from the list, for the toolbar's path while its sheet loads. */
   name: string
   /** Changes after a tag, so the sheet is read again. */
   refresh: number
-  /** Shown under the header: why the last tag was not saved. */
+  /** Shown under the header: why the last tag was not saved, or how the last export went. */
   notice: ReactNode
   onTag: TagSetup
   canCompare: boolean
@@ -77,16 +79,30 @@ export function SetupPage({
   onBack: () => void
   onVersion: (version: string | null) => void
   onCompare: (first: SetupRef, second: SetupRef | null) => void
+  /** Saves the shown version (its id) as the game's file, wherever the driver picks. */
+  onExport: (version: string) => void
 }) {
   const [tab, setTab] = useState<SetupTab>('Suspension')
   const state = useSetupSheet(setup, refresh)
   const driven = useSetupDriven(setup.id)
+  const exportUnavailable = state.kind === 'ready' ? state.sheet.exportUnavailable : null
 
   return (
     <div className="setups-page">
       <PageHeader title="Setups">
         <button type="button" className="button" disabled={!canCompare || state.kind !== 'ready'} onClick={() => onCompare(setup, null)}>
           <GitCompareArrows /> Compare with…
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={state.kind !== 'ready' || exportUnavailable !== null}
+          title={exportUnavailable ?? undefined}
+          onClick={() => {
+            if (state.kind === 'ready') onExport(state.sheet.versionId)
+          }}
+        >
+          <FileUp /> Export…
         </button>
       </PageHeader>
       <SetupsCrumbs label={state.kind === 'ready' ? state.sheet.setup.name : name} onBack={onBack} />
@@ -167,6 +183,7 @@ function SetupSheetView({
           </span>
           <span className="infobar-message">
             You're looking at the version from {dateTime(shown.savedAt)}. The game holds a newer one.
+            {sheet.exportUnavailable && ` ${sheet.exportUnavailable}`}
           </span>
           <button type="button" className="button" onClick={onCompareNow}>
             Compare with now

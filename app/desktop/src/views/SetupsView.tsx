@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, GitCompareArrows, X } from 'lucide-react'
-import type { SprintCommand } from '../bridge'
+import { bridge, type SprintCommand } from '../bridge'
 import { ListTools, type SortOption } from '../shell/ListTools'
 import { PageHeader } from '../shell/PageHeader'
 import { usePageUp } from '../shell/pageUp'
@@ -30,9 +30,13 @@ import { useSetupLibrary } from './useSetups'
 import './SetupsView.css'
 import './AnalysisBrowse.css'
 
+/** What the last tag or export said: a failed tag, an exported setup or why it was not. */
+type SetupsNotice = { tone: 'success' | 'error'; title: string; message: string }
+
 /**
  * Setups: the setups Le Mans Ultimate stores, read from its setup folder (SetupsDomain.ts). Values
- * are changed in the game; Sprint only adds the driver's tags (session, style). Three pages over
+ * are changed in the game; Sprint only adds the driver's tags (session, style) and exports a
+ * version as the game's file to a place the driver picks. Three pages over
  * the whole content width: the list (one tool row, then two panes: cars by class on the left, the
  * picked car's tracks on the right), one setup opened from it with its versions, and two setups
  * compared (SetupsPages.tsx), both with the toolbar's path back to the list. Which page is open,
@@ -42,7 +46,7 @@ import './AnalysisBrowse.css'
 export function SetupsView({ send }: { send: (command: SprintCommand) => Promise<void> }) {
   const [page, setPage] = useState<SetupsPage>(LIST_PAGE)
   const [shown, setShown] = useState(0)
-  const [tagError, setTagError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<SetupsNotice | null>(null)
   const library = useSetupLibrary(shown)
   usePageUp(page.kind === 'list' ? null : 'All setups', () => toList())
   const setups = library.kind === 'ready' ? library.setups : []
@@ -53,18 +57,25 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   }
 
   const tag: TagSetup = (setupId, value) => {
-    setTagError(null)
+    setNotice(null)
     send(buildTagSetup(setupId, value)).then(
       () => setShown((count) => count + 1),
-      (error: unknown) => setTagError(error instanceof Error ? error.message : 'The tag could not be saved.'),
+      (error: unknown) => setNotice({ tone: 'error', title: 'Not tagged', message: error instanceof Error ? error.message : 'The tag could not be saved.' }),
     )
   }
-  const errorBar = tagError === null ? null : (
-    <div className="infobar error" role="alert">
-      <span className="infobar-icon">!</span>
-      <strong className="infobar-title">Not tagged</strong>
-      <span className="infobar-message">{tagError}</span>
-      <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setTagError(null)}>
+  // A setup version as the game's file, saved where the driver picks (never the game's folder).
+  const exportSetup = async (setupId: string, version: string): Promise<void> => {
+    setNotice(null)
+    const result = await bridge.exportSetup(setupId, version)
+    if (result.outcome === 'saved') setNotice({ tone: 'success', title: 'Setup exported', message: `Saved as ${result.fileName}.` })
+    else if (result.outcome === 'failed') setNotice({ tone: 'error', title: 'Setup not exported', message: result.error })
+  }
+  const noticeBar = notice === null ? null : (
+    <div className={`infobar ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+      <span className="infobar-icon">{notice.tone === 'error' ? '!' : 'i'}</span>
+      <strong className="infobar-title">{notice.title}</strong>
+      <span className="infobar-message">{notice.message}</span>
+      <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setNotice(null)}>
         <X size={12} />
       </button>
     </div>
@@ -81,11 +92,12 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
         setup={page.setup}
         name={setups.find((item) => item.id === page.setup.id)?.name ?? 'Setup'}
         refresh={shown}
-        notice={errorBar}
+        notice={noticeBar}
         onTag={tag}
         canCompare={setups.length > 1}
         onBack={toList}
         onVersion={(version) => setPage({ kind: 'setup', setup: { id: page.setup.id, version } })}
+        onExport={(version) => void exportSetup(page.setup.id, version)}
         onCompare={(first: SetupRef, second: SetupRef | null) => {
           const pair = comparePair(setups, first.id)
           const other = second ?? pair?.second
@@ -116,7 +128,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
       </PageHeader>
       {library.kind === 'loading' ? (
         <>
-          {errorBar}
+          {noticeBar}
           <div className="card skeleton setups-list-skeleton" />
         </>
       ) : library.kind === 'unavailable' ? (
@@ -137,7 +149,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
           </div>
         </div>
       ) : (
-        <SetupList setups={setups} notice={errorBar} onOpen={(id) => setPage({ kind: 'setup', setup: { id, version: null } })} onTag={tag} />
+        <SetupList setups={setups} notice={noticeBar} onOpen={(id) => setPage({ kind: 'setup', setup: { id, version: null } })} onTag={tag} />
       )}
     </div>
   )

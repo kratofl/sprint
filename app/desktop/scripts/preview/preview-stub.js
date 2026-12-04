@@ -49,6 +49,9 @@
 //                         URL-encoded: %2B for +); repeat it to press several, e.g. zooming the lap charts
 //   lapFile=duplicate|damaged  the lap file a friend sent, opened from Import…: already in your laps
 //                         (duplicate) or unreadable (damaged); default: Ada's new lap at Spa
+//   setupExport=refused   a setup's Export… is saved into the game's folder and turned away; default:
+//                         saved as "<name>.svm". A setup's oldest kept version (of two or more) has no
+//                         original, so its Export… is unavailable
 //   detect=partial|none   Quick plan: the game names the car and track but not the race length and
 //                         there are no laps here (partial), or nothing is detected (none); default:
 //                         everything, so Quick plan is a summary and Create
@@ -810,7 +813,10 @@
       const step = Math.max(0, base + offset)
       return { section: group.toUpperCase(), key: label, tab, group, label, display: display(step), step }
     })
-    return { setup: item, versionId: shown.id, readings, versions }
+    // The oldest version of a setup with several was kept before Sprint kept files (SetupLibrary.NoOriginal).
+    const noOriginal = item.versions > 1 && shown.id === versions[versions.length - 1].id
+    const exportUnavailable = noOriginal ? "Sprint kept this version's values but not its file, so it can't be exported." : null
+    return { setup: item, versionId: shown.id, readings, versions, exportUnavailable }
   }
 
   window.sprint = {
@@ -839,6 +845,14 @@
     discardLapFile: async () => null,
     setups: async () => (setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
     setupSheet: async (id, version) => sampleSheet(id, version),
+    // electron/main.ts sprint:setup-export: the save dialog is skipped; the host's answers are not.
+    exportSetup: async (id) => {
+      const item = sampleSetups.find((candidate) => candidate.id === id)
+      if (!item) return { outcome: 'failed', error: 'That setup is no longer here.' }
+      return params.get('setupExport') === 'refused'
+        ? { outcome: 'failed', error: "Sprint never saves into the game's folder. Save the setup somewhere else, then copy it in yourself." }
+        : { outcome: 'saved', fileName: `${item.name}.svm` }
+    },
     // How each version drove: "Race v3" on runs in two sessions (its older version too), "Quali" on one.
     setupDriven: async (id) => {
       const item = sampleSetups.find((candidate) => candidate.id === id)

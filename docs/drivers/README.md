@@ -72,4 +72,6 @@ your wheel, and the engineer sees when you've read it.
 
 ## Setups
 
-Setups keeps the game's setups by car and track, with the setup each run drove on.
+Setups keeps the game's setups by car and track, with the setup each run drove on. Export… on a
+setup saves the version you are looking at as a setup file wherever you pick, except the game's
+own folder: copy it in yourself to load it.

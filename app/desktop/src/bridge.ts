@@ -385,7 +385,7 @@ export type DashMode = { id: string; name: string }
 /** A dash's category is one of these names, or absent for "Other". */
 export type DashCategoryLists = { builtIn: string[]; custom: string[] }
 
-/** Saving a lap as a `.sprintlap` (`sprint:lap-export`), or a dash as a `.sprintdash` (`sprint:dash-export`). */
+/** Saving a lap as a `.sprintlap` (`sprint:lap-export`), a dash as a `.sprintdash` (`sprint:dash-export`) or a setup as the game's file (`sprint:setup-export`). */
 export type LapExportResult =
   | { outcome: 'saved'; fileName: string }
   | { outcome: 'cancelled' }
@@ -466,6 +466,8 @@ export type SprintBridge = {
   setupSheet(id: string, version: string | null): Promise<SetupSheet | null>
   /** How each version of one setup drove, over the runs the driver put it on; null when there is no such setup. */
   setupDriven(id: string): Promise<SetupDriven[] | null>
+  /** Opens a save dialog and writes one setup version as the game's own file; never into the game's folder. */
+  exportSetup(id: string, version: string): Promise<LapExportResult>
   /** `includeDeclined` is false for the startup prompt only, so "Not now" stays answered there. */
   resultsImportScan(includeDeclined: boolean): Promise<ResultsImportOffer>
   resultsImport(entries: readonly string[]): Promise<ResultsImportResult>
@@ -531,6 +533,8 @@ type RawBridge = {
   setups(): Promise<unknown>
   setupSheet(id: string, version: string | null): Promise<unknown>
   setupDriven(id: string): Promise<unknown>
+  /** Absent in an older preview stub. */
+  exportSetup?(id: string, version: string): Promise<unknown>
   resultsImportScan(includeDeclined: boolean): Promise<unknown>
   resultsImport(entries: readonly string[]): Promise<unknown>
   resultsImportDecline(entries: readonly string[]): Promise<unknown>
@@ -1132,6 +1136,7 @@ const parseLapImportResult = (value: unknown): LapImportResult => {
 
 const noLapFiles = 'Lap files need the Sprint app.'
 const noDashFiles = 'Dash files need the Sprint app.'
+const noSetupFiles = 'Exporting setups needs the Sprint app.'
 
 const raw = window.sprint
 export const bridge: SprintBridge = raw
@@ -1159,6 +1164,8 @@ export const bridge: SprintBridge = raw
       setups: () => raw.setups().then(parseSetupLibrary, (): SetupLibrary => ({ kind: 'failed' })),
       setupSheet: (id, version) => raw.setupSheet(id, version).then(parseSetupSheet, () => null),
       setupDriven: (id) => raw.setupDriven(id).then(parseSetupDriven, () => null),
+      exportSetup: async (id, version) =>
+        raw.exportSetup ? parseLapExportResult(await raw.exportSetup(id, version).catch(() => null)) : { outcome: 'failed', error: noSetupFiles },
       resultsImportScan: async (includeDeclined) => parseResultsImportOffer(await raw.resultsImportScan(includeDeclined)),
       resultsImport: async (entries) => parseResultsImportResult(await raw.resultsImport(entries)),
       resultsImportDecline: async (entries) => { await raw.resultsImportDecline(entries) },
@@ -1216,6 +1223,7 @@ export const bridge: SprintBridge = raw
       setups: async () => ({ kind: 'unavailable' }),
       setupSheet: async () => null,
       setupDriven: async () => null,
+      exportSetup: async () => ({ outcome: 'failed', error: noSetupFiles }),
       resultsImportScan: async () => ({ entries: [], counts: [] }),
       resultsImport: async () => ({ outcome: 'failed', error: 'There is no Sprint host to import into.' }),
       resultsImportDecline: async () => undefined,
