@@ -7,7 +7,7 @@
 // (node scripts/preview/build-preview.mjs), then run from app/desktop:
 //   node scripts/preview/readme-shots.mjs [--dist dist-<slug>]
 import { spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,6 +18,17 @@ const capture = resolve(here, '../../.dev/readme-capture/capture.json')
 const distAt = process.argv.indexOf('--dist')
 const dist = distAt >= 0 ? ['--dist', process.argv[distAt + 1]] : []
 
+const node = (script, args) => spawnSync(process.execPath, [join(here, script), ...args], { stdio: 'inherit' }).status === 0
+
+if (!node('capture-run.mjs', [capture])) process.exit(1)
+// The race lap the Analysis shot opens: the capture names the race's fastest lap with a trace.
+const { fastestRaceLap } = JSON.parse(readFileSync(capture, 'utf8'))
+if (typeof fastestRaceLap !== 'string') {
+  console.error('the capture names no fastest race lap')
+  process.exit(1)
+}
+const raceLap = encodeURIComponent(`.analysis-lap-open[aria-label=${JSON.stringify(`Open ${fastestRaceLap}`)}]`)
+
 /**
  * Each shot: its file name, the page, the clicks that set it up (preview README → Query parameters)
  * and whether it draws the capture.
@@ -26,16 +37,13 @@ const SHOTS = [
   { name: 'overview', view: 'Home', capture: true },
   { name: 'session-plan', view: 'SessionPlanner', query: 'click=.planner-row-name', capture: true },
   { name: 'on-track', view: 'OnTrack', capture: true },
-  // The race's fastest lap (lap 6, labelled "Lap 6 · 1:42.4") compared with the fastest lap here, from qualifying.
-  { name: 'analysis', view: 'Analysis', query: `click=${encodeURIComponent('.analysis-lap-open[aria-label^="Open Lap 6 "]')}&click=.analysis-lap-actions [aria-haspopup=menu]&click=.analysis-pick-row`, capture: true },
+  // The race's fastest lap compared with the fastest lap here, from qualifying.
+  { name: 'analysis', view: 'Analysis', query: `click=${raceLap}&click=.analysis-lap-actions [aria-haspopup=menu]&click=.analysis-pick-row`, capture: true },
   { name: 'dashes', view: 'Dashes' },
   { name: 'device', view: 'Devices', query: 'click=.devices-tile' },
   { name: 'pit-wall', view: 'Home', query: 'pitwall=main', size: '1920,1080' },
 ]
 
-const node = (script, args) => spawnSync(process.execPath, [join(here, script), ...args], { stdio: 'inherit' }).status === 0
-
-if (!node('capture-run.mjs', [capture])) process.exit(1)
 if (!node('build-preview.mjs', ['--skip-build', '--sample', '--capture', capture, ...dist])) process.exit(1)
 
 // The status bar shows the newest release, not the placeholder version in package.json and the sample.
