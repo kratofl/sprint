@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Sprint.Desktop.Features.Input;
 
 namespace Sprint.Desktop.Features.Peer;
 
@@ -115,6 +116,16 @@ public static class RadioRules
     /// <summary>A fuel per lap a driver can be given: a finite figure between <see cref="MinTargetFuel"/> and <see cref="MaxTargetFuel"/> litres.</summary>
     public static bool IsTargetFuel(double liters) => double.IsFinite(liters) && liters is >= MinTargetFuel and <= MaxTargetFuel;
 
+    /// <summary>
+    /// Whether a wheel input pressed while a message is on the wheel is taken for the message
+    /// (acknowledging it) instead of running what it is bound to; the game still gets the press.
+    /// Any button is, except Ack, which runs as itself and acknowledges the message with the dash
+    /// alerts, and Mark this spot, which drops its marker and leaves the message up. Encoders are not.
+    /// </summary>
+    public static bool TakesPress(string input, string? boundCommand) =>
+        input.StartsWith("button:", StringComparison.Ordinal)
+        && boundCommand is not (SprintCommands.Acknowledge or SprintCommands.MarkSpot);
+
     /// <summary>A lap time as the radio writes it: 2:04.5, or 58.3 under a minute.</summary>
     public static string FormatLap(double seconds)
     {
@@ -188,7 +199,9 @@ public sealed class RadioOutbox
 /// <summary>
 /// The driver's side of the radio. The newest unseen message shows on the wheel for
 /// <see cref="RadioRules.OnWheel"/>; a wheel button press while it shows marks it, and any older
-/// unseen ones, seen. Not thread-safe: the link's worker owns it.
+/// unseen ones, seen. The targets are kept apart from the list, which is trimmed to
+/// <see cref="RadioRules.Kept"/> for the pit wall: a target stands until a newer one of its kind
+/// arrives or the link ends, which drops the inbox. Not thread-safe: the link's worker owns it.
 /// </summary>
 public sealed class RadioInbox
 {
@@ -198,10 +211,10 @@ public sealed class RadioInbox
     public IReadOnlyList<RadioReceived> Received => this._received;
 
     /// <summary>The newest target lap the engineer gave, or null.</summary>
-    public double? TargetLapSeconds => this._received.FirstOrDefault(message => message.TargetLapSeconds is not null)?.TargetLapSeconds;
+    public double? TargetLapSeconds { get; private set; }
 
     /// <summary>The newest fuel per lap the engineer gave, or null.</summary>
-    public double? TargetFuelPerLapLiters => this._received.FirstOrDefault(message => message.TargetFuelPerLapLiters is not null)?.TargetFuelPerLapLiters;
+    public double? TargetFuelPerLapLiters { get; private set; }
 
     /// <summary>
     /// A message as it arrived (a resend of one already here changes nothing). Returns how it stands,
@@ -218,6 +231,8 @@ public sealed class RadioInbox
 
         RadioReceived received = new(id, clean, targetLapSeconds, targetFuelPerLapLiters, now, Seen: false);
         this._received.Insert(0, received);
+        this.TargetLapSeconds = targetLapSeconds ?? this.TargetLapSeconds;
+        this.TargetFuelPerLapLiters = targetFuelPerLapLiters ?? this.TargetFuelPerLapLiters;
         if (this._received.Count > RadioRules.Kept)
             this._received.RemoveAt(this._received.Count - 1);
         return this.StateOf(received, now);

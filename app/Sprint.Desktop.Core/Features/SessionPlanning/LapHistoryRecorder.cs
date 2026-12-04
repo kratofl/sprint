@@ -120,7 +120,7 @@ public sealed class LapHistoryRecorder
     {
         ArgumentNullException.ThrowIfNull(frame);
         // Taken on every frame, so a press with no lap to put it on is dropped, not kept for later.
-        int markPresses = this._markers?.Take() ?? 0;
+        bool marked = this._markers?.Take() == true;
         // Before the context check: in the game's garage screen the frame may not name the car.
         this.ObserveGarage(frame);
 
@@ -158,7 +158,7 @@ public sealed class LapHistoryRecorder
         this.ObserveLapTime(frame);
         this.SettlePendingLap(session, frame);
         this.Sample(frame);
-        this.Mark(frame, session, markPresses);
+        this.Mark(frame, session, marked);
     }
 
     /// <summary>Ends the open session, stamping when it finished. Safe to call repeatedly.</summary>
@@ -454,13 +454,14 @@ public sealed class LapHistoryRecorder
     }
 
     /// <summary>
-    /// Places the driver's "Mark this spot" presses on the lap being driven, at the car's distance
-    /// from the line (<see cref="TrackMarkers"/>). A press out of the car, in the garage or the pit
-    /// lane, or before a lap is running is ignored: there is no driven lap there to review.
+    /// Places a marker for the driver's "Mark this spot" press on the lap being driven, at the car's
+    /// distance from the line (<see cref="TrackMarkers"/>); one per frame, however many presses it
+    /// saw. A press out of the car, in the garage or the pit lane, or before a lap is running is
+    /// ignored: there is no driven lap there to review.
     /// </summary>
-    private void Mark(TelemetryFrame frame, LapHistorySession session, int presses)
+    private void Mark(TelemetryFrame frame, LapHistorySession session, bool marked)
     {
-        if (presses <= 0
+        if (!marked
             || !frame.Session.InCar
             || frame.Car.InGarage == true
             || frame.Car.InPitLane == true
@@ -486,11 +487,7 @@ public sealed class LapHistoryRecorder
             position = 0;
         }
 
-        double distance = position * length;
-        for (int press = 0; press < presses; press++)
-        {
-            this._markersThisLap.Add(distance);
-        }
+        this._markersThisLap.Add(position * length);
     }
 
     /// <summary>The markers on <paramref name="lapNumber"/>, which just finished; any left from another lap are dropped.</summary>

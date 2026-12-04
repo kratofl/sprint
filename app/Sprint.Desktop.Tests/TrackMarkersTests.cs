@@ -53,11 +53,12 @@ public sealed class TrackMarkersTests : IDisposable
     }
 
     [Fact]
-    public void TwoPressesAreTwoNotes()
+    public void PressesOnTwoFramesAreTwoNotesAndPressesWithinOneFrameAreOne()
     {
         this._recorder.Ingest(Driving(lap: 3, position: 0.1));
         this._markers.Press();
         this._recorder.Ingest(Driving(lap: 3, position: 0.2));
+        this._markers.Press();
         this._markers.Press();
         this._recorder.Ingest(Driving(lap: 3, position: 0.7));
         this._recorder.Ingest(Driving(lap: 4, position: 0, lastLapTime: 131.2));

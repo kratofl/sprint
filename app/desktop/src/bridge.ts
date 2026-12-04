@@ -231,11 +231,12 @@ export type RadioSent = { id: number; text: string; targetLapSeconds: number | n
 export type RadioReceived = { id: number; text: string; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null; receivedAt: string; seen: boolean }
 /**
  * The engineer's radio to the driver's wheel (host: `PeerRadioState`), as each side sees it: the
- * engineer what was sent and whether the driver's Sprint can take it, the driver what arrived,
- * what is on the wheel now and the newest target lap and fuel per lap.
+ * engineer what was sent, whether the driver's Sprint can take it and whether it puts a fuel target
+ * on their dash, the driver what arrived, what is on the wheel now and the newest target lap and
+ * fuel per lap.
  */
 export type LinkRadio =
-  | { side: 'Engineer'; sent: RadioSent[]; canSend: boolean }
+  | { side: 'Engineer'; sent: RadioSent[]; canSend: boolean; canSendFuel: boolean }
   | { side: 'Driver'; received: RadioReceived[]; showing: RadioReceived | null; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null }
 
 /**
@@ -798,7 +799,7 @@ const parseRadioReceived = (value: unknown): RadioReceived | null =>
 
 const parseLinkRadio = (value: unknown, role: LinkRole): LinkRadio | null => {
   if (!isRecord(value)) return null
-  if (role === 'Engineer') return { side: 'Engineer', sent: parseRadioSent(value.sent), canSend: value.canSend === true }
+  if (role === 'Engineer') return { side: 'Engineer', sent: parseRadioSent(value.sent), canSend: value.canSend === true, canSendFuel: value.canSendFuel === true }
   const received = Array.isArray(value.received) ? value.received.flatMap((item: unknown) => parseRadioReceived(item) ?? []) : []
   return {
     side: 'Driver',

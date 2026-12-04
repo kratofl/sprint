@@ -28,7 +28,8 @@
 //                         Interrupted, Failed, Ended); linkRole=Engineer shows the engineer's side of
 //                         Connected/Interrupted/Failed/Ended (default: Driver). Default: Off.
 //                         linkPeer=older|newer: the other side runs an older (on the engineer's side:
-//                         no pit wall arrives) or newer Sprint 0.4.2
+//                         no pit wall arrives) or newer Sprint 0.4.2. linkPeer=noFuel (engineer): the
+//                         driver's Sprint takes the radio but not a fuel target
 //   version=<x.y.z>       the version the status bar shows (default: the sample's); readme-shots.mjs passes the latest release tag
 //   laps=expiring|none    Settings' Storage: old laps' telemetry is deleted after 90 days (expiring), or
 //                         no lap is stored yet (none); default: 1,284 laps, all kept
@@ -97,6 +98,7 @@
     const radio = role === 'Engineer'
       ? {
           canSend: params.get('linkPeer') !== 'older',
+          canSendFuel: params.get('linkPeer') !== 'older' && params.get('linkPeer') !== 'noFuel',
           sent: params.get('radio') === 'none' ? [] : [
             { id: 3, text: 'Target lap 2:04.5', targetLapSeconds: 124.5, targetFuelPerLapLiters: null, sentAt: minutesAgo(0.2), delivery: 'OnWheel' },
             { id: 2, text: 'Target fuel 3.40 L/lap', targetLapSeconds: null, targetFuelPerLapLiters: 3.4, sentAt: minutesAgo(1.5), delivery: 'Seen' },

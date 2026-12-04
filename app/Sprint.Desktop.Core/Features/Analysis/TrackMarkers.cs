@@ -2,7 +2,7 @@ namespace Sprint.Desktop.Features.Analysis;
 
 /// <summary>
 /// The driver's "Mark this spot" presses (#18): a wheel button drops a marker on the lap being
-/// driven, to look at afterwards. A press arrives on the input thread and only counts here; the lap
+/// driven, to look at afterwards. A press arrives on the input thread and is only noted here; the lap
 /// recorder places it at the car's lap distance on its next frame (<see cref="Take"/>) and, once
 /// that lap is filed, hands its markers back (<see cref="File"/>), each becoming one of the
 /// driver's own notes in <see cref="LapNotes"/> with <see cref="DefaultText"/> to edit there. A
@@ -27,10 +27,13 @@ public sealed class TrackMarkers
     }
 
     /// <summary>A press of the button (input thread).</summary>
-    public void Press() => Interlocked.Increment(ref this._waiting);
+    public void Press() => Interlocked.Exchange(ref this._waiting, 1);
 
-    /// <summary>The presses since the last call; the recorder places or drops them.</summary>
-    public int Take() => Interlocked.Exchange(ref this._waiting, 0);
+    /// <summary>
+    /// Whether the button was pressed since the last call; the recorder places one marker for it
+    /// or drops it. Several presses within one frame are one marker: they are the same spot.
+    /// </summary>
+    public bool Take() => Interlocked.Exchange(ref this._waiting, 0) != 0;
 
     /// <summary>Files a lap's markers, metres from the line, as notes on that lap.</summary>
     public void File(string sessionId, int lapNumber, IReadOnlyList<double> distancesMeters)

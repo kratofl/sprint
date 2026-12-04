@@ -43,6 +43,19 @@ export const fuelText = (liters: number): string => `Target fuel ${liters.toFixe
 /** The fuel stepper's next value: 0.05 L at a time, kept to what the host takes. */
 export const stepFuel = (liters: number, steps: number): number => Math.min(MAX_FUEL, Math.max(MIN_FUEL, Math.round(liters * 20 + steps) / 20))
 
+/** Why the fuel row cannot send to a driver whose Sprint would not put the figure on their dash; the host's own words. */
+export const FUEL_NEEDS_UPDATE = 'The driver needs to update Sprint to get a fuel target on their dash.'
+
+/**
+ * What the fuel row's Send does: send the stepper's figure, or nothing, with the reason to show when
+ * there is one (the driver's Sprint is too old for a fuel target; no figure yet needs no words, the
+ * stepper shows —).
+ */
+export type FuelSend = { ok: true; liters: number } | { ok: false; reason: string | null }
+
+export const fuelSend = (canSendFuel: boolean, liters: number | null): FuelSend =>
+  !canSendFuel ? { ok: false, reason: FUEL_NEEDS_UPDATE } : liters === null ? { ok: false, reason: null } : { ok: true, liters }
+
 /**
  * Where the fuel stepper starts: the shared plan's fuel per lap as the driver's dash aims at it
  * (typed, else their laps' median), else what the car burns now; null with neither.

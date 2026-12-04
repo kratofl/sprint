@@ -33,7 +33,7 @@ import type { RaceFuelEstimate } from '../bridge'
 import { damageRows, liveDelta, pressureRange, worstZone } from './carDomain'
 import { feedLine, flagState, outCell, stoppedCars, stoppedSummary } from './raceControl'
 import { rejoin, trafficText } from './pitStop'
-import { fuelText, openable, ownWindows, plannedFuel, stepFuel, stepTarget, targetText } from './radio'
+import { FUEL_NEEDS_UPDATE, fuelSend, fuelText, openable, ownWindows, plannedFuel, stepFuel, stepTarget, targetText } from './radio'
 
 /** The planner's race fuel for a 172-lap race, +1 lap reserve: 25 laps a tank at 3.5 L, so six full stints and 23 laps. */
 const spaFuel: RaceFuelEstimate = {
@@ -462,6 +462,12 @@ test('the fuel target starts from the plan, else the burn, and steps 0.05 L insi
   assert.equal(stepFuel(3.51, -1), 3.45)
   assert.equal(stepFuel(0.1, -1), 0.1)
   assert.equal(fuelText(3.4), 'Target fuel 3.40 L/lap')
+})
+
+test('the fuel target is not sent to a driver whose Sprint would not put it on the dash, and says why', () => {
+  assert.deepEqual(fuelSend(true, 3.4), { ok: true, liters: 3.4 })
+  assert.deepEqual(fuelSend(false, 3.4), { ok: false, reason: FUEL_NEEDS_UPDATE })
+  assert.deepEqual(fuelSend(true, null), { ok: false, reason: null })
 })
 
 test('Windows lists what is out, pages first, and offers the rest', () => {

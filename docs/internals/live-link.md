@@ -91,9 +91,11 @@ The one thing that goes the other way: the engineer's calls, target laps and fue
   answer costs one resend, and an engineer who sent during an interruption gets it through when the
   link is back, within two minutes.
 - **On the wheel it covers the dash** (renderer `DashRadioBanner`, set through `sd_set_radio`) for
-  15 s or until any wheel button is pressed. That press is taken for the message, not run as the
-  button's function; the game still gets it. Encoders do not count. Browser displays and the HUD do
-  not show it.
+  15 s or until a wheel button is pressed. That press is taken for the message, not run as the
+  button's function; the game still gets it. Ack runs as itself (it acknowledges the message too),
+  and Mark this spot drops its marker and leaves the message up, so a flagged spot is never lost to
+  a banner (`RadioRules.TakesPress`). Encoders do not count. Browser displays and the HUD do not
+  show it.
 - **Targets are numbers, not laps, and replace the plan's at the next line.** A target lap replaces
   `target.lapTime`; the delta's reference curve stays the plan's lap or the driver's fastest. A fuel
   target is litres a lap, the figure the plan's fuel per lap is, and replaces

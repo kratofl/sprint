@@ -8,6 +8,7 @@ import {
   MAX_RADIO_TEXT,
   RADIO_CALLS,
   deliveryStatus,
+  fuelSend,
   fuelText,
   openable,
   ownWindows,
@@ -48,6 +49,7 @@ export function RadioTile({ data, frame }: { data: TileData; frame: FrameProps }
   const shownTarget = target ?? planned ?? player?.bestLap ?? null
   // The fuel stepper starts from the plan's fuel per lap, else what the car burns now.
   const shownFuel = fuel ?? plannedFuel(pitWall)
+  const fuelAction = fuelSend(radio.canSendFuel, shownFuel)
   const send = (message: string, targets: { targetLapSeconds?: number; targetFuelPerLapLiters?: number } = {}) => {
     setError(null)
     actions
@@ -122,12 +124,13 @@ export function RadioTile({ data, frame }: { data: TileData; frame: FrameProps }
         <button
           type="button"
           className="button"
-          disabled={shownFuel === null}
-          onClick={() => shownFuel !== null && send(fuelText(shownFuel), { targetFuelPerLapLiters: shownFuel })}
+          disabled={!fuelAction.ok}
+          onClick={() => fuelAction.ok && send(fuelText(fuelAction.liters), { targetFuelPerLapLiters: fuelAction.liters })}
         >
           Send
         </button>
       </div>
+      {!fuelAction.ok && fuelAction.reason && <span className="field-hint">{fuelAction.reason}</span>}
       <form
         className="pw-radio-compose"
         onSubmit={(event) => {

@@ -1071,9 +1071,9 @@ public sealed class RuntimeCoordinatorTests
             SavedDevice wheel = runtime.Devices.First(device => device.PresetId == "bavarian-omega-v2-pro");
             Assert.True(coordinator.Execute(Command($$"""{"type":"devices.buttonListen","deviceId":"{{wheel.Id}}","command":"lap.mark"}"""), out string error), error);
             coordinator.Press(new HardwareInputEvent(1, 2, "button:9"));
-            Assert.Equal(0, markers.Take());
+            Assert.False(markers.Take());
             coordinator.Press(new HardwareInputEvent(1, 2, "button:9"));
-            Assert.Equal(1, markers.Take());
+            Assert.True(markers.Take());
         }
         finally
         {

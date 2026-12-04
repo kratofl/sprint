@@ -1,3 +1,4 @@
+using Sprint.Desktop.Features.Input;
 using Sprint.Desktop.Features.Peer;
 using Xunit;
 
@@ -77,6 +78,31 @@ public sealed class RadioTests
         Assert.Equal(3.3, inbox.TargetFuelPerLapLiters);
         Assert.Equal(124.5, inbox.TargetLapSeconds);
     }
+
+    [Fact]
+    public void ATargetStillStandsAfterItsMessageDropsOffTheList()
+    {
+        RadioInbox inbox = new();
+        inbox.Receive(1, "Target lap 2:04.5", 124.5, null, T0);
+        inbox.Receive(2, "Target fuel 3.40 L/lap", null, 3.4, T0);
+        for (int id = 3; id < 3 + RadioRules.Kept; id++)
+        {
+            inbox.Receive(id, "Push", null, null, T0);
+        }
+
+        Assert.DoesNotContain(inbox.Received, message => message.TargetLapSeconds is not null || message.TargetFuelPerLapLiters is not null);
+        Assert.Equal(124.5, inbox.TargetLapSeconds);
+        Assert.Equal(3.4, inbox.TargetFuelPerLapLiters);
+    }
+
+    [Theory]
+    [InlineData("button:3", "dash.page.next", true)]
+    [InlineData("button:3", null, true)]
+    [InlineData("button:3", SprintCommands.Acknowledge, false)]
+    [InlineData("button:3", SprintCommands.MarkSpot, false)]
+    [InlineData("encoder:2+", "dash.page.next", false)]
+    public void AMessageOnTheWheelTakesAnyButtonButAckAndMarkThisSpot(string input, string? bound, bool taken) =>
+        Assert.Equal(taken, RadioRules.TakesPress(input, bound));
 
     [Theory]
     [InlineData(124.5, "2:04.5")]

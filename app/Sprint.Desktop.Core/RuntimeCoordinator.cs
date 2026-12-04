@@ -1255,8 +1255,7 @@ public sealed class RuntimeCoordinator
                 lock (this._runtime.DevicesGate)
                     devices = [.. this._runtime.Devices];
                 ResolvedHardwareBinding? bound = HardwareBindingResolver.Resolve(run.Input, devices, this._runtime.Controls.Bindings);
-                // The Ack button runs as itself: it acknowledges the message and the dash alerts with it.
-                if (bound?.Command != SprintCommands.Acknowledge && this.AcknowledgesRadio(run.Input))
+                if (this.RadioShowing && RadioRules.TakesPress(run.Input.Input, bound?.Command))
                     this._link?.AcknowledgeRadio();
                 else if (bound is not null)
                     this.RunButton(bound.Command, bound.DeviceId is { } id ? this.DeviceById(id) : null);
@@ -1264,14 +1263,8 @@ public sealed class RuntimeCoordinator
         }
     }
 
-    /// <summary>
-    /// While the engineer's message is on the driver's wheel, any wheel button acknowledges it
-    /// instead of running what it is bound to (the game still gets the press); the Ack button runs
-    /// as itself, which acknowledges the message as well. Encoders do not.
-    /// </summary>
-    private bool AcknowledgesRadio(HardwareInputEvent input) =>
-        input.Input.StartsWith("button:", StringComparison.Ordinal)
-        && this._link?.State is { Role: PeerRole.Driver, Radio.Showing: not null };
+    /// <summary>Whether the engineer's message is on the driver's wheel now, so a button press may be taken for it (<see cref="RadioRules.TakesPress"/>).</summary>
+    private bool RadioShowing => this._link?.State is { Role: PeerRole.Driver, Radio.Showing: not null };
 
     /// <summary>
     /// Runs a bound function. The app functions (Ack, the HUD, Mark this spot) never look at a dash;
