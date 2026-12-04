@@ -63,7 +63,8 @@ Open the GraphQL IDE (Nitro) at <http://localhost:8080/graphql>.
 - **Anonymous:** `health`, `serverSettings`, `engineerInvite`; `register`, `login`,
   `redeemSignInTicket`
 - **Account and data:** `me`, `sessions`/`session`, `setups`/`setup`,
-  `layouts`/`layout`; `setDisplayName`, `changePassword`, `updateServerSettings`,
+  `layouts`/`layout`; `signOut` (revokes the token it is sent with), `setDisplayName`,
+  `changePassword`, `updateServerSettings`,
   `createSession`, `saveSession`, `saveSetup`, `saveLayout`
 - **Race engineers:** `myEngineerInvites`, `myEngineers`, `myDrivers`,
   `visibleSessions`/`visibleSession`, `liveSessions`, `sessionTelemetry`;
@@ -90,3 +91,4 @@ sign-in, live and engineer pieces are shaped as they are:
 | `DISCORD_CLIENT_SECRET` | — | Discord application secret |
 | `SPRINT_PUBLIC_API_URL` | request origin | Public base URL of this API; the Discord redirect URI is `<this>/api/auth/discord/callback` |
 | `SPRINT_PUBLIC_WEB_URL` | — | Public base URL of the web app; invite links and the web's post-sign-in page. Required for web Discord sign-in |
+| `SPRINT_TRUSTED_PROXIES` | loopback only | Comma-separated peer addresses (besides loopback) whose `CF-Connecting-IP` the sign-in rate limits believe; the compose files set the tunnel's and the web's |

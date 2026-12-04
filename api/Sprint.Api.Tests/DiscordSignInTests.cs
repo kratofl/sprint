@@ -56,7 +56,7 @@ public class DiscordSignInTests
         AuthResponse auth = await w.SignIn.RedeemAsync(query["ticket"] ?? throw new InvalidOperationException("no ticket"), CancellationToken.None);
 
         UserEntity user = await OnlyUserAsync(w);
-        Assert.Equal(user.Id, Tokens.ValidateAndGetUserId(auth.Token));
+        Assert.Equal(user.Id, Tokens.UserIdOf(auth.Token));
         Assert.True(user.IsAdmin);
         Assert.Equal("1001", user.DiscordId);
         Assert.Equal("Ada L", user.DisplayName);
@@ -215,7 +215,7 @@ public class DiscordOnlyAccountTests
 
         Assert.True((await users.GetProfileAsync(id))?.HasPassword);
         AuthResponse login = await users.LoginAsync(new AuthRequest { Email = "ada@sprint.gg", Password = "first-password" });
-        Assert.Equal(id, Tokens.ValidateAndGetUserId(login.Token));
+        Assert.Equal(id, Tokens.UserIdOf(login.Token));
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class DiscordOnlyAccountTests
 
         Assert.Contains("already registered", again.Message);
         AuthResponse login = await users.LoginAsync(new AuthRequest { Email = "ADA@sprint.gg", Password = "password-1" });
-        Assert.Equal(Tokens.ValidateAndGetUserId(registered.Token), Tokens.ValidateAndGetUserId(login.Token));
+        Assert.Equal(Tokens.UserIdOf(registered.Token), Tokens.UserIdOf(login.Token));
     }
 
     [Fact]

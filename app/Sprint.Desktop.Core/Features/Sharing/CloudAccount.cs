@@ -122,8 +122,21 @@ public sealed class CloudAccount(CloudSession session, HttpMessageHandler transp
         return await call(new SprintCloudClient(http, () => token)).ConfigureAwait(false);
     }
 
-    /// <summary>Forgets the token and profile; the server address stays for the next sign-in.</summary>
-    public void SignOut() => session.SignOut();
+    /// <summary>
+    /// Forgets the token and profile, then asks the server to revoke the token. The server address
+    /// stays for the next sign-in. Forgetting comes first and does not depend on the server: one
+    /// that cannot be reached leaves the token valid until it expires, but no longer on this machine.
+    /// </summary>
+    public async Task SignOutAsync(CancellationToken ct = default)
+    {
+        CloudCredentials? signedIn = this.Credentials;
+        session.SignOut();
+        if (signedIn is null)
+            return;
+
+        using HttpClient http = new(transport, disposeHandler: false) { BaseAddress = new Uri(signedIn.ServerUrl.TrimEnd('/') + "/") };
+        await new SprintCloudClient(http, () => signedIn.Token).SignOutAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>A typed server address as the base every request is relative to, or null when it is not a web address.</summary>
     public static Uri? ServerAddress(string serverUrl) =>

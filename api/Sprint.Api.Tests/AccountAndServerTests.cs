@@ -25,7 +25,7 @@ public class AccountAndServerTests
     private static async Task<UserProfile> Register(Server server, string email)
     {
         AuthResponse response = await server.Users.RegisterAsync(new AuthRequest { Email = email, Password = "pw123456" });
-        string id = Tokens.ValidateAndGetUserId(response.Token);
+        string id = Tokens.UserIdOf(response.Token);
         return await server.Users.GetProfileAsync(id) ?? throw new InvalidOperationException("no profile");
     }
 

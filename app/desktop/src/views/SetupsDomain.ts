@@ -4,7 +4,7 @@ import { formatGap, formatLapSeconds, fuelText, tyreText } from './AnalysisDomai
  * Setups: the setups the game stores, read on request from the host (`/api/setups`,
  * `SetupLibrary` in Core). View-only: values are shown as the game wrote them beside each
  * index ("-1.0 deg", "P12"), never edited. Pure — the view fetches through `bridge` and renders
- * what this returns.
+ * what this returns. A version exports as the file the game wrote, unchanged.
  */
 
 export type SetupSession = 'Quali' | 'Race'
@@ -67,7 +67,14 @@ export type SetupReading = {
 
 export type SetupVersion = { id: string; savedAt: string; isCurrent: boolean }
 
-export type SetupSheet = { setup: SetupItem; versionId: string; readings: SetupReading[]; versions: SetupVersion[] }
+export type SetupSheet = {
+  setup: SetupItem
+  versionId: string
+  readings: SetupReading[]
+  versions: SetupVersion[]
+  /** Why this version cannot be exported (Sprint kept no original of it); null when it can. */
+  exportUnavailable: string | null
+}
 
 /** A setup as it is now (`version` null) or as one of its older versions held it. */
 export type SetupRef = { id: string; version: string | null }
@@ -200,7 +207,7 @@ export const parseSetupSheet = (value: unknown): SetupSheet | null => {
       })
     : []
   const readings = Array.isArray(value.readings) ? value.readings.map(parseReading).filter((reading): reading is SetupReading => reading !== null) : []
-  return { setup, versionId, readings, versions }
+  return { setup, versionId, readings, versions, exportUnavailable: text(value.exportUnavailable) }
 }
 
 // ── The list ───────────────────────────────────────────────────────────────────────────

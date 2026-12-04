@@ -29,6 +29,7 @@ type Mutation {
   register(input: AuthRequestInput!): AuthResponse! @cost(weight: "10")
   login(input: AuthRequestInput!): AuthResponse! @cost(weight: "10")
   redeemSignInTicket(ticket: String!): AuthResponse! @cost(weight: "10")
+  signOut: Boolean! @authorize @cost(weight: "10")
   setDisplayName(displayName: String!): UserProfile!
     @authorize
     @cost(weight: "10")

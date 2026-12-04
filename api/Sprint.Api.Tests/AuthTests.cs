@@ -1,3 +1,4 @@
+using Microsoft.IdentityModel.Tokens;
 using Sprint.Api.Auth;
 using Xunit;
 
@@ -38,7 +39,7 @@ public class JwtTokenServiceTests
     {
         JwtTokenService svc = NewService();
         string token = svc.Issue("user-123", "a@b.c");
-        Assert.Equal("user-123", svc.ValidateAndGetUserId(token));
+        Assert.Equal("user-123", svc.UserIdOf(token));
     }
 
     [Fact]
@@ -46,12 +47,12 @@ public class JwtTokenServiceTests
     {
         string token = NewService("secret-number-one-aaaaaaaaaaaaaaaaaaaaaaa").Issue("u", "e");
         JwtTokenService other = NewService("secret-number-two-bbbbbbbbbbbbbbbbbbbbbbb");
-        Assert.Throws<HotChocolate.GraphQLException>(() => other.ValidateAndGetUserId(token));
+        Assert.ThrowsAny<SecurityTokenException>(() => other.UserIdOf(token));
     }
 
     [Fact]
     public void Garbage_token_is_rejected()
     {
-        Assert.Throws<HotChocolate.GraphQLException>(() => NewService().ValidateAndGetUserId("not.a.jwt"));
+        Assert.ThrowsAny<SecurityTokenException>(() => NewService().UserIdOf("not.a.jwt"));
     }
 }

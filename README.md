@@ -19,7 +19,7 @@ WinUSB.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/analysis-dark.png" />
-  <img src="assets/screenshots/analysis-light.png" alt="A lap compared with a friend’s: time gained, speed, pedals and the line on the track" />
+  <img src="assets/screenshots/analysis-light.png" alt="A race lap compared with the fastest qualifying lap: time gained, speed, pedals and the line on the track" />
 </picture>
 
 What every page does, from race plans to the pit wall: the [driver guide](docs/drivers/README.md).

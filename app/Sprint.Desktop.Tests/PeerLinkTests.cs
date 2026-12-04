@@ -238,7 +238,7 @@ public sealed class PeerLinkTests
         this.Run(TimeSpan.FromSeconds(1));
         Assert.True(this._engineer.State.Radio?.CanSend);
 
-        Assert.True(this._engineer.TrySendRadio("Box now", null, out string error), error);
+        Assert.True(this._engineer.TrySendRadio("Box now", null, null, out string error), error);
         this.Run(TimeSpan.FromMilliseconds(200));
         Assert.Equal("Box now", this._driver.State.Radio?.Showing?.Text);
         Assert.Equal(RadioDelivery.OnWheel, Assert.Single(this._engineer.State.Radio!.Sent).Delivery);
@@ -255,7 +255,7 @@ public sealed class PeerLinkTests
         this.Connect();
         this.Run(TimeSpan.FromSeconds(1));
         this._net.Blocked = true;
-        Assert.True(this._engineer.TrySendRadio("Target lap 2:04.5", 124.5, out string error), error);
+        Assert.True(this._engineer.TrySendRadio("Target lap 2:04.5", 124.5, null, out string error), error);
         this.Run(TimeSpan.FromMilliseconds(300));
         Assert.Equal(RadioDelivery.Sending, Assert.Single(this._engineer.State.Radio!.Sent).Delivery);
 
@@ -273,15 +273,42 @@ public sealed class PeerLinkTests
     [Fact]
     public void OnlyTheLinkedEngineerSendsAndOnlyTextTheWheelCanShow()
     {
-        Assert.False(this._engineer.TrySendRadio("Box now", null, out string notLinked));
+        Assert.False(this._engineer.TrySendRadio("Box now", null, null, out string notLinked));
         Assert.Equal("Link to a driver first.", notLinked);
 
         this.Connect();
         this.Run(TimeSpan.FromSeconds(1));
-        Assert.False(this._driver.TrySendRadio("Box now", null, out _));
-        Assert.False(this._engineer.TrySendRadio("  ", null, out _));
-        Assert.False(this._engineer.TrySendRadio(new string('x', RadioRules.MaxText + 1), null, out _));
-        Assert.False(this._engineer.TrySendRadio("Target", 5, out _));
+        Assert.False(this._driver.TrySendRadio("Box now", null, null, out _));
+        Assert.False(this._engineer.TrySendRadio("  ", null, null, out _));
+        Assert.False(this._engineer.TrySendRadio(new string('x', RadioRules.MaxText + 1), null, null, out _));
+        Assert.False(this._engineer.TrySendRadio("Target", 5, null, out _));
+        Assert.False(this._engineer.TrySendRadio("Target fuel", null, 0, out _));
+        Assert.False(this._engineer.TrySendRadio("Target fuel", null, double.NaN, out _));
+    }
+
+    [Fact]
+    public void AFuelTargetReachesTheDriverStandsBesideTheTargetLapAndEndsWithTheLink()
+    {
+        this.Connect();
+        this.Run(TimeSpan.FromSeconds(1));
+        Assert.True(this._engineer.State.Radio?.CanSendFuel);
+
+        Assert.True(this._engineer.TrySendRadio("Target fuel 3.40 L/lap", null, 3.4, out string error), error);
+        this.Run(TimeSpan.FromMilliseconds(200));
+        Assert.Equal("Target fuel 3.40 L/lap", this._driver.State.Radio?.Showing?.Text);
+        Assert.Equal(3.4, this._driver.State.Radio?.TargetFuelPerLapLiters);
+        Assert.Null(this._driver.State.Radio?.TargetLapSeconds);
+
+        // A target lap leaves the fuel target as it was; a newer fuel target replaces it.
+        Assert.True(this._engineer.TrySendRadio("Target lap 2:04.5", 124.5, null, out error), error);
+        Assert.True(this._engineer.TrySendRadio("Target fuel 3.30 L/lap", null, 3.3, out error), error);
+        this.Run(TimeSpan.FromMilliseconds(200));
+        Assert.Equal(124.5, this._driver.State.Radio?.TargetLapSeconds);
+        Assert.Equal(3.3, this._driver.State.Radio?.TargetFuelPerLapLiters);
+
+        this._driver.Close();
+        this.Run(TimeSpan.FromMilliseconds(200));
+        Assert.Null(this._driver.State.Radio?.TargetFuelPerLapLiters);
     }
 
     [Fact]

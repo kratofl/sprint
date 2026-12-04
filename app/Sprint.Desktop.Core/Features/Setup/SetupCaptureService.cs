@@ -128,6 +128,7 @@ public sealed class SetupCaptureService
                 RawValue = value.RawValue,
             })
         ],
+        Original = read.Contents,
     };
 
     /// <summary>

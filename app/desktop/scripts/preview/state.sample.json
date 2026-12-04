@@ -4991,6 +4991,10 @@
         {
           "id": "compare.hud.toggle",
           "label": "Show or hide the HUD"
+        },
+        {
+          "id": "lap.mark",
+          "label": "Mark this spot"
         }
       ],
       "sample-usbd480": [
@@ -5001,6 +5005,10 @@
         {
           "id": "compare.hud.toggle",
           "label": "Show or hide the HUD"
+        },
+        {
+          "id": "lap.mark",
+          "label": "Mark this spot"
         }
       ]
     },

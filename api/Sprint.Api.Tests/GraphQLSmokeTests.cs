@@ -37,6 +37,7 @@ public class GraphQLSmokeTests
         services.AddSingleton<UserService>();
         services.AddSingleton<CatalogService>();
         services.AddSingleton<EngineerService>();
+        services.AddSingleton<SignInThrottle>();
 
         return await services
             .AddGraphQLServer()

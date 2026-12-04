@@ -25,10 +25,11 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 /// stands in until the session has a valid lap of its own; then the session's fastest takes over.
 /// </para>
 /// <para>
-/// <b>The engineer's target lap wins over the plan's.</b> A target lap time the engineer sent over
+/// <b>The engineer's targets win over the plan's.</b> A target lap time the engineer sent over
 /// the live link (<c>engineerTarget</c>) replaces the plan's <see cref="DashTargets.LapTimeSeconds"/>
 /// from the next line, for as long as the link lasts. It is a number, not a lap, so the delta's
-/// reference curve stays the plan's lap or your fastest.
+/// reference curve stays the plan's lap or your fastest. A fuel per lap the engineer sent
+/// (<c>engineerFuel</c>) replaces the plan's <see cref="DashTargets.FuelPerLapLiters"/> the same way.
 /// </para>
 /// <para>
 /// This is the only latch. <see cref="DeltaTracker.SetPlanReference"/> applies immediately and
@@ -71,11 +72,14 @@ public sealed class PlanTargetDelivery(
     ILapHistoryStore history,
     IFuelHistorySource? fuelHistory = null,
     Func<double?>? engineerTarget = null,
+    Func<double?>? engineerFuel = null,
     Func<bool>? untilSessionBest = null)
 {
     private readonly Func<bool> _untilSessionBest = untilSessionBest ?? (() => true);
 
     private readonly Func<double?> _engineerTarget = engineerTarget ?? (() => null);
+
+    private readonly Func<double?> _engineerFuel = engineerFuel ?? (() => null);
 
     private readonly IFuelHistorySource _fuelHistory = fuelHistory ?? NoFuelHistorySource.Instance;
 
@@ -185,7 +189,7 @@ public sealed class PlanTargetDelivery(
         this.Targets = new DashTargets
         {
             LapTimeSeconds = this._engineerTarget() ?? target?.LapTimeSeconds,
-            FuelPerLapLiters = aim is null ? null : this.FuelPerLapFor(aim),
+            FuelPerLapLiters = this._engineerFuel() ?? (aim is null ? null : this.FuelPerLapFor(aim)),
         };
         this.Reference = this.ReferenceFor(target, frame.Session);
     }

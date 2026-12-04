@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Sprint.Desktop.Features.Input;
 
 namespace Sprint.Desktop.Features.Peer;
 
@@ -20,11 +21,14 @@ public enum RadioDelivery
     Unanswered,
 }
 
-/// <summary>A message the engineer sent, as the pit wall lists it. <c>TargetLapSeconds</c> is set when it gave the driver a new target lap.</summary>
-public sealed record RadioSent(long Id, string Text, double? TargetLapSeconds, DateTimeOffset SentAt, RadioDelivery Delivery);
+/// <summary>
+/// A message the engineer sent, as the pit wall lists it. <c>TargetLapSeconds</c> is set when it gave
+/// the driver a new target lap, <c>TargetFuelPerLapLiters</c> when it gave a new fuel per lap.
+/// </summary>
+public sealed record RadioSent(long Id, string Text, double? TargetLapSeconds, double? TargetFuelPerLapLiters, DateTimeOffset SentAt, RadioDelivery Delivery);
 
 /// <summary>A message from the engineer, as the driver's PC holds it.</summary>
-public sealed record RadioReceived(long Id, string Text, double? TargetLapSeconds, DateTimeOffset ReceivedAt, bool Seen);
+public sealed record RadioReceived(long Id, string Text, double? TargetLapSeconds, double? TargetFuelPerLapLiters, DateTimeOffset ReceivedAt, bool Seen);
 
 /// <summary>
 /// The radio's share of <see cref="PeerLinkState"/>. The engineer's side fills <see cref="Sent"/>
@@ -37,8 +41,11 @@ public sealed record PeerRadioState
     /// <summary>Engineer: what was sent this link, newest first.</summary>
     public IReadOnlyList<RadioSent> Sent { get; init; } = [];
 
-    /// <summary>Engineer: whether the driver's Sprint understands the radio (it runs this build's link level or newer).</summary>
+    /// <summary>Engineer: whether the driver's Sprint understands the radio (<see cref="PeerLinkRules.RadioLevel"/> or newer).</summary>
     public bool CanSend { get; init; }
+
+    /// <summary>Engineer: whether the driver's Sprint puts a fuel target on their dash (<see cref="PeerLinkRules.FuelTargetLevel"/> or newer).</summary>
+    public bool CanSendFuel { get; init; }
 
     /// <summary>Driver: what arrived this link, newest first.</summary>
     public IReadOnlyList<RadioReceived> Received { get; init; } = [];
@@ -48,6 +55,9 @@ public sealed record PeerRadioState
 
     /// <summary>Driver: the newest target lap the engineer gave, or null. It replaces the plan's target lap from the next line.</summary>
     public double? TargetLapSeconds { get; init; }
+
+    /// <summary>Driver: the newest fuel per lap (litres) the engineer gave, or null. It replaces the plan's fuel per lap from the next line.</summary>
+    public double? TargetFuelPerLapLiters { get; init; }
 }
 
 /// <summary>The radio's limits and timings, apart from any socket or clock.</summary>
@@ -56,6 +66,8 @@ public static class RadioRules
     public const int MaxText = 48;
     public const double MinTargetLap = 20;
     public const double MaxTargetLap = 3600;
+    public const double MinTargetFuel = 0.1;
+    public const double MaxTargetFuel = 100;
 
     /// <summary>How many messages each side keeps for its lists.</summary>
     public const int Kept = 20;
@@ -101,6 +113,19 @@ public static class RadioRules
     /// <summary>A target lap a driver can be given: a finite time between <see cref="MinTargetLap"/> and <see cref="MaxTargetLap"/> seconds.</summary>
     public static bool IsTargetLap(double seconds) => double.IsFinite(seconds) && seconds is >= MinTargetLap and <= MaxTargetLap;
 
+    /// <summary>A fuel per lap a driver can be given: a finite figure between <see cref="MinTargetFuel"/> and <see cref="MaxTargetFuel"/> litres.</summary>
+    public static bool IsTargetFuel(double liters) => double.IsFinite(liters) && liters is >= MinTargetFuel and <= MaxTargetFuel;
+
+    /// <summary>
+    /// Whether a wheel input pressed while a message is on the wheel is taken for the message
+    /// (acknowledging it) instead of running what it is bound to; the game still gets the press.
+    /// Any button is, except Ack, which runs as itself and acknowledges the message with the dash
+    /// alerts, and Mark this spot, which drops its marker and leaves the message up. Encoders are not.
+    /// </summary>
+    public static bool TakesPress(string input, string? boundCommand) =>
+        input.StartsWith("button:", StringComparison.Ordinal)
+        && boundCommand is not (SprintCommands.Acknowledge or SprintCommands.MarkSpot);
+
     /// <summary>A lap time as the radio writes it: 2:04.5, or 58.3 under a minute.</summary>
     public static string FormatLap(double seconds)
     {
@@ -128,9 +153,9 @@ public sealed class RadioOutbox
     /// <summary>Newest first.</summary>
     public IReadOnlyList<RadioSent> Sent => this._sent;
 
-    public RadioSent Add(string text, double? targetLapSeconds, DateTimeOffset now)
+    public RadioSent Add(string text, double? targetLapSeconds, double? targetFuelPerLapLiters, DateTimeOffset now)
     {
-        RadioSent sent = new(++this._nextId, text, targetLapSeconds, now, RadioDelivery.Sending);
+        RadioSent sent = new(++this._nextId, text, targetLapSeconds, targetFuelPerLapLiters, now, RadioDelivery.Sending);
         this._sent.Insert(0, sent);
         if (this._sent.Count > RadioRules.Kept)
         {
@@ -174,31 +199,54 @@ public sealed class RadioOutbox
 /// <summary>
 /// The driver's side of the radio. The newest unseen message shows on the wheel for
 /// <see cref="RadioRules.OnWheel"/>; a wheel button press while it shows marks it, and any older
-/// unseen ones, seen. Not thread-safe: the link's worker owns it.
+/// unseen ones, seen. The targets are kept apart from the list, which is trimmed to
+/// <see cref="RadioRules.Kept"/> for the pit wall: a target stands until a newer one of its kind
+/// arrives or the link ends, which drops the inbox. Newer by message id, which the engineer's
+/// outbox counts up within a link, so a late resend of an older target does not replace it.
+/// Not thread-safe: the link's worker owns it.
 /// </summary>
 public sealed class RadioInbox
 {
     private readonly List<RadioReceived> _received = [];
+    private long _targetLapId;
+    private long _targetFuelId;
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<RadioReceived> Received => this._received;
 
     /// <summary>The newest target lap the engineer gave, or null.</summary>
-    public double? TargetLapSeconds => this._received.FirstOrDefault(message => message.TargetLapSeconds is not null)?.TargetLapSeconds;
+    public double? TargetLapSeconds { get; private set; }
+
+    /// <summary>The newest fuel per lap the engineer gave, or null.</summary>
+    public double? TargetFuelPerLapLiters { get; private set; }
 
     /// <summary>
     /// A message as it arrived (a resend of one already here changes nothing). Returns how it stands,
     /// for the answer; null when it is not one to take (bad text or target), which is not answered.
     /// </summary>
-    public RadioDelivery? Receive(long id, string? text, double? targetLapSeconds, DateTimeOffset now)
+    public RadioDelivery? Receive(long id, string? text, double? targetLapSeconds, double? targetFuelPerLapLiters, DateTimeOffset now)
     {
         if (this._received.Find(message => message.Id == id) is { } known)
             return this.StateOf(known, now);
-        if (!RadioRules.TryText(text, out string clean, out _) || (targetLapSeconds is { } target && !RadioRules.IsTargetLap(target)))
+        if (!RadioRules.TryText(text, out string clean, out _)
+            || (targetLapSeconds is { } lap && !RadioRules.IsTargetLap(lap))
+            || (targetFuelPerLapLiters is { } fuel && !RadioRules.IsTargetFuel(fuel)))
             return null;
 
-        RadioReceived received = new(id, clean, targetLapSeconds, now, Seen: false);
+        RadioReceived received = new(id, clean, targetLapSeconds, targetFuelPerLapLiters, now, Seen: false);
         this._received.Insert(0, received);
+        if (targetLapSeconds is not null && id > this._targetLapId)
+        {
+            this.TargetLapSeconds = targetLapSeconds;
+            this._targetLapId = id;
+        }
+
+        if (targetFuelPerLapLiters is not null && id > this._targetFuelId)
+        {
+            this.TargetFuelPerLapLiters = targetFuelPerLapLiters;
+            this._targetFuelId = id;
+        }
+
         if (this._received.Count > RadioRules.Kept)
             this._received.RemoveAt(this._received.Count - 1);
         return this.StateOf(received, now);

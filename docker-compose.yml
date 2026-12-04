@@ -57,6 +57,9 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       SPRINT_PUBLIC_API_URL: ${SPRINT_PUBLIC_API_URL:-http://localhost:8080}
       SPRINT_PUBLIC_WEB_URL: ${SPRINT_PUBLIC_WEB_URL:-http://localhost:3000}
+      # The web and the tunnel (their fixed addresses below) may state the client's
+      # address for the sign-in rate limits; nobody else can.
+      SPRINT_TRUSTED_PROXIES: 10.203.0.10,10.203.0.11
     ports:
       - "${PORT:-8080}:8080"
     healthcheck:
@@ -79,8 +82,13 @@ services:
       API_URL: http://api:8080
       SPRINT_PUBLIC_API_URL: ${SPRINT_PUBLIC_API_URL:-http://localhost:8080}
       SPRINT_PUBLIC_WEB_URL: ${SPRINT_PUBLIC_WEB_URL:-http://localhost:3000}
+      # true with the tunnel profile: sign-in passes the browser's address on.
+      SPRINT_BEHIND_TUNNEL: ${SPRINT_BEHIND_TUNNEL:-false}
     ports:
       - "3000:3000"
+    networks:
+      default:
+        ipv4_address: 10.203.0.10
     depends_on:
       api:
         condition: service_healthy
@@ -103,6 +111,18 @@ services:
     depends_on:
       - api
       - web
+    networks:
+      default:
+        ipv4_address: 10.203.0.11
+
+networks:
+  # A fixed subnet so the web and the tunnel keep the addresses the api trusts
+  # (SPRINT_TRUSTED_PROXIES). Other containers get addresses from ip_range only.
+  default:
+    ipam:
+      config:
+        - subnet: 10.203.0.0/24
+          ip_range: 10.203.0.128/25
 
 volumes:
   postgres_data:

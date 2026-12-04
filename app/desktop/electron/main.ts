@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isRecord } from './frames.js'
 import { NativeHost } from './native-host.js'
+import { replaceFile, resolvedDestination } from './exportFile.js'
 import { hudRouteFor, TrainingHud } from './hud.js'
 import { HUD_CLOSED, readHudWanted } from './hudFeed.js'
 import { macMenuTemplate } from './appMenu.js'
@@ -363,6 +364,36 @@ ipcMain.handle('sprint:dash-import', async (event: IpcMainInvokeEvent) => {
   } catch (error) {
     return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be read.' }
   }
+})
+
+/**
+ * Saves a setup version as the game's own file wherever the driver picks, except the game's folder:
+ * the host produces the bytes and checks the chosen place before anything is written (#190).
+ */
+ipcMain.handle('sprint:setup-export', async (event: IpcMainInvokeEvent, setupId: unknown, versionId: unknown) => {
+  if (typeof setupId !== 'string' || setupId.length === 0 || typeof versionId !== 'string' || versionId.length === 0) {
+    throw new Error('A setup id and version are required.')
+  }
+  const file = await nativeHost.setupFile(setupId, versionId)
+  if (!file.ok) return { outcome: 'failed', error: file.error }
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const fileName = path.basename(file.fileName)
+  const options = {
+    defaultPath: path.join(app.getPath('downloads'), fileName),
+    filters: [{ name: 'Setup', extensions: [path.extname(fileName).slice(1) || 'svm'] }],
+  }
+  const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (choice.canceled || !choice.filePath) return { outcome: 'cancelled' }
+  try {
+    // Checked and written as the disk resolves it, so a junction or symlink cannot slip past the check.
+    const target = await resolvedDestination(choice.filePath)
+    const destination = await nativeHost.setupExportDestination(target)
+    if (!destination.ok) return { outcome: 'failed', error: destination.error }
+    await replaceFile(target, file.bytes)
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be written.' }
+  }
+  return { outcome: 'saved', fileName: path.basename(choice.filePath) }
 })
 
 /** A folder picker (the first-run setup's game folder): the chosen path, or null when cancelled. */

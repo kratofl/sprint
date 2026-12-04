@@ -222,18 +222,22 @@ export type LinkPeer = { app: string | null; match: 'Same' | 'PeerOlder' | 'Peer
 
 /** What became of a radio message the engineer sent (host: `RadioDelivery`). */
 export type RadioDelivery = 'Sending' | 'OnWheel' | 'Seen' | 'Unanswered'
-/** A message the engineer sent the driver (host: `RadioSent`); `targetLapSeconds` when it gave a new target lap. */
-export type RadioSent = { id: number; text: string; targetLapSeconds: number | null; sentAt: string; delivery: RadioDelivery }
+/**
+ * A message the engineer sent the driver (host: `RadioSent`); `targetLapSeconds` when it gave a new
+ * target lap, `targetFuelPerLapLiters` when it gave a new fuel per lap.
+ */
+export type RadioSent = { id: number; text: string; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null; sentAt: string; delivery: RadioDelivery }
 /** A message from the engineer on the driver's side (host: `RadioReceived`). */
-export type RadioReceived = { id: number; text: string; targetLapSeconds: number | null; receivedAt: string; seen: boolean }
+export type RadioReceived = { id: number; text: string; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null; receivedAt: string; seen: boolean }
 /**
  * The engineer's radio to the driver's wheel (host: `PeerRadioState`), as each side sees it: the
- * engineer what was sent and whether the driver's Sprint can take it, the driver what arrived,
- * what is on the wheel now and the newest target lap.
+ * engineer what was sent, whether the driver's Sprint can take it and whether it puts a fuel target
+ * on their dash, the driver what arrived, what is on the wheel now and the newest target lap and
+ * fuel per lap.
  */
 export type LinkRadio =
-  | { side: 'Engineer'; sent: RadioSent[]; canSend: boolean }
-  | { side: 'Driver'; received: RadioReceived[]; showing: RadioReceived | null; targetLapSeconds: number | null }
+  | { side: 'Engineer'; sent: RadioSent[]; canSend: boolean; canSendFuel: boolean }
+  | { side: 'Driver'; received: RadioReceived[]; showing: RadioReceived | null; targetLapSeconds: number | null; targetFuelPerLapLiters: number | null }
 
 /**
  * The live link to an engineer's or a driver's desktop (host: `PeerLinkState`), one shape per
@@ -385,7 +389,7 @@ export type DashMode = { id: string; name: string }
 /** A dash's category is one of these names, or absent for "Other". */
 export type DashCategoryLists = { builtIn: string[]; custom: string[] }
 
-/** Saving a lap as a `.sprintlap` (`sprint:lap-export`), or a dash as a `.sprintdash` (`sprint:dash-export`). */
+/** Saving a lap as a `.sprintlap` (`sprint:lap-export`), a dash as a `.sprintdash` (`sprint:dash-export`) or a setup as the game's file (`sprint:setup-export`). */
 export type LapExportResult =
   | { outcome: 'saved'; fileName: string }
   | { outcome: 'cancelled' }
@@ -466,6 +470,8 @@ export type SprintBridge = {
   setupSheet(id: string, version: string | null): Promise<SetupSheet | null>
   /** How each version of one setup drove, over the runs the driver put it on; null when there is no such setup. */
   setupDriven(id: string): Promise<SetupDriven[] | null>
+  /** Opens a save dialog and writes one setup version as the game's own file; never into the game's folder. */
+  exportSetup(id: string, version: string): Promise<LapExportResult>
   /** `includeDeclined` is false for the startup prompt only, so "Not now" stays answered there. */
   resultsImportScan(includeDeclined: boolean): Promise<ResultsImportOffer>
   resultsImport(entries: readonly string[]): Promise<ResultsImportResult>
@@ -531,6 +537,8 @@ type RawBridge = {
   setups(): Promise<unknown>
   setupSheet(id: string, version: string | null): Promise<unknown>
   setupDriven(id: string): Promise<unknown>
+  /** Absent in an older preview stub. */
+  exportSetup?(id: string, version: string): Promise<unknown>
   resultsImportScan(includeDeclined: boolean): Promise<unknown>
   resultsImport(entries: readonly string[]): Promise<unknown>
   resultsImportDecline(entries: readonly string[]): Promise<unknown>
@@ -763,21 +771,43 @@ const parseRadioSent = (value: unknown): RadioSent[] =>
   Array.isArray(value)
     ? value.flatMap((item: unknown) =>
         isRecord(item) && typeof item.id === 'number' && typeof item.text === 'string' && isRadioDelivery(item.delivery)
-          ? [{ id: item.id, text: item.text, targetLapSeconds: optionalNumber(item.targetLapSeconds), sentAt: text(item.sentAt), delivery: item.delivery }]
+          ? [
+              {
+                id: item.id,
+                text: item.text,
+                targetLapSeconds: optionalNumber(item.targetLapSeconds),
+                targetFuelPerLapLiters: optionalNumber(item.targetFuelPerLapLiters),
+                sentAt: text(item.sentAt),
+                delivery: item.delivery,
+              },
+            ]
           : [],
       )
     : []
 
 const parseRadioReceived = (value: unknown): RadioReceived | null =>
   isRecord(value) && typeof value.id === 'number' && typeof value.text === 'string'
-    ? { id: value.id, text: value.text, targetLapSeconds: optionalNumber(value.targetLapSeconds), receivedAt: text(value.receivedAt), seen: value.seen === true }
+    ? {
+        id: value.id,
+        text: value.text,
+        targetLapSeconds: optionalNumber(value.targetLapSeconds),
+        targetFuelPerLapLiters: optionalNumber(value.targetFuelPerLapLiters),
+        receivedAt: text(value.receivedAt),
+        seen: value.seen === true,
+      }
     : null
 
 const parseLinkRadio = (value: unknown, role: LinkRole): LinkRadio | null => {
   if (!isRecord(value)) return null
-  if (role === 'Engineer') return { side: 'Engineer', sent: parseRadioSent(value.sent), canSend: value.canSend === true }
+  if (role === 'Engineer') return { side: 'Engineer', sent: parseRadioSent(value.sent), canSend: value.canSend === true, canSendFuel: value.canSendFuel === true }
   const received = Array.isArray(value.received) ? value.received.flatMap((item: unknown) => parseRadioReceived(item) ?? []) : []
-  return { side: 'Driver', received, showing: parseRadioReceived(value.showing), targetLapSeconds: optionalNumber(value.targetLapSeconds) }
+  return {
+    side: 'Driver',
+    received,
+    showing: parseRadioReceived(value.showing),
+    targetLapSeconds: optionalNumber(value.targetLapSeconds),
+    targetFuelPerLapLiters: optionalNumber(value.targetFuelPerLapLiters),
+  }
 }
 
 const parseLiveLink = (value: unknown): LiveLink => {
@@ -1132,6 +1162,7 @@ const parseLapImportResult = (value: unknown): LapImportResult => {
 
 const noLapFiles = 'Lap files need the Sprint app.'
 const noDashFiles = 'Dash files need the Sprint app.'
+const noSetupFiles = 'Exporting setups needs the Sprint app.'
 
 const raw = window.sprint
 export const bridge: SprintBridge = raw
@@ -1159,6 +1190,8 @@ export const bridge: SprintBridge = raw
       setups: () => raw.setups().then(parseSetupLibrary, (): SetupLibrary => ({ kind: 'failed' })),
       setupSheet: (id, version) => raw.setupSheet(id, version).then(parseSetupSheet, () => null),
       setupDriven: (id) => raw.setupDriven(id).then(parseSetupDriven, () => null),
+      exportSetup: async (id, version) =>
+        raw.exportSetup ? parseLapExportResult(await raw.exportSetup(id, version).catch(() => null)) : { outcome: 'failed', error: noSetupFiles },
       resultsImportScan: async (includeDeclined) => parseResultsImportOffer(await raw.resultsImportScan(includeDeclined)),
       resultsImport: async (entries) => parseResultsImportResult(await raw.resultsImport(entries)),
       resultsImportDecline: async (entries) => { await raw.resultsImportDecline(entries) },
@@ -1216,6 +1249,7 @@ export const bridge: SprintBridge = raw
       setups: async () => ({ kind: 'unavailable' }),
       setupSheet: async () => null,
       setupDriven: async () => null,
+      exportSetup: async () => ({ outcome: 'failed', error: noSetupFiles }),
       resultsImportScan: async () => ({ entries: [], counts: [] }),
       resultsImport: async () => ({ outcome: 'failed', error: 'There is no Sprint host to import into.' }),
       resultsImportDecline: async () => undefined,

@@ -14,25 +14,26 @@ for every stint, and puts the targets on your wheel from the next lap.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/session-plan-dark.png" />
-  <img src="../../assets/screenshots/session-plan-light.png" alt="A session plan: practice laps, the qualifying target and the race fuel per stint" />
+  <img src="../../assets/screenshots/session-plan-light.png" alt="A session plan: the qualifying target from your fastest lap and the race fuel per stint" />
 </picture>
 
 ## Compare your laps
 
 Analysis opens a lap with its line on the track and every channel the car recorded. Compare it with
 any other lap, your own, imported or one a friend sent as a lap file, and see where it gains and
-loses, corner by corner.
+loses, corner by corner. A wheel button set to Mark this spot leaves a note on the lap where you
+pressed it, to read and rewrite here afterwards.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/analysis-dark.png" />
-  <img src="../../assets/screenshots/analysis-light.png" alt="A lap compared with a friend’s: time gained, speed, pedals and the line on the track" />
+  <img src="../../assets/screenshots/analysis-light.png" alt="A race lap compared with the fastest qualifying lap: time gained, speed, pedals and the line on the track" />
 </picture>
 
 On track picks a lap to chase and draws it over the game while you drive.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/on-track-dark.png" />
-  <img src="../../assets/screenshots/on-track-light.png" alt="On track: the laps here, yours and friends’, and the one being chased" />
+  <img src="../../assets/screenshots/on-track-light.png" alt="On track: your laps here and the one being chased" />
 </picture>
 
 ## Your dash, on your wheel
@@ -62,8 +63,8 @@ screen setup, the screen maker's driver setup or [Zadig](https://zadig.akeo.ie).
 
 Link two PCs directly, no server needed, and your engineer gets a pit wall: timing, the track,
 flags and race control, fuel and stint plan, the car and live telemetry traces, arranged as they
-like across one or more screens. Box now, a new target lap or any short message goes straight to
-your wheel, and the engineer sees when you've read it.
+like across one or more screens. Box now, a new target lap, a fuel target to save down to or any
+short message goes straight to your wheel, and the engineer sees when you've read it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/pit-wall-dark.png" />
@@ -72,4 +73,6 @@ your wheel, and the engineer sees when you've read it.
 
 ## Setups
 
-Setups keeps the game's setups by car and track, with the setup each run drove on.
+Setups keeps the game's setups by car and track, with the setup each run drove on. Export… on a
+setup saves the version you are looking at as a setup file wherever you pick, except the game's
+own folder: copy it in yourself to load it.

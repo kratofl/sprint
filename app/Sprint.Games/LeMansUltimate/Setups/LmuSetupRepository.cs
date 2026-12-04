@@ -1,3 +1,4 @@
+using System.Text;
 using Sprint.Desktop.Api.Games;
 
 namespace Sprint.Games.LeMansUltimate.Setups;
@@ -8,7 +9,8 @@ namespace Sprint.Games.LeMansUltimate.Setups;
 /// <see cref="GameSetupSnapshot"/> only.
 /// </summary>
 /// <remarks>
-/// Read-only, by contract and by intent — Sprint never writes into the game directory.
+/// Read-only, by contract and by intent — Sprint never writes into the game directory. An
+/// exported setup is the file read here, saved where the driver picks.
 /// </remarks>
 public sealed class LmuSetupRepository : ISetupRepository
 {
@@ -26,6 +28,8 @@ public sealed class LmuSetupRepository : ISetupRepository
     }
 
     public string? WatchRoot => this._root;
+
+    public string FileExtension => ".svm";
 
     public IReadOnlyList<GameSetupInfo> ListSetups()
     {
@@ -52,24 +56,28 @@ public sealed class LmuSetupRepository : ISetupRepository
     {
         ArgumentNullException.ThrowIfNull(setup);
 
-        string text;
+        byte[] contents;
         try
         {
             // The id is this repository's own key and a path only to this repository, so an id
             // from anywhere else names no file here. Reading also races the sim writing the
             // file — one unreadable setup must never abort a scan.
-            text = File.ReadAllText(setup.Id);
+            contents = File.ReadAllBytes(setup.Id);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return null;
         }
 
-        LmuSetupFile file = LmuSetupFile.Parse(text);
+        // One read gives both the values and the bytes an export writes back, so the two always
+        // describe the same save. Decoded as File.ReadAllText would: UTF-8 unless a BOM says otherwise.
+        using StreamReader reader = new(new MemoryStream(contents), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        LmuSetupFile file = LmuSetupFile.Parse(reader.ReadToEnd());
         return new GameSetupSnapshot(
             setup,
             file.VehicleClassSetting,
-            [.. file.Entries.Select(entry => new GameSetupValue(entry.Section, entry.Key, entry.RawValue))]);
+            [.. file.Entries.Select(entry => new GameSetupValue(entry.Section, entry.Key, entry.RawValue))],
+            contents);
     }
 
     public GameSetupReading? Describe(GameSetupValue value) => LmuSetupSheet.Describe(value);

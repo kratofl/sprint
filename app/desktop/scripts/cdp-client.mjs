@@ -59,8 +59,20 @@ export async function connect(port, pick = 'backdrop=window') {
     else waiter.resolve(message.result)
   })
 
+  // A window that closes or crashes answers nothing more: every call still waiting fails, and so
+  // does every later one, instead of leaving its caller waiting forever.
+  let closed = null
+  const failPending = (reason) => {
+    closed ??= reason
+    for (const waiter of pending.values()) waiter.reject(new Error(closed))
+    pending.clear()
+  }
+  socket.addEventListener('close', () => failPending('the window closed'))
+  socket.addEventListener('error', () => failPending('the connection to the window failed'))
+
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
+      if (closed) return reject(new Error(closed))
       const id = nextId++
       pending.set(id, { resolve, reject })
       socket.send(JSON.stringify({ id, method, params }))

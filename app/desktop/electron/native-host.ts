@@ -233,6 +233,30 @@ export class NativeHost {
     return { ok: true, text: await response.text(), fileName: decodeURIComponent(response.headers.get('x-dash-filename') ?? 'dash.sprintdash') }
   }
 
+  /**
+   * A setup version as the game's own file (`.svm`), byte for byte, or the host's reason it cannot
+   * be exported (no original kept). The filename is a suggestion for the save dialog.
+   */
+  async setupFile(id: string, version: string): Promise<{ ok: true; bytes: Uint8Array; fileName: string } | { ok: false; error: string }> {
+    if (!this.address) throw new Error('Native runtime is not ready.')
+    const response = await fetch(`${this.address}/api/setups/file?${new URLSearchParams({ id, version }).toString()}`, {
+      headers: { authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(60_000),
+    })
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      return { ok: false, error: isRecord(body) && typeof body.error === 'string' ? body.error : `Runtime ${response.status}` }
+    }
+    return { ok: true, bytes: new Uint8Array(await response.arrayBuffer()), fileName: decodeURIComponent(response.headers.get('x-setup-filename') ?? 'setup.svm') }
+  }
+
+  /** Whether an exported setup may be saved at `filePath`: the host turns away the game's folder. */
+  async setupExportDestination(filePath: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    const body = await this.json('/api/setups/export-destination', { method: 'POST', body: JSON.stringify({ path: filePath }), headers: { 'content-type': 'application/json' } })
+    if (isRecord(body) && body.ok === true) return { ok: true }
+    return { ok: false, error: isRecord(body) && typeof body.error === 'string' ? body.error : 'Sprint could not check that place.' }
+  }
+
   /** Adds a `.sprintdash` as a dash of its own; the host answers with what it was, or why not. */
   async importDash(text: string): Promise<unknown> {
     return this.json('/api/dashes/import', { method: 'POST', body: text, headers: { 'content-type': 'application/json' } }, 30_000)

@@ -87,7 +87,7 @@ public static class ButtonFunctions
     /// For a device showing <paramref name="layout"/>: next and previous page, a jump to each of its
     /// pages, and next and previous layer when a page has a stack (the dash functions, all
     /// <c>dash.*</c>); on any device, the app functions: Ack (it acts on every dash, so a button box
-    /// can carry it too) and the HUD over the game.
+    /// can carry it too), the HUD over the game and Mark this spot.
     /// </summary>
     public static IReadOnlyList<ButtonFunction> For(DashLayout? layout)
     {
@@ -106,6 +106,7 @@ public static class ButtonFunctions
 
         functions.Add(new ButtonFunction(SprintCommands.Acknowledge, "Acknowledge"));
         functions.Add(new ButtonFunction(SprintCommands.CompareHudToggle, "Show or hide the HUD"));
+        functions.Add(new ButtonFunction(SprintCommands.MarkSpot, "Mark this spot"));
         return functions;
     }
 
