@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -63,6 +64,8 @@ internal sealed class ApiHost : IAsyncDisposable
         services.AddSingleton<EngineerService>();
         services.AddSingleton<TokenRevocations>();
         services.AddSingleton<SignInThrottle>();
+        // Loopback only, like an unconfigured server: this test client is loopback.
+        services.AddSingleton(new ClientAddress(new HashSet<IPAddress>()));
         services.AddSprintAuthentication(Tokens);
         services.AddAuthorization();
         services

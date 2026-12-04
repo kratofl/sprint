@@ -1,26 +1,42 @@
 using System.Net;
 using System.Text.Json;
+using HotChocolate;
+using Microsoft.Extensions.Configuration;
 using Sprint.Api.Auth;
 using Xunit;
 
 namespace Sprint.Api.Tests;
 
 /// <summary>
-/// The sign-in rate limits over HTTP, so the caller's address takes the real route: the
-/// <c>CF-Connecting-IP</c> a loopback caller (here, as the tunnel or the web would be) states.
+/// The sign-in rate limits, over HTTP where the caller's address matters, so it takes the real
+/// route: the <c>CF-Connecting-IP</c> a loopback caller (here, as the tunnel or the web would be) states.
 /// </summary>
 public sealed class SignInThrottleTests
 {
     [Fact]
-    public async Task One_login_too_many_for_an_email_is_throttled_but_another_email_is_not()
+    public async Task One_login_too_many_for_an_email_from_one_address_is_throttled_but_its_owner_elsewhere_is_not()
     {
         await using ApiHost api = await ApiHost.StartAsync();
-        for (int i = 0; i < SignInThrottle.LoginsPerEmailPerMinute; i++)
-            Assert.NotEqual(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "ada@sprint.gg", $"198.51.100.{i}")));
+        for (int i = 0; i < SignInThrottle.LoginsPerEmailAndAddressPerMinute; i++)
+            Assert.NotEqual(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "ada@sprint.gg", "198.51.100.7")));
 
-        // From yet another address: the limit is on the account being guessed at.
-        Assert.Equal(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "ADA@sprint.gg ", "198.51.100.99")));
-        Assert.NotEqual(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "bob@sprint.gg", "198.51.100.99")));
+        Assert.Equal(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "ADA@sprint.gg ", "198.51.100.7")));
+        // A stranger guessing at the account does not lock its owner out.
+        Assert.NotEqual(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "ada@sprint.gg", "203.0.113.50")));
+        Assert.NotEqual(SignInThrottle.ErrorCode, ApiHost.ErrorCode(await LoginAsync(api, "bob@sprint.gg", "198.51.100.7")));
+    }
+
+    [Fact]
+    public void One_login_too_many_for_an_email_across_addresses_in_an_hour_is_throttled()
+    {
+        using SignInThrottle throttle = new();
+        // Spread over addresses, each within its own limits.
+        for (int i = 0; i < SignInThrottle.LoginsPerEmailPerHour; i++)
+            throttle.Login($"198.51.100.{i}", "ada@sprint.gg");
+
+        GraphQLException throttled = Assert.Throws<GraphQLException>(() => throttle.Login("203.0.113.50", "ada@sprint.gg"));
+        Assert.Equal(SignInThrottle.ErrorCode, throttled.Errors[0].Code);
+        throttle.Login("203.0.113.50", "bob@sprint.gg");
     }
 
     [Fact]
@@ -47,21 +63,38 @@ public sealed class SignInThrottleTests
     }
 
     [Theory]
-    // From a private or loopback peer (the tunnel, the web), the stated address is the client.
-    [InlineData("172.18.0.5", "203.0.113.7", "203.0.113.7")]
+    // From loopback or a configured proxy (the tunnel, the web), the stated address is the client.
+    [InlineData("10.203.0.10", "203.0.113.7", "203.0.113.7")]
+    [InlineData("::ffff:10.203.0.10", "203.0.113.7", "203.0.113.7")]
     [InlineData("::1", "203.0.113.7", "203.0.113.7")]
-    // From a public peer, a stated address could be anything: the peer is the client.
+    [InlineData("127.0.0.1", "203.0.113.7", "203.0.113.7")]
+    // From any other peer a stated address could be anything, the peer is the client: a private
+    // one too (Docker's port proxy makes outside callers look like the bridge gateway).
+    [InlineData("10.203.0.1", "203.0.113.7", "10.203.0.1")]
+    [InlineData("172.18.0.5", "203.0.113.7", "172.18.0.5")]
     [InlineData("198.51.100.1", "203.0.113.7", "198.51.100.1")]
     // Unparseable or absent: the peer.
-    [InlineData("10.0.0.2", "not an address", "10.0.0.2")]
+    [InlineData("10.203.0.10", "not an address", "10.203.0.10")]
     [InlineData("::ffff:10.0.0.2", "", "10.0.0.2")]
     // An IPv6 client is keyed by its /64.
-    [InlineData("10.0.0.2", "2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64")]
+    [InlineData("10.203.0.10", "2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64")]
     [InlineData("2001:db8:1:2:bbbb::9", "", "2001:db8:1:2::/64")]
-    public void The_client_address_is_the_stated_one_only_from_a_private_peer(string peer, string forwarded, string expected)
+    public void The_client_address_is_the_stated_one_only_from_a_trusted_peer(string peer, string forwarded, string expected)
     {
-        Assert.Equal(expected, ClientAddress.Of(IPAddress.Parse(peer), forwarded));
+        ClientAddress addresses = ClientAddress.FromConfig(Config(" 10.203.0.10 ,10.203.0.11"));
+
+        Assert.Equal(expected, addresses.Of(IPAddress.Parse(peer), forwarded));
     }
+
+    [Fact]
+    public void A_trusted_proxy_that_is_not_an_address_stops_the_server_from_starting()
+    {
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => ClientAddress.FromConfig(Config("10.203.0.10,web")));
+        Assert.Contains("'web'", error.Message);
+    }
+
+    private static IConfiguration Config(string trustedProxies) =>
+        new ConfigurationBuilder().AddInMemoryCollection([new(ClientAddress.TrustedProxiesSetting, trustedProxies)]).Build();
 
     private static Task<JsonElement> LoginAsync(ApiHost api, string email, string address) =>
         api.GraphQLAsync($$"""mutation { login(input: { email: "{{email}}", password: "wrong-password" }) { token } }""", clientAddress: address);

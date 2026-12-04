@@ -8,16 +8,17 @@ namespace Sprint.Api.Auth;
 
 /// <summary>
 /// Signed-out tokens. A JWT stays valid until it expires, so signing out stores its <c>jti</c>
-/// until then and the bearer middleware refuses it (<see cref="RejectRevokedAsync"/>) on every
-/// request: GraphQL, the live ingest socket and the live stream alike. Per token rather than per
-/// user, so signing out on one device leaves the others signed in.
+/// until then and the bearer middleware refuses it (<see cref="RejectRevokedAsync"/>) whenever it
+/// authenticates a request: every GraphQL call, and the opening of a live ingest socket or a live
+/// stream. A connection already open when the token is signed out stays open. Per token rather
+/// than per user, so signing out on one device leaves the others signed in.
 /// </summary>
 public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactory, TimeProvider time)
 {
     /// <summary>
-    /// Revokes the token <paramref name="user"/> was authenticated with. False for a token from
-    /// before tokens carried a <c>jti</c>: it cannot be told apart from the user's other tokens,
-    /// and it lapses within a day.
+    /// Revokes the token <paramref name="user"/> was authenticated with. Safe to repeat and to run
+    /// twice at once. False for a token from before tokens carried a <c>jti</c>: it cannot be told
+    /// apart from the user's other tokens, and it lapses within a day.
     /// </summary>
     public async Task<bool> RevokeAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
@@ -25,13 +26,8 @@ public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactor
         if (jti is null || !long.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Exp), out long exp))
             return false;
 
-        await using SprintDbContext db = await dbFactory.CreateDbContextAsync(ct);
-        // A token past its expiry (and the clock skew allowed on it) is refused for that alone.
-        DateTimeOffset lapsed = time.GetUtcNow() - JwtTokenService.ClockSkew;
-        db.RevokedTokens.RemoveRange(await db.RevokedTokens.Where(t => t.ExpiresAt < lapsed).ToListAsync(ct));
-        if (await db.RevokedTokens.FindAsync([jti], ct) is null)
-            db.RevokedTokens.Add(new RevokedTokenEntity { Jti = jti, ExpiresAt = DateTimeOffset.FromUnixTimeSeconds(exp) });
-        await db.SaveChangesAsync(ct);
+        await this.StoreAsync(jti, DateTimeOffset.FromUnixTimeSeconds(exp), ct);
+        await this.PruneAsync(ct);
         return true;
     }
 
@@ -49,5 +45,42 @@ public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactor
         TokenRevocations revocations = context.HttpContext.RequestServices.GetRequiredService<TokenRevocations>();
         if (await revocations.IsRevokedAsync(jti, context.HttpContext.RequestAborted))
             context.Fail("This token was signed out.");
+    }
+
+    private async Task StoreAsync(string jti, DateTimeOffset expiresAt, CancellationToken ct)
+    {
+        await using SprintDbContext db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.RevokedTokens.AnyAsync(t => t.Jti == jti, ct))
+            return;
+        db.RevokedTokens.Add(new RevokedTokenEntity { Jti = jti, ExpiresAt = expiresAt });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A sign-out of the same token raced this one and stored it first (a key violation).
+            if (!await this.IsRevokedAsync(jti, ct))
+                throw;
+        }
+    }
+
+    /// <summary>
+    /// Drops rows of tokens past their expiry (and the clock skew allowed on it), which their
+    /// lifetime refuses anyway. Its own save, after the revocation is stored, so it cannot undo one.
+    /// </summary>
+    private async Task PruneAsync(CancellationToken ct)
+    {
+        await using SprintDbContext db = await dbFactory.CreateDbContextAsync(ct);
+        DateTimeOffset lapsed = time.GetUtcNow() - JwtTokenService.ClockSkew;
+        db.RevokedTokens.RemoveRange(await db.RevokedTokens.Where(t => t.ExpiresAt < lapsed).ToListAsync(ct));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another sign-out pruned some of the same rows first; they are gone either way.
+        }
     }
 }

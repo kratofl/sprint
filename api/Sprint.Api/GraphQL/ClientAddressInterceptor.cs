@@ -9,7 +9,8 @@ public sealed class ClientAddressInterceptor : DefaultHttpRequestInterceptor
 {
     public override ValueTask OnCreateAsync(HttpContext context, IRequestExecutor requestExecutor, OperationRequestBuilder requestBuilder, CancellationToken cancellationToken)
     {
-        requestBuilder.SetGlobalState(ClientAddress.StateKey, ClientAddress.Of(context));
+        ClientAddress clientAddress = context.RequestServices.GetRequiredService<ClientAddress>();
+        requestBuilder.SetGlobalState(ClientAddress.StateKey, clientAddress.Of(context));
         return base.OnCreateAsync(context, requestExecutor, requestBuilder, cancellationToken);
     }
 }

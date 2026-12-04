@@ -7,11 +7,15 @@ namespace Sprint.Api.Auth;
 /// Who a request comes from, as a key for rate limits. Behind Cloudflare Tunnel every request
 /// arrives from <c>cloudflared</c>, and sign-in from the web arrives from the web server, so the
 /// client's own address travels in <c>CF-Connecting-IP</c>. That header is believed only from a
-/// loopback or private-network peer (the tunnel, the web, a proxy on the host): a peer that
-/// reaches the API from the internet could otherwise claim any address it likes.
+/// loopback peer or one of the <see cref="TrustedProxiesSetting"/> addresses (the tunnel and web
+/// containers): any other peer could claim any address it likes, and a private-network peer is no
+/// exception, since Docker's port proxy makes outside callers look like one.
 /// </summary>
-public static class ClientAddress
+public sealed class ClientAddress(IReadOnlySet<IPAddress> trustedProxies)
 {
+    /// <summary>Comma-separated addresses trusted to state the client's, besides loopback.</summary>
+    public const string TrustedProxiesSetting = "SPRINT_TRUSTED_PROXIES";
+
     /// <summary>The GraphQL global state key the address reaches resolvers under.</summary>
     public const string StateKey = "clientAddress";
 
@@ -20,19 +24,32 @@ public static class ClientAddress
     /// <summary>The key for a request whose peer address is not known.</summary>
     public const string Unknown = "unknown";
 
-    public static string Of(HttpContext http) =>
-        Of(http.Connection.RemoteIpAddress, http.Request.Headers[ForwardedHeader].ToString());
+    /// <summary>Reads <see cref="TrustedProxiesSetting"/>; throws on an entry that is not an IP address.</summary>
+    public static ClientAddress FromConfig(IConfiguration config)
+    {
+        HashSet<IPAddress> trusted = [];
+        foreach (string entry in (config[TrustedProxiesSetting] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!IPAddress.TryParse(entry, out IPAddress? address))
+                throw new InvalidOperationException($"{TrustedProxiesSetting} holds '{entry}', which is not an IP address.");
+            trusted.Add(Normalize(address));
+        }
+        return new ClientAddress(trusted);
+    }
+
+    public string Of(HttpContext http) =>
+        this.Of(http.Connection.RemoteIpAddress, http.Request.Headers[ForwardedHeader].ToString());
 
     /// <summary>
     /// The client's address as a key. An IPv6 client is keyed by its /64, the block one
     /// subscriber is normally given, so stepping through addresses in it does not dodge a limit.
     /// </summary>
-    public static string Of(IPAddress? peer, string? forwarded)
+    public string Of(IPAddress? peer, string? forwarded)
     {
         if (peer is null)
             return Unknown;
         IPAddress client = Normalize(peer);
-        if (IsPrivate(client) && IPAddress.TryParse(forwarded?.Trim(), out IPAddress? stated))
+        if (this.IsTrusted(client) && IPAddress.TryParse(forwarded?.Trim(), out IPAddress? stated))
             client = Normalize(stated);
         if (client.AddressFamily != AddressFamily.InterNetworkV6)
             return client.ToString();
@@ -42,18 +59,8 @@ public static class ClientAddress
         return $"{new IPAddress(bytes)}/64";
     }
 
+    private bool IsTrusted(IPAddress peer) => IPAddress.IsLoopback(peer) || trustedProxies.Contains(peer);
+
     private static IPAddress Normalize(IPAddress address) =>
         address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-
-    private static bool IsPrivate(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || address.IsIPv6UniqueLocal || address.IsIPv6LinkLocal)
-            return true;
-        if (address.AddressFamily != AddressFamily.InterNetwork)
-            return false;
-        byte[] b = address.GetAddressBytes();
-        return b[0] == 10
-            || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-            || (b[0] == 192 && b[1] == 168);
-    }
 }

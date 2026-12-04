@@ -46,8 +46,10 @@ volumes.
    Plain `http` on the LAN works: the web marks its session cookie `Secure`
    only when the browser arrived over https (read from `X-Forwarded-Proto`, so
    a TLS proxy in front must forward that header).
-   For the tunnel, uncomment `COMPOSE_PROFILES=tunnel` and set
-   `CLOUDFLARE_TUNNEL_TOKEN` (hostnames as in [step 2](#2-cloudflare-create-the-tunnel)).
+   For the tunnel, uncomment `COMPOSE_PROFILES=tunnel` and
+   `SPRINT_BEHIND_TUNNEL=true` and set `CLOUDFLARE_TUNNEL_TOKEN` (hostnames as
+   in [step 2](#2-cloudflare-create-the-tunnel); see
+   [sign-in rate limits](#operating-notes) for the flag).
 5. **Deploy.** The first start initialises Postgres and InfluxDB from the
    environment and the API creates its schema. Every service reports healthy
    once it is serving. The first account registered becomes the admin.
@@ -145,8 +147,9 @@ INFLUXDB_PASSWORD=<random>
 DISCORD_CLIENT_ID=<client id>
 DISCORD_CLIENT_SECRET=<client secret>
 
-# From step 2
+# From step 2, and the web behind it (see the sign-in rate limits note)
 CLOUDFLARE_TUNNEL_TOKEN=<tunnel token>
+SPRINT_BEHIND_TUNNEL=true
 ```
 
 `API_URL` stays as it is — `docker-compose.yml` pins the web container to
@@ -184,12 +187,21 @@ Then open `https://sprint.your-domain.tld` in a browser.
 - **Access control:** Cloudflare Access can put a login in front of the web
   hostname. Never in front of the api hostname: the desktop app and Discord's
   sign-in callback cannot pass it.
-- **Sign-in rate limits:** the API limits `login` and `register` per client
-  address, which it reads from `CF-Connecting-IP` when the request comes from a
-  loopback or private-network peer (the tunnel, the web container); the web
-  passes that header on. A reverse proxy other than the tunnel must set it to
-  the client's address (nginx: `proxy_set_header CF-Connecting-IP $remote_addr;`),
-  or every visitor shares the proxy's address and its limit.
+- **Sign-in rate limits:** `login` allows 20 attempts a minute per client
+  address, 5 a minute per account from one address and 50 an hour per account
+  from all addresses together; `register` allows 5 an hour per client address.
+  The API reads the client address from `CF-Connecting-IP` only when the request
+  comes from loopback or from the web's and the tunnel's fixed addresses, which
+  both compose files give them and list in the API's `SPRINT_TRUSTED_PROXIES`.
+  From any other peer, the peer itself is the client. With the tunnel, set
+  `SPRINT_BEHIND_TUNNEL=true` so the web passes each browser's address on, and
+  keep the web's published port closed to anyone you do not trust: whoever
+  reaches it directly could state any address. Without the flag the web passes
+  nothing on, so every sign-in through the web counts as one client, the web
+  server: together, web visitors get 20 sign-in attempts a minute and 5 new
+  accounts an hour. The desktop app talks to the API itself and counts by its
+  own address. A reverse proxy in front of the published ports is not trusted
+  either; everything through it counts as one client.
 - **Streaming:** WebSockets (live telemetry from the desktop) and server-sent
   events (live view on the web) pass through the tunnel. Cloudflare drops a
   connection that is idle for 100 s, so both keep themselves alive.
@@ -250,5 +262,13 @@ step is needed.
   missing in `.env`. Compose deliberately does not hard-fail on it, so that
   runs without the `tunnel` profile keep working — an empty token only surfaces
   once cloudflared starts.
+- **Deploy fails on the network or a container address:** the stack's network
+  has a fixed subnet (`10.203.0.0/24` from a checkout, `10.203.1.0/24` on
+  Komodo) so the web and the tunnel keep the addresses the API trusts. A network
+  created before that is not changed in place: `docker compose down` (Komodo:
+  *Destroy*; named volumes are kept) and deploy again. If Docker reports
+  `Pool overlaps with other one on this address space`, another network uses the
+  subnet; pick a free one and change the subnet, `ip_range`, both
+  `ipv4_address` entries and `SPRINT_TRUSTED_PROXIES` to match.
 - **Tunnel logs `Provided Tunnel token is not valid`:** the token is truncated or
   belongs to a deleted tunnel. Copy it again from the dashboard.

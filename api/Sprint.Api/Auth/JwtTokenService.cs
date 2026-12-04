@@ -1,7 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using HotChocolate;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Sprint.Api.Auth;
@@ -46,32 +45,6 @@ public sealed class JwtTokenService
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    /// <summary>
-    /// Validates a raw JWT's signature and lifetime and returns its <c>user_id</c> claim. Does
-    /// not check revocation: requests are authenticated by the bearer middleware, which does
-    /// (<see cref="TokenRevocations.RejectRevokedAsync"/>).
-    /// </summary>
-    public string ValidateAndGetUserId(string rawToken)
-    {
-        if (string.IsNullOrWhiteSpace(rawToken))
-            throw new GraphQLException("Missing token.");
-        try
-        {
-            ClaimsPrincipal principal = new JwtSecurityTokenHandler()
-                .ValidateToken(rawToken, this.ValidationParameters, out _);
-            return principal.FindFirst(UserIdClaim)?.Value
-                   ?? throw new GraphQLException("Invalid token.");
-        }
-        catch (GraphQLException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            throw new GraphQLException("Invalid token.");
-        }
     }
 
     /// <summary>Validation parameters shared with the JwtBearer middleware.</summary>

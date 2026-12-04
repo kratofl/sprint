@@ -30,7 +30,7 @@ import {
   saveOutcome,
   type SaveState,
 } from '../settings.ts'
-import { callApi } from './api.ts'
+import { behindTunnel, callApi } from './api.ts'
 
 // Server Actions behind the sign-in page, the sidebar, the settings page and the
 // race-engineer views. Thin shells: the decisions live in lib/auth/,
@@ -163,12 +163,13 @@ function isId(value: unknown): value is string {
 }
 
 // Login and Register share one shape (both alias their result to `session`).
-// The API rate-limits both per browser address, so the address Cloudflare
-// Tunnel states for the browser is passed on.
+// The API rate-limits both per browser address, so behind the tunnel the
+// address Cloudflare states for the browser is passed on. Without it every
+// sign-in from the web counts against this server's address.
 async function authenticate(operation: typeof LoginDocument, form: FormData): Promise<AuthFormState> {
   const email = field(form, 'email')
   const request = await headers()
-  const clientAddress = request.get('cf-connecting-ip') ?? undefined
+  const clientAddress = behindTunnel() ? (request.get('cf-connecting-ip') ?? undefined) : undefined
   const outcome = authOutcome(
     await callApi(operation, { input: { email, password: field(form, 'password') } }, null, clientAddress),
     { secure: servedOverHttps(request.get('x-forwarded-proto'), request.get('origin')), now: Date.now() },

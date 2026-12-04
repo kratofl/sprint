@@ -34,6 +34,7 @@ builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<TokenRevocations>();
 builder.Services.AddSingleton<SignInThrottle>();
+builder.Services.AddSingleton(ClientAddress.FromConfig(config));
 builder.Services.AddSprintAuthentication(jwt);
 builder.Services.AddAuthorization();
 
