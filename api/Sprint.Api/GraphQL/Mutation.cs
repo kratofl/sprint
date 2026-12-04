@@ -29,11 +29,8 @@ public sealed class Mutation
         [GlobalState(ClientAddress.StateKey)] string? clientAddress,
         [Service] SignInThrottle throttle,
         [Service] UserService users,
-        CancellationToken ct)
-    {
-        throttle.Login(clientAddress ?? ClientAddress.Unknown, UserService.NormalizeEmail(input.Email) ?? "");
-        return users.LoginAsync(input, ct);
-    }
+        CancellationToken ct) =>
+        throttle.LoginAsync(clientAddress ?? ClientAddress.Unknown, UserService.NormalizeEmail(input.Email) ?? "", () => users.LoginAsync(input, ct));
 
     /// <summary>Trades the single-use ticket a Discord sign-in ended with for a JWT. Anonymous.</summary>
     public Task<AuthResponse> RedeemSignInTicket(string ticket, [Service] DiscordSignIn discord, CancellationToken ct) =>

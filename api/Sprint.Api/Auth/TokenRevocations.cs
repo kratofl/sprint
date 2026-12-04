@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -13,12 +14,14 @@ namespace Sprint.Api.Auth;
 /// stream. A connection already open when the token is signed out stays open. Per token rather
 /// than per user, so signing out on one device leaves the others signed in.
 /// </summary>
-public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactory, TimeProvider time)
+public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactory, TimeProvider time, ILogger<TokenRevocations> logger)
 {
     /// <summary>
     /// Revokes the token <paramref name="user"/> was authenticated with. Safe to repeat and to run
     /// twice at once. False for a token from before tokens carried a <c>jti</c>: it cannot be told
-    /// apart from the user's other tokens, and it lapses within a day.
+    /// apart from the user's other tokens, and it lapses within a day. The token is stored even when
+    /// <paramref name="ct"/> is cancelled (the caller may give up waiting and report the sign-out
+    /// done anyway); only the cleanup after it stops.
     /// </summary>
     public async Task<bool> RevokeAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
@@ -26,7 +29,7 @@ public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactor
         if (jti is null || !long.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Exp), out long exp))
             return false;
 
-        await this.StoreAsync(jti, DateTimeOffset.FromUnixTimeSeconds(exp), ct);
+        await this.StoreAsync(jti, DateTimeOffset.FromUnixTimeSeconds(exp), CancellationToken.None);
         await this.PruneAsync(ct);
         return true;
     }
@@ -68,19 +71,24 @@ public sealed class TokenRevocations(IDbContextFactory<SprintDbContext> dbFactor
     /// <summary>
     /// Drops rows of tokens past their expiry (and the clock skew allowed on it), which their
     /// lifetime refuses anyway. Its own save, after the revocation is stored, so it cannot undo one.
+    /// Best effort: a failure leaves the rows for the next sign-out rather than failing this one.
     /// </summary>
     private async Task PruneAsync(CancellationToken ct)
     {
-        await using SprintDbContext db = await dbFactory.CreateDbContextAsync(ct);
-        DateTimeOffset lapsed = time.GetUtcNow() - JwtTokenService.ClockSkew;
-        db.RevokedTokens.RemoveRange(await db.RevokedTokens.Where(t => t.ExpiresAt < lapsed).ToListAsync(ct));
         try
         {
+            await using SprintDbContext db = await dbFactory.CreateDbContextAsync(ct);
+            DateTimeOffset lapsed = time.GetUtcNow() - JwtTokenService.ClockSkew;
+            db.RevokedTokens.RemoveRange(await db.RevokedTokens.Where(t => t.ExpiresAt < lapsed).ToListAsync(ct));
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
             // Another sign-out pruned some of the same rows first; they are gone either way.
+        }
+        catch (Exception e) when (e is DbUpdateException or DbException or OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not drop lapsed signed-out tokens; the next sign-out tries again");
         }
     }
 }

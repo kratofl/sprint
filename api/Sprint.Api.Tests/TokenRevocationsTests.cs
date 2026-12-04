@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using Sprint.Api.Auth;
 using Sprint.Api.Data;
 using Xunit;
@@ -16,7 +17,7 @@ public sealed class TokenRevocationsTests
     [Fact]
     public async Task Signing_out_the_same_token_twice_succeeds_both_times()
     {
-        TokenRevocations revocations = new(TestFactory.NewDb(), this._clock);
+        TokenRevocations revocations = this.Revocations(TestFactory.NewDb());
         ClaimsPrincipal token = this.Token("a");
 
         Assert.True(await revocations.RevokeAsync(token));
@@ -28,7 +29,7 @@ public sealed class TokenRevocationsTests
     public async Task Two_sign_outs_of_one_token_at_once_both_succeed()
     {
         SaveRace race = new(EntityState.Added);
-        TokenRevocations revocations = new(TestFactory.NewDb(race), this._clock);
+        TokenRevocations revocations = this.Revocations(TestFactory.NewDb(race));
         ClaimsPrincipal token = this.Token("a");
 
         // The other sign-out stores the token between this one's check and its save, which then
@@ -45,7 +46,7 @@ public sealed class TokenRevocationsTests
     {
         SaveRace race = new(EntityState.Deleted);
         IDbContextFactory<SprintDbContext> db = TestFactory.NewDb(race);
-        TokenRevocations revocations = new(db, this._clock);
+        TokenRevocations revocations = this.Revocations(db);
         await using (SprintDbContext seed = await db.CreateDbContextAsync())
         {
             seed.RevokedTokens.Add(new RevokedTokenEntity { Jti = "lapsed", ExpiresAt = this._clock.Now.AddDays(-1) });
@@ -61,6 +62,36 @@ public sealed class TokenRevocationsTests
         Assert.True(await revocations.IsRevokedAsync("b"));
         Assert.False(await revocations.IsRevokedAsync("lapsed"));
     }
+
+    [Fact]
+    public async Task A_sign_out_whose_cleanup_fails_still_revokes_its_token()
+    {
+        SaveRace race = new(EntityState.Deleted);
+        IDbContextFactory<SprintDbContext> db = TestFactory.NewDb(race);
+        TokenRevocations revocations = this.Revocations(db);
+        await using (SprintDbContext seed = await db.CreateDbContextAsync())
+        {
+            seed.RevokedTokens.Add(new RevokedTokenEntity { Jti = "lapsed", ExpiresAt = this._clock.Now.AddDays(-1) });
+            await seed.SaveChangesAsync();
+        }
+
+        race.First = () => Task.CompletedTask;
+        race.Failure = new DbUpdateException("40P01: deadlock detected");
+
+        Assert.True(await revocations.RevokeAsync(this.Token("a")));
+        Assert.True(await revocations.IsRevokedAsync("a"));
+    }
+
+    [Fact]
+    public async Task A_sign_out_the_caller_gave_up_on_still_revokes_its_token()
+    {
+        TokenRevocations revocations = this.Revocations(TestFactory.NewDb());
+
+        Assert.True(await revocations.RevokeAsync(this.Token("a"), new CancellationToken(canceled: true)));
+        Assert.True(await revocations.IsRevokedAsync("a"));
+    }
+
+    private TokenRevocations Revocations(IDbContextFactory<SprintDbContext> db) => new(db, this._clock, NullLogger<TokenRevocations>.Instance);
 
     private ClaimsPrincipal Token(string jti) => new(new ClaimsIdentity(
     [
