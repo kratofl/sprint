@@ -59,7 +59,11 @@ public sealed record SetupListItem(
 public sealed record SetupVersion(string Id, DateTimeOffset SavedAt, bool IsCurrent);
 
 /// <summary>One version of a setup with every value the driver sets, and the setup's other versions.</summary>
-public sealed record SetupSheet(SetupListItem Setup, string VersionId, IReadOnlyList<GameSetupReading> Readings, IReadOnlyList<SetupVersion> Versions);
+/// <param name="ExportUnavailable">Why this version cannot be exported, or null when it can (<see cref="SetupLibrary.ExportFile"/>).</param>
+public sealed record SetupSheet(SetupListItem Setup, string VersionId, IReadOnlyList<GameSetupReading> Readings, IReadOnlyList<SetupVersion> Versions, string? ExportUnavailable);
+
+/// <summary>A setup version as a file to save where the driver picks: its suggested name and its bytes.</summary>
+public sealed record SetupFile(string FileName, byte[] Contents);
 
 /// <summary>
 /// The setups the game stores, for the Setups pages. Each call looks at the game's folder
@@ -75,6 +79,9 @@ public sealed record SetupSheet(SetupListItem Setup, string VersionId, IReadOnly
 /// </summary>
 public sealed class SetupLibrary
 {
+    /// <summary>Why a version captured before Sprint kept setup files cannot be exported.</summary>
+    public const string NoOriginal = "Sprint kept this version's values but not its file, so it can't be exported.";
+
     private readonly IGameProvider _provider;
     private readonly ISetupSnapshotStore _store;
     private readonly SetupCaptureService _capture;
@@ -230,7 +237,44 @@ public sealed class SetupLibrary
                 this.Item(repository, id, file),
                 shown.Id,
                 [.. shown.Values.Select(value => repository.Describe(new GameSetupValue(value.Section, value.Key, value.RawValue))).OfType<GameSetupReading>()],
-                [.. versions.Select(version => new SetupVersion(version.Id, version.SourceLastWriteUtc, version.Id == file.CurrentVersion))]);
+                [.. versions.Select(version => new SetupVersion(version.Id, version.SourceLastWriteUtc, version.Id == file.CurrentVersion))],
+                shown.Original is null ? NoOriginal : null);
+        }
+    }
+
+    /// <summary>
+    /// One version of setup <paramref name="id"/> as a file to export: the file the game wrote,
+    /// byte for byte. Sprint does not edit setups, so nothing in it is replaced. Null, with the
+    /// reason, when there is no such setup or version, or Sprint has no original of it.
+    /// </summary>
+    public SetupFile? ExportFile(string id, string? versionId, out string error)
+    {
+        lock (this._gate)
+        {
+            error = "";
+            if (this._provider.Setups is not { } repository)
+            {
+                error = "The game stores no setups Sprint can read.";
+                return null;
+            }
+
+            this.Refresh(repository);
+            if (!this._files.TryGetValue(id, out IndexedSetupFile? file)
+                || (versionId is not null && !this.VersionsOf(file.Path).Any(candidate => string.Equals(candidate.Id, versionId, StringComparison.Ordinal)))
+                || this._store.Load(versionId ?? file.CurrentVersion) is not { } version)
+            {
+                error = "That setup is no longer here.";
+                return null;
+            }
+
+            if (version.Original is not { } original)
+            {
+                error = NoOriginal;
+                return null;
+            }
+
+            string name = string.Concat(file.Name.Split(Path.GetInvalidFileNameChars())).Trim();
+            return new SetupFile((name.Length > 0 ? name : "setup") + repository.FileExtension, original);
         }
     }
 
@@ -316,7 +360,21 @@ public sealed class SetupLibrary
                     continue;
                 }
 
-                versions.Add(new IndexedSetupVersion(current.Id, current.SourceId, current.SourceLastWriteUtc));
+                versions.Add(new IndexedSetupVersion(current.Id, current.SourceId, current.SourceLastWriteUtc, current.Original is not null));
+            }
+            else if (current.Original is not null)
+            {
+                // A version captured before Sprint kept files gets this one: the same values,
+                // so it is that version's file.
+                int bare = versions.FindIndex(version => version.Id == current.Id && !version.HasOriginal);
+                if (bare >= 0 && this._store.Load(current.Id) is { } kept)
+                {
+                    kept.Original = current.Original;
+                    if (this._store.Save(kept))
+                    {
+                        versions[bare] = versions[bare] with { HasOriginal = true };
+                    }
+                }
             }
 
             this._files[id] = new IndexedSetupFile(info.Id, info.Name, info.Track, info.LastWriteUtc, current.Id, current.VehicleDescriptor);
@@ -366,7 +424,7 @@ public sealed class SetupLibrary
             .GroupBy(snapshot => snapshot.SourceId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 group => group.Key,
-                group => group.Select(snapshot => new IndexedSetupVersion(snapshot.Id, snapshot.SourceId, snapshot.SourceLastWriteUtc)).ToList(),
+                group => group.Select(snapshot => new IndexedSetupVersion(snapshot.Id, snapshot.SourceId, snapshot.SourceLastWriteUtc, snapshot.Original is not null)).ToList(),
                 StringComparer.OrdinalIgnoreCase);
     }
 

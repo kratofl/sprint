@@ -8,6 +8,7 @@
 //   node scripts/preview/build-preview.mjs --skip-build  reuse the current dist/
 //   node scripts/preview/build-preview.mjs --sample     use state.sample.json even if state.local.json exists
 //   node scripts/preview/build-preview.mjs --dist dist-views-a   build into its own folder (parallel agents)
+//   node scripts/preview/build-preview.mjs --capture <file>  also load a capture-run.mjs payload, shown with ?capture=1
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -29,6 +30,12 @@ function distFolder(argv) {
 }
 const dist = path.join(desktopRoot, distFolder(process.argv))
 const args = new Set(process.argv.slice(2))
+const captureAt = process.argv.indexOf('--capture')
+const capturePath = captureAt >= 0 ? process.argv[captureAt + 1] : undefined
+if (captureAt >= 0 && (!capturePath || !existsSync(capturePath))) {
+  console.error(`--capture needs a capture file (capture-run.mjs writes one); got ${capturePath ?? 'nothing'}`)
+  process.exit(1)
+}
 
 if (!args.has('--skip-build')) {
   const vite = path.join(desktopRoot, 'node_modules', 'vite', 'bin', 'vite.js')
@@ -48,6 +55,7 @@ const statePath = !args.has('--sample') && existsSync(localState) ? localState :
 const state = readFileSync(statePath, 'utf8')
 writeFileSync(path.join(dist, 'preview-state.js'), `window.__SPRINT_PREVIEW_STATE__ = ${state.trim()};\n`)
 copyFileSync(path.join(here, 'preview-stub.js'), path.join(dist, 'preview-stub.js'))
+if (capturePath) writeFileSync(path.join(dist, 'preview-capture.js'), `window.__SPRINT_PREVIEW_CAPTURE__ = ${readFileSync(capturePath, 'utf8').trim()};\n`)
 
 // Classic scripts run before the deferred module bundle, so the stub is in place when bridge.ts loads.
 const index = readFileSync(indexPath, 'utf8')
@@ -56,6 +64,7 @@ if (moduleScript < 0) {
   console.error(`${indexPath} has no module script to precede.`)
   process.exit(1)
 }
-const injected = '<script src="./preview-state.js"></script>\n    <script src="./preview-stub.js"></script>\n    '
+const captureScript = capturePath ? '<script src="./preview-capture.js"></script>\n    ' : ''
+const injected = `<script src="./preview-state.js"></script>\n    ${captureScript}<script src="./preview-stub.js"></script>\n    `
 writeFileSync(path.join(dist, 'preview.html'), index.slice(0, moduleScript) + injected + index.slice(moduleScript))
-console.log(`preview: ${path.join(dist, 'preview.html')} (state: ${path.basename(statePath)})`)
+console.log(`preview: ${path.join(dist, 'preview.html')} (state: ${path.basename(statePath)}${capturePath ? `, capture: ${path.basename(capturePath)}` : ''})`)

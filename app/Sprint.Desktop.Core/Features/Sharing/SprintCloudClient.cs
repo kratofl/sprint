@@ -72,6 +72,7 @@ public sealed class SprintCloudClient
             ["register"] = "mutation($e:String!,$p:String!){register(input:{email:$e,password:$p}){token}}",
             ["login"] = "mutation($e:String!,$p:String!){login(input:{email:$e,password:$p}){token}}",
             ["redeemSignInTicket"] = "mutation($t:String!){redeemSignInTicket(ticket:$t){token}}",
+            ["signOut"] = "mutation{signOut}",
             ["serverSettings"] = "{serverSettings{instanceName allowRegistration discordSignIn}}",
             ["me"] = "{me{id email displayName createdAt}}",
             ["setDisplayName"] = "mutation($n:String!){setDisplayName(displayName:$n){id email displayName createdAt}}",
@@ -92,6 +93,10 @@ public sealed class SprintCloudClient
     /// <summary>Trades a browser sign-in's single-use ticket for a token.</summary>
     public Task<CloudResult<AuthResponse>> RedeemSignInTicketAsync(string ticket, CancellationToken ct = default) =>
         this.CallAsync<AuthResponse>("redeemSignInTicket", new { t = ticket }, ct);
+
+    /// <summary>Revokes the token this client sends, so the server refuses it from now on.</summary>
+    public Task<CloudResult<bool>> SignOutAsync(CancellationToken ct = default) =>
+        this.CallAsync<bool>("signOut", null, ct);
 
     /// <summary>The server's public settings; needs no sign-in.</summary>
     public Task<CloudResult<ServerSettingsDto>> ServerSettingsAsync(CancellationToken ct = default) =>

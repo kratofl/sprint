@@ -31,10 +31,14 @@ public sealed record GameSetupValue(
 /// </summary>
 /// <param name="VehicleDescriptor">The car/class string the setup declares, when it does —
 /// what a best-guess match against the driven car is made on. Null when absent.</param>
+/// <param name="Contents">The file byte for byte as the game wrote it, read together with
+/// <paramref name="Values"/>: the template an export writes out. Null when the repository has no
+/// file to give.</param>
 public sealed record GameSetupSnapshot(
     GameSetupInfo Info,
     string? VehicleDescriptor,
-    IReadOnlyList<GameSetupValue> Values);
+    IReadOnlyList<GameSetupValue> Values,
+    byte[]? Contents = null);
 
 /// <summary>The part of Sprint's setup page a value is shown on.</summary>
 public enum SetupTab
@@ -93,6 +97,9 @@ public interface ISetupRepository
     /// repository stays usable from a test with no watcher at all.
     /// </remarks>
     string? WatchRoot { get; }
+
+    /// <summary>The extension the game's setup files carry (".svm"), for an exported file's name.</summary>
+    string FileExtension { get; }
 
     /// <summary>
     /// Every stored setup, most recently modified first. Empty when the game has no setups

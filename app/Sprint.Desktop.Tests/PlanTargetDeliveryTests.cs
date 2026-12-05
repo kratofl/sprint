@@ -149,6 +149,31 @@ public sealed class PlanTargetDeliveryTests
     }
 
     [Fact]
+    public void The_engineers_fuel_per_lap_replaces_the_plans_from_the_next_line_and_needs_no_plan()
+    {
+        double? engineer = null;
+        PlanTargetDelivery delivery = new PlanTargetDelivery(() => PlanWith(null, fuelPerLapLiters: 3.4), Corpus(), engineerFuel: () => engineer);
+        delivery.Observe(RaceFrame(lap: 1));
+        Assert.Equal(3.4, delivery.Targets.FuelPerLapLiters);
+
+        engineer = 3.2;
+        Assert.False(delivery.Observe(RaceFrame(lap: 1)));
+        Assert.Equal(3.4, delivery.Targets.FuelPerLapLiters);
+
+        delivery.Observe(RaceFrame(lap: 2));
+        Assert.Equal(3.2, delivery.Targets.FuelPerLapLiters);
+
+        // The link ended: the plan's figure is back from the next line.
+        engineer = null;
+        delivery.Observe(RaceFrame(lap: 3));
+        Assert.Equal(3.4, delivery.Targets.FuelPerLapLiters);
+
+        PlanTargetDelivery unplanned = new PlanTargetDelivery(() => null, Corpus(), engineerFuel: () => 3.2);
+        unplanned.Observe(RaceFrame(lap: 1));
+        Assert.Equal(3.2, unplanned.Targets.FuelPerLapLiters);
+    }
+
+    [Fact]
     public void Your_fastest_lap_is_only_used_on_its_own_car_and_track()
     {
         PlanTargetDelivery delivery = new PlanTargetDelivery(() => null, Corpus());

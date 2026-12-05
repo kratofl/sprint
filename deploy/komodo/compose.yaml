@@ -74,6 +74,9 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       SPRINT_PUBLIC_API_URL: ${SPRINT_PUBLIC_API_URL:?set SPRINT_PUBLIC_API_URL}
       SPRINT_PUBLIC_WEB_URL: ${SPRINT_PUBLIC_WEB_URL:?set SPRINT_PUBLIC_WEB_URL}
+      # The web and the tunnel (their fixed addresses on edge) may state the
+      # client's address for the sign-in rate limits; nobody else can.
+      SPRINT_TRUSTED_PROXIES: 10.203.1.10,10.203.1.11
     ports:
       # The desktop app talks to the API directly (sign-in, sync, live telemetry).
       - "${SPRINT_API_PORT:-8080}:8080"
@@ -99,10 +102,13 @@ services:
       API_URL: http://api:8080
       SPRINT_PUBLIC_API_URL: ${SPRINT_PUBLIC_API_URL:?set SPRINT_PUBLIC_API_URL}
       SPRINT_PUBLIC_WEB_URL: ${SPRINT_PUBLIC_WEB_URL:?set SPRINT_PUBLIC_WEB_URL}
+      # true with the tunnel profile: sign-in passes the browser's address on.
+      SPRINT_BEHIND_TUNNEL: ${SPRINT_BEHIND_TUNNEL:-false}
     ports:
       - "${SPRINT_WEB_PORT:-3000}:3000"
     networks:
-      - edge
+      edge:
+        ipv4_address: 10.203.1.10
     healthcheck:
       # Any HTTP answer means Next is serving; /api/health itself reports 503
       # while the API is down, which is the api container's problem, not this one's.
@@ -128,14 +134,21 @@ services:
       - api
       - web
     networks:
-      - edge
+      edge:
+        ipv4_address: 10.203.1.11
 
 networks:
   # Postgres and InfluxDB: no egress, reachable only by the api.
   data:
     internal: true
-  # api (Discord, published port), web and the tunnel.
+  # api (Discord, published port), web and the tunnel. A fixed subnet so the web
+  # and the tunnel keep the addresses the api trusts (SPRINT_TRUSTED_PROXIES);
+  # the api gets one from ip_range.
   edge:
+    ipam:
+      config:
+        - subnet: 10.203.1.0/24
+          ip_range: 10.203.1.128/25
 
 volumes:
   postgres_data:

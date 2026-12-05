@@ -109,8 +109,9 @@ forces 0) and is finite and triggered — nothing loops.
 |---|---|---|
 | `API_URL` | `http://localhost:8080` | The API as this server reaches it (internal) |
 | `SPRINT_PUBLIC_API_URL` | — | The API as browsers reach it; Discord sign-in redirects there |
+| `SPRINT_BEHIND_TUNNEL` | `false` | `true` when every request arrives through Cloudflare Tunnel: sign-in then passes the browser's `CF-Connecting-IP` on to the API's rate limits |
 
-Both are read per request on the server, never at build time, so one image serves
+All are read per request on the server, never at build time, so one image serves
 any deployment. There are no `NEXT_PUBLIC_*` variables. Invite links come absolute
 from the API (its `SPRINT_PUBLIC_WEB_URL`), so the web needs no URL of its own.
 

@@ -309,6 +309,89 @@ public sealed class SetupLibraryTests : IDisposable
             setups.Select(setup => (setup.ClassTag, setup.CircuitId, setup.Layout)));
     }
 
+    [Fact]
+    public void An_exported_version_is_the_file_the_game_wrote_byte_for_byte()
+    {
+        // A BOM, CRLF line ends, a header comment and a non-ASCII readable value: everything a
+        // rewrite would be tempted to normalise.
+        string first = "﻿" + Svm(30, "-1.0 deg").ReplaceLineEndings("\r\n").Replace("[GENERAL]", "// Garage notes: wet, 12°C\r\n[GENERAL]", StringComparison.Ordinal);
+        string path = this.Write("Spa", "Race v3", first, new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        byte[] original = File.ReadAllBytes(path);
+        SetupLibrary library = this.Library();
+        string id = Assert.Single(library.List()).Id;
+
+        File.WriteAllText(path, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 10, 30, 19, 12, 0, DateTimeKind.Utc));
+        SetupSheet now = library.Sheet(id)!;
+        string before = now.Versions[1].Id;
+
+        // The older version exports as the game wrote it then, not as the file reads now.
+        SetupFile exported = library.ExportFile(id, before, out string error)!;
+        Assert.Equal("", error);
+        Assert.Equal("Race v3.svm", exported.FileName);
+        Assert.Equal(original, exported.Contents);
+        Assert.Null(library.Sheet(id, before)!.ExportUnavailable);
+
+        // Read back, it holds the template's values, index for index: nothing changed.
+        string exportedFolder = Path.Combine(this._root, "exported", "Spa");
+        Directory.CreateDirectory(exportedFolder);
+        File.WriteAllBytes(Path.Combine(exportedFolder, exported.FileName), exported.Contents);
+        LmuSetupRepository readBack = new(Path.Combine(this._root, "exported"));
+        GameSetupSnapshot parsed = readBack.Read(Assert.Single(readBack.ListSetups()))!;
+        Assert.Equal(
+            ValuesOf(library.Sheet(id, before)!),
+            [.. parsed.Values.Select(readBack.Describe).OfType<GameSetupReading>().Select(reading => (reading.Section, reading.Key, reading.Step))]);
+
+        // The two versions differ in the one value the game changed, and the export keeps the old one.
+        Assert.Equal(
+            [("FRONTLEFT", "CamberSetting", (int?)30)],
+            ValuesOf(library.Sheet(id, before)!).Except(ValuesOf(now)));
+    }
+
+    [Fact]
+    public void A_version_seen_before_files_were_kept_cannot_be_exported_and_says_why()
+    {
+        string path = this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        string current = this.Write("Monza", "Low drag", Svm(20, "-2.0 deg"), new DateTime(2026, 10, 27, 9, 0, 0, DateTimeKind.Utc));
+        this.CaptureWithoutFiles();
+
+        // The game overwrites one; the other still holds what an older Sprint captured.
+        File.WriteAllText(path, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 10, 30, 19, 12, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+        SetupListItem race = library.List().Single(setup => setup.Name == "Race");
+        SetupSheet now = library.Sheet(race.Id)!;
+        string old = now.Versions[1].Id;
+
+        Assert.Null(now.ExportUnavailable);
+        Assert.Equal(SetupLibrary.NoOriginal, library.Sheet(race.Id, old)!.ExportUnavailable);
+        Assert.Null(library.ExportFile(race.Id, old, out string error));
+        Assert.Equal(SetupLibrary.NoOriginal, error);
+
+        // A file still holding a version captured without its file gives that version its file.
+        SetupListItem lowDrag = library.List().Single(setup => setup.Name == "Low drag");
+        Assert.Equal(File.ReadAllBytes(current), library.ExportFile(lowDrag.Id, null, out _)!.Contents);
+        Assert.NotNull(this.Library().ExportFile(lowDrag.Id, null, out _));
+
+        Assert.Null(library.ExportFile("file-missing", null, out string missing));
+        Assert.Equal("That setup is no longer here.", missing);
+    }
+
+    /// <summary>What a Sprint from before #190 kept: every setup's values, without its file.</summary>
+    private void CaptureWithoutFiles()
+    {
+        LocalSetupSnapshotStore store = new(Path.Combine(this._root, "versions"));
+        LmuSetupRepository repository = new(Path.Combine(this._root, "game"));
+        SetupCaptureService capture = new(store);
+        foreach (GameSetupInfo info in repository.ListSetups())
+        {
+            store.Save(capture.Map("lemansultimate", repository.Read(info)! with { Contents = null }));
+        }
+    }
+
+    private static List<(string Section, string Key, int? Step)> ValuesOf(SetupSheet sheet) =>
+        [.. sheet.Readings.Select(reading => (reading.Section, reading.Key, reading.Step))];
+
     private static string Camber(SetupSheet sheet) => sheet.Readings.Single(reading => reading.Label == "Camber").Display;
 
     /// <param name="indexed">Whether the library keeps its index in the test folder, as the app does.</param>
@@ -336,6 +419,8 @@ public sealed class SetupLibraryTests : IDisposable
         public int Reads { get; private set; }
 
         public string? WatchRoot => inner.WatchRoot;
+
+        public string FileExtension => inner.FileExtension;
 
         public IReadOnlyList<GameSetupInfo> ListSetups() => inner.ListSetups();
 

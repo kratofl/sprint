@@ -1,4 +1,5 @@
 using Sprint.Desktop.Api.Telemetry;
+using Sprint.Desktop.Features.Analysis;
 using Sprint.Desktop.Features.Diagnostics;
 
 namespace Sprint.Desktop.Features.SessionPlanning;
@@ -28,6 +29,7 @@ public sealed class LapHistoryRecorder
     private readonly Func<string> _idFactory;
     private readonly Action<Action> _dispatch;
     private readonly ILog _log;
+    private readonly TrackMarkers? _markers;
 
     // Strictly-forward guard for the trace, so it stays a function of position.
     private const double PositionEpsilon = 1e-6;
@@ -70,13 +72,19 @@ public sealed class LapHistoryRecorder
     private int _outing = 1;
     private bool _garaged;
 
+    // The driver's markers on the lap being driven (metres from the line), and that lap's number.
+    // They ride with the lap: into its pending crossing, then onto its notes once it is filed.
+    private readonly List<double> _markersThisLap = [];
+    private int _markedLap;
+
     public LapHistoryRecorder(
         ILapHistoryStore store,
         ILapTraceStore? traces = null,
         Func<DateTimeOffset>? clock = null,
         Func<string>? idFactory = null,
         Action<Action>? dispatch = null,
-        ILog? log = null)
+        ILog? log = null,
+        TrackMarkers? markers = null)
     {
         this._store = store ?? throw new ArgumentNullException(nameof(store));
         // Optional: a caller with nowhere to put traces still records laps and reference
@@ -90,6 +98,8 @@ public sealed class LapHistoryRecorder
         // so an older copy landing after a newer one would drop the laps in between.
         this._dispatch = dispatch ?? this.InOrder;
         this._log = log ?? NullLog.Instance;
+        // Optional: an import replays recorded laps nobody can press a button on.
+        this._markers = markers;
     }
 
     /// <summary>The session currently being recorded into, or null when none is open.</summary>
@@ -109,6 +119,8 @@ public sealed class LapHistoryRecorder
     public void Ingest(TelemetryFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        // Taken on every frame, so a press with no lap to put it on is dropped, not kept for later.
+        bool marked = this._markers?.Take() == true;
         // Before the context check: in the game's garage screen the frame may not name the car.
         this.ObserveGarage(frame);
 
@@ -140,12 +152,13 @@ public sealed class LapHistoryRecorder
             // the position has already wrapped and the lap timer has reseeded, so this frame's
             // sample belongs to the lap that is starting, not the one that just ended. A
             // crossing still waiting from the lap before never got a time, and is replaced.
-            this._pending = new PendingLap(completed, [.. this._samples], frame.Timestamp);
+            this._pending = new PendingLap(completed, [.. this._samples], frame.Timestamp, this.TakeMarkers(completed.LapNumber));
         }
 
         this.ObserveLapTime(frame);
         this.SettlePendingLap(session, frame);
         this.Sample(frame);
+        this.Mark(frame, session, marked);
     }
 
     /// <summary>Ends the open session, stamping when it finished. Safe to call repeatedly.</summary>
@@ -173,6 +186,9 @@ public sealed class LapHistoryRecorder
         this._pending = null;
         this._outing = 1;
         this._garaged = false;
+        // A lap that was never finished is never filed, and its markers go with it.
+        this._markersThisLap.Clear();
+        this._markedLap = 0;
 
         // A session with no completed laps carries nothing a reader could use.
         if (finished.Laps.Count > 0)
@@ -431,6 +447,55 @@ public sealed class LapHistoryRecorder
         }
 
         this.Persist(session);
+        if (pending.Markers.Length > 0)
+        {
+            this.PersistMarkers(session.Id, record.LapNumber, pending.Markers);
+        }
+    }
+
+    /// <summary>
+    /// Places a marker for the driver's "Mark this spot" press on the lap being driven, at the car's
+    /// distance from the line (<see cref="TrackMarkers"/>); one per frame, however many presses it
+    /// saw. A press out of the car, in the garage or the pit lane, or before a lap is running is
+    /// ignored: there is no driven lap there to review.
+    /// </summary>
+    private void Mark(TelemetryFrame frame, LapHistorySession session, bool marked)
+    {
+        if (!marked
+            || !frame.Session.InCar
+            || frame.Car.InGarage == true
+            || frame.Car.InPitLane == true
+            || frame.Lap.CurrentLap < 1
+            || !float.IsFinite(frame.Lap.TrackPosition))
+        {
+            return;
+        }
+
+        if (frame.Lap.CurrentLap != this._markedLap)
+        {
+            this._markersThisLap.Clear();
+            this._markedLap = frame.Lap.CurrentLap;
+        }
+
+        // Laid out on the length Analysis draws the lap on, so the note lands where it was pressed.
+        double length = session.Context.TrackLengthMeters ?? LapChannelTrace.FallbackTrackLengthMeters;
+        double position = Math.Clamp((double)frame.Lap.TrackPosition, 0, 1);
+        // Just after the line the lap number can tick over before the position wraps (Sample):
+        // a press there is at the start of the new lap, not at the end of it.
+        if (this._samples.Count == 0 && position > LapCompleteness.StartMax && frame.Lap.CurrentLapTime <= CrossingSkew.TotalSeconds)
+        {
+            position = 0;
+        }
+
+        this._markersThisLap.Add(position * length);
+    }
+
+    /// <summary>The markers on <paramref name="lapNumber"/>, which just finished; any left from another lap are dropped.</summary>
+    private double[] TakeMarkers(int lapNumber)
+    {
+        double[] markers = this._markedLap == lapNumber ? [.. this._markersThisLap] : [];
+        this._markersThisLap.Clear();
+        return markers;
     }
 
     /// <summary>
@@ -542,6 +607,20 @@ public sealed class LapHistoryRecorder
         }
     });
 
+    /// <summary>Files a lap's markers as the driver's notes, off the telemetry thread like the lap itself.</summary>
+    private void PersistMarkers(string sessionId, int lapNumber, double[] markers) => this._dispatch(() =>
+    {
+        try
+        {
+            this._markers?.File(sessionId, lapNumber, markers);
+        }
+        catch (Exception ex)
+        {
+            // A lost marker costs the driver a note, never the lap.
+            this._log.Warn($"Failed to file the markers on lap {lapNumber} of '{sessionId}'", ex);
+        }
+    });
+
     private void Persist(LapHistorySession session)
     {
         // Copied here, on the telemetry thread: the write runs later on the dispatch hand-off, and
@@ -567,6 +646,6 @@ public sealed class LapHistoryRecorder
     private void InOrder(Action work) =>
         this._writes = this._writes.ContinueWith(_ => work(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
-    /// <summary>A finished lap waiting for its time, with the samples it was driven through.</summary>
-    private sealed record PendingLap(LapHistoryRecord Record, LapTraceSample[] Samples, DateTimeOffset CrossedAt);
+    /// <summary>A finished lap waiting for its time, with the samples it was driven through and the driver's markers on it.</summary>
+    private sealed record PendingLap(LapHistoryRecord Record, LapTraceSample[] Samples, DateTimeOffset CrossedAt, double[] Markers);
 }

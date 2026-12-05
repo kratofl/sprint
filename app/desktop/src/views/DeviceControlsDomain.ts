@@ -113,7 +113,7 @@ export type ButtonGroup = { kind: 'dash' | 'app'; title: string; rows: ButtonRow
 
 /**
  * The Buttons card's rows in two groups: the dash functions (the host's `dash.*` ids: page next,
- * previous and jumps, which act on this device's dash) and the app functions (Ack, the HUD), which
+ * previous and jumps, which act on this device's dash) and the app functions (Ack, the HUD, Mark this spot), which
  * act app-wide whichever device carries them. A group with no rows is left out.
  */
 export const buttonGroups = (functions: readonly { id: string; label: string }[], bindings: readonly { input: string; command: string }[]): ButtonGroup[] => {

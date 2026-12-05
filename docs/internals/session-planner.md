@@ -235,7 +235,13 @@ setting changes on the next poll.
   overwrites the file before anyone opens Setups.
 - `LapHistorySession.SetupReference` (null / `"unknown"` / a snapshot id) and
   `SetupAssociationService.Propose` predate runs and are not wired.
-- The game directory is never written.
+- The game directory is never written. Export (#190) saves a version's original file byte for byte
+  (`SetupSnapshot.Original`, kept beside the values and outside the content id) where the driver
+  picks; Sprint edits no values, so nothing in it is replaced. The host turns away a destination
+  inside the install in use, a Steam install or the setups folder (`SetupExportDestination`) before
+  Electron writes. A write follows links, so both sides are compared with links resolved and the
+  file goes in by renaming a temporary one over it (`electron/exportFile.ts`). Versions captured before files were kept have none and cannot be exported; a
+  file still holding such a version fills it in on the next look.
 
 ## Settings
 

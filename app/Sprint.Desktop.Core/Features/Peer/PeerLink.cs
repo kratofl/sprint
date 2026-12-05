@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -168,12 +169,16 @@ public static class PeerLinkRules
     /// peer does not send: 1 the telemetry (builds that put no level in their pings), 2 the pit wall,
     /// 3 its flags, penalties and race control (session phase and clock, sector yellows, each car's
     /// blue flag, penalties and finish), 4 the shared plan's race fuel (<c>raceFuel</c>, the stint tile),
-    /// 5 the engineer's radio (<c>radio</c>, <c>radioAnswer</c>).
+    /// 5 the engineer's radio (<c>radio</c>, <c>radioAnswer</c>), 6 the radio's fuel target
+    /// (<c>targetFuelPerLap</c>).
     /// </summary>
-    public const int Level = 5;
+    public const int Level = 6;
 
     /// <summary>The first level that understands the engineer's radio.</summary>
     public const int RadioLevel = 5;
+
+    /// <summary>The first level that puts the radio's fuel target on the dash; older drivers show only its text.</summary>
+    public const int FuelTargetLevel = 6;
 
     /// <summary>The longest the worker waits between steps; a new sample or packet steps it at once (timeouts, probes, pings).</summary>
     public static readonly TimeSpan Step = TimeSpan.FromMilliseconds(50);
@@ -370,10 +375,11 @@ public sealed class PeerLink(
     public void SetSharePlan(bool share) => this._sharePlan = share;
 
     /// <summary>
-    /// Engineer: sends the driver a radio message, optionally with a new target lap (seconds). Refused
-    /// unless this PC is the linked engineer and the text and target are ones the driver can be shown.
+    /// Engineer: sends the driver a radio message, optionally with a new target lap (seconds) or fuel per
+    /// lap (litres). Refused unless this PC is the linked engineer, the text and targets are ones the
+    /// driver can be shown, and a fuel target goes to a driver's Sprint that puts it on the dash.
     /// </summary>
-    public bool TrySendRadio(string? text, double? targetLapSeconds, out string error)
+    public bool TrySendRadio(string? text, double? targetLapSeconds, double? targetFuelPerLapLiters, out string error)
     {
         if (this._state is not { Role: PeerRole.Engineer, Phase: PeerLinkPhase.Connected or PeerLinkPhase.Interrupted })
         {
@@ -395,7 +401,22 @@ public sealed class PeerLink(
             return false;
         }
 
-        this._requests.Enqueue(new RadioRequest(clean, targetLapSeconds));
+        if (targetFuelPerLapLiters is { } fuel)
+        {
+            if (!RadioRules.IsTargetFuel(fuel))
+            {
+                error = string.Create(CultureInfo.InvariantCulture, $"A fuel target is {RadioRules.MinTargetFuel} to {RadioRules.MaxTargetFuel:0} litres a lap.");
+                return false;
+            }
+
+            if (this._state.Radio is { CanSendFuel: false })
+            {
+                error = "The driver needs to update Sprint to get a fuel target on their dash.";
+                return false;
+            }
+        }
+
+        this._requests.Enqueue(new RadioRequest(clean, targetLapSeconds, targetFuelPerLapLiters));
         this.Wake();
         return true;
     }
@@ -524,7 +545,7 @@ public sealed class PeerLink(
                 this.Shut();
                 break;
             case RadioRequest radio when this._link is { Outbox: { } outbox }:
-                outbox.Add(radio.Text, radio.TargetLapSeconds, now);
+                outbox.Add(radio.Text, radio.TargetLapSeconds, radio.TargetFuelPerLapLiters, now);
                 break;
             case AcknowledgeRequest when this._link is { Inbox: { } inbox, Remote: { } remote } link:
                 foreach (long id in inbox.Acknowledge(now))
@@ -677,7 +698,7 @@ public sealed class PeerLink(
                 wall.Radar(PitWallWire.Clean(radar.Cars), now);
                 break;
             case PeerRadioMessage radio when link is { Inbox: { } inbox }:
-                if (inbox.Receive(radio.Id, radio.Text, radio.TargetLap, now) is { } state)
+                if (inbox.Receive(radio.Id, radio.Text, radio.TargetLap, radio.TargetFuelPerLap, now) is { } state)
                     this.Send(link, new PeerRadioAnswer(radio.Id, state), datagram.From);
                 break;
             case PeerRadioAnswer answer when link is { Outbox: { } outbox }:
@@ -810,7 +831,7 @@ public sealed class PeerLink(
         if (link.Outbox is { } outbox)
         {
             foreach (RadioSent sent in outbox.Due(now))
-                this.Send(link, new PeerRadioMessage(sent.Id, sent.Text, sent.TargetLapSeconds), remote);
+                this.Send(link, new PeerRadioMessage(sent.Id, sent.Text, sent.TargetLapSeconds, sent.TargetFuelPerLapLiters), remote);
         }
 
         if (link.Role != PeerRole.Driver)
@@ -998,12 +1019,14 @@ public sealed class PeerLink(
             Sent = [.. link.Outbox?.Sent ?? []],
             // Unknown until the driver's first ping says what its link carries.
             CanSend = link.PeerLevel >= PeerLinkRules.RadioLevel,
+            CanSendFuel = link.PeerLevel >= PeerLinkRules.FuelTargetLevel,
         }
         : new PeerRadioState
         {
             Received = [.. link.Inbox?.Received ?? []],
             Showing = link.Inbox?.Showing(this._stepAt),
             TargetLapSeconds = link.Inbox?.TargetLapSeconds,
+            TargetFuelPerLapLiters = link.Inbox?.TargetFuelPerLapLiters,
         };
 
     private abstract record Request;
@@ -1016,7 +1039,7 @@ public sealed class PeerLink(
 
     private sealed record CloseRequest : Request;
 
-    private sealed record RadioRequest(string Text, double? TargetLapSeconds) : Request;
+    private sealed record RadioRequest(string Text, double? TargetLapSeconds, double? TargetFuelPerLapLiters) : Request;
 
     private sealed record AcknowledgeRequest : Request;
 

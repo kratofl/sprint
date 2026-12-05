@@ -23,6 +23,7 @@ using Sprint.Desktop.Features.Sharing;
 using Sprint.Desktop.Host;
 using Sprint.Desktop.Runtime;
 using Sprint.Games;
+using Sprint.Games.LeMansUltimate;
 using Sprint.Games.Recording;
 
 #if DEBUG
@@ -153,9 +154,18 @@ SessionPlannerService plannerService = new(planStore, log, warnOnRaceFormatMisma
 // The notes the driver leaves on laps in Analysis; they go with a lap when it is shared.
 LapNotes lapNotes = new(Path.Combine(runtime.DataRoot, "lap-notes.json"), log);
 AnalysisController analysisController = new(new LapCorpusBrowser(lapHistoryStore, lapTraceStore, lapNotes), runSetups, setupLibrary);
+// Mark this spot on a wheel button: the recorder puts each press on the lap being driven and files
+// it among the notes above, signed like a note written in Analysis.
+TrackMarkers trackMarkers = new(lapNotes, () =>
+{
+    lock (runtime.SettingsGate)
+    {
+        return runtime.Settings.DriverName;
+    }
+});
 // Records every lap into the stores above; built here because Live Compare follows its open
 // session to know which course is being driven. Fed by the telemetry loop further down.
-LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log);
+LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log, markers: trackMarkers);
 // Leaving the garage fixes the setup for the run: keep the version the game just read, off the
 // telemetry thread, before the game can overwrite the file.
 lapHistoryRecorder.OutingStarted += () => ThreadPool.QueueUserWorkItem(_ =>
@@ -200,7 +210,7 @@ PitWallLayoutStore pitWallLayouts = new(runtime.DataRoot, log);
 LapTraceRetention lapTraceRetention = new(lapTraceStore, lapHistoryStore, log);
 // The wheel button the Controls tab is waiting for (devices.buttonListen, state.buttons).
 ButtonAssignment buttonAssignment = new();
-coordinator = new RuntimeCoordinator(runtime, plannerService, analysisController, liveLog, dashPageCycle, peerLink, liveCompare, gameFolder, lapHistoryStore, pitWallLayouts, lapTraceRetention, buttonAssignment, setupLibrary, acknowledgements);
+coordinator = new RuntimeCoordinator(runtime, plannerService, analysisController, liveLog, dashPageCycle, peerLink, liveCompare, gameFolder, lapHistoryStore, pitWallLayouts, lapTraceRetention, buttonAssignment, setupLibrary, acknowledgements, trackMarkers);
 
 // The plan dialogs' prefill, recorded game/car/track choices and Quick plan detection
 // (GET /api/planner/context), and their fuel calculator (POST /api/planner/fuel-estimate). Only
@@ -263,8 +273,8 @@ telemetryEngine.Start();
 // target onto the delta tracker. Built over the SAME lapHistoryStore/lapTraceStore/plannerService
 // instances above -- not fresh ones -- so a recorded lap or a plan write is visible on the very
 // next /api/state poll and a plan.* command sees exactly what the ingest loop just did.
-// The engineer's target lap, sent over the live link, wins over the plan's.
-PlanTargetDelivery planTargets = new(() => plannerService.ReadActive(PlanTargetDelivery.Aim.Of), lapHistoryStore, fuelHistory, () => peerLink.State.Radio?.TargetLapSeconds, () => runtime.Settings.DeltaBaseline == DeltaBaseline.SessionBest);
+// The engineer's target lap and fuel per lap, sent over the live link, win over the plan's.
+PlanTargetDelivery planTargets = new(() => plannerService.ReadActive(PlanTargetDelivery.Aim.Of), lapHistoryStore, fuelHistory, () => peerLink.State.Radio?.TargetLapSeconds, () => peerLink.State.Radio?.TargetFuelPerLapLiters, () => runtime.Settings.DeltaBaseline == DeltaBaseline.SessionBest);
 TelemetryIngestionPipeline ingestion = new(
     runtime,
     plannerService,
@@ -753,6 +763,28 @@ app.MapGet("/api/setups/driven", (string id) =>
         ? Results.Json(SetupDriving.Summarize([.. sheet.Versions.Select(version => version.Id)], lapHistoryStore.LoadAll(), runSetups.All()), json)
         : Results.NotFound());
 
+// Setup export (#190), split like dash files: these turn a setup version into the game's file and
+// say whether a chosen place may take it; Electron owns the save dialog and the disk. The game's
+// folder is never a place: not the install in use, not one Steam has, not the folder setups are read from.
+app.MapGet("/api/setups/file", (string id, string? version, HttpContext context) =>
+{
+    if (setupLibrary.ExportFile(id, version, out string error) is not { } file)
+    {
+        return Results.NotFound(new { error });
+    }
+
+    context.Response.Headers["x-setup-filename"] = Uri.EscapeDataString(file.FileName);
+    return Results.Bytes(file.Contents, "application/octet-stream");
+});
+app.MapPost("/api/setups/export-destination", (SetupExportDestinationRequest body) =>
+{
+    string? refusal = SetupExportDestination.Refusal(
+        body.Path ?? "",
+        [GameProviders.LeMansUltimate.Folder, LmuInstall.Find() ?? "", setupLibrary.Folder ?? ""],
+        FolderLinkTarget);
+    return Results.Json(new { ok = refusal is null, error = refusal }, json);
+});
+
 // The HUD's feed: Electron polls this while the HUD is open and hands each window its part.
 // A focused endpoint rather than /api/state, because it is resampled per request and wanted
 // several times faster than the state poll. 204 when there is no target to draw.
@@ -1057,9 +1089,9 @@ app.MapPost("/api/cloud/pull", async (CancellationToken ct) =>
     return Results.Json(report, json);
 });
 
-app.MapPost("/api/account/sign-out", () =>
+app.MapPost("/api/account/sign-out", async (CancellationToken ct) =>
 {
-    cloudAccount.SignOut();
+    await cloudAccount.SignOutAsync(ct);
     return Results.NoContent();
 });
 
@@ -1151,6 +1183,20 @@ PlanContext LastSeenContext()
 {
     LastSeenContext seen = runtime.Settings.LastSeenContext;
     return new PlanContext(seen.Game, seen.Car, seen.Track);
+}
+
+// Where the folder at a full path finally leads when it is a symlink or junction, or null when it
+// is none, missing or unreadable: how the setup export check resolves the game's folders (#190).
+static string? FolderLinkTarget(string path)
+{
+    try
+    {
+        return new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true)?.FullName;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return null;
+    }
 }
 
 // The game's live source. Debug builds also honour two dev switches: SPRINT_TELEMETRY_REPLAY

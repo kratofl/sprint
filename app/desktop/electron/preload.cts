@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('sprint', {
   setups: (): Promise<unknown> => ipcRenderer.invoke('sprint:setups'),
   setupSheet: (id: string, version: string | null): Promise<unknown> => ipcRenderer.invoke('sprint:setup-sheet', id, version),
   setupDriven: (id: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-driven', id),
+  /** A setup version as the game's file, saved wherever the driver picks except the game's folder. */
+  exportSetup: (id: string, version: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-export', id, version),
   resultsImportScan: (includeDeclined: boolean): Promise<unknown> => ipcRenderer.invoke('sprint:results-import-scan', includeDeclined),
   resultsImport: (ids: readonly string[]): Promise<unknown> => ipcRenderer.invoke('sprint:results-import', ids),
   resultsImportDecline: (ids: readonly string[]): Promise<unknown> => ipcRenderer.invoke('sprint:results-import-decline', ids),

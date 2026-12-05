@@ -18,3 +18,8 @@ mutation RedeemSignInTicket($ticket: String!) {
     token
   }
 }
+
+# Revokes the session token, so it stops working everywhere, not just in this browser.
+mutation SignOut {
+  signOut
+}

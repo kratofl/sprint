@@ -40,6 +40,11 @@ export type RedeemSignInTicketMutationVariables = Exact<{
 
 export type RedeemSignInTicketMutation = { session: { token: string } };
 
+export type SignOutMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SignOutMutation = { signOut: boolean };
+
 export type EngineersQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -185,6 +190,10 @@ export const RegisterDocument: Operation<RegisterMutation, RegisterMutationVaria
 
 export const RedeemSignInTicketDocument: Operation<RedeemSignInTicketMutation, RedeemSignInTicketMutationVariables> = {
   query: "mutation RedeemSignInTicket($ticket: String!) {\n  session: redeemSignInTicket(ticket: $ticket) {\n    token\n  }\n}",
+}
+
+export const SignOutDocument: Operation<SignOutMutation, SignOutMutationVariables> = {
+  query: "mutation SignOut {\n  signOut\n}",
 }
 
 export const EngineersDocument: Operation<EngineersQuery, EngineersQueryVariables> = {

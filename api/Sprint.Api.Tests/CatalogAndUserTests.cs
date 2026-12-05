@@ -27,8 +27,8 @@ public class UserServiceTests
         AuthResponse registered = await users.RegisterAsync(req);
         AuthResponse loggedIn = await users.LoginAsync(req);
 
-        string idFromRegister = tokens.ValidateAndGetUserId(registered.Token);
-        string idFromLogin = tokens.ValidateAndGetUserId(loggedIn.Token);
+        string idFromRegister = tokens.UserIdOf(registered.Token);
+        string idFromLogin = tokens.UserIdOf(loggedIn.Token);
         Assert.Equal(idFromRegister, idFromLogin);
     }
 
@@ -55,7 +55,7 @@ public class UserServiceTests
     {
         UserService users = NewUsers(out JwtTokenService tokens);
         AuthResponse registered = await users.RegisterAsync(new AuthRequest { Email = "a@b.c", Password = "pw123456" });
-        string id = tokens.ValidateAndGetUserId(registered.Token);
+        string id = tokens.UserIdOf(registered.Token);
 
         UserProfile profile = await users.SetDisplayNameAsync(id, "  Ada Lovelace  ");
 

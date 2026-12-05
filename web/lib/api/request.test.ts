@@ -28,6 +28,16 @@ test('a successful query returns its data and sends the bearer token', async () 
   assert.deepEqual(JSON.parse(String(api.calls[0].init?.body)), { query: 'query Me { me { email } }', variables: {} })
 })
 
+test("the browser's address goes to the API as CF-Connecting-IP, and only when known", async () => {
+  const api = answer(200, '{"data":{"me":null}}')
+
+  await graphqlRequest(me, {}, { url: 'http://api:8080', token: null, clientAddress: '203.0.113.7', fetch: api.fetch })
+  await graphqlRequest(me, {}, { url: 'http://api:8080', token: null, fetch: api.fetch })
+
+  assert.equal(new Headers(api.calls[0].init?.headers).get('cf-connecting-ip'), '203.0.113.7')
+  assert.equal(new Headers(api.calls[1].init?.headers).get('cf-connecting-ip'), null)
+})
+
 const target = (fetch: ReturnType<typeof answer>['fetch']) => ({ url: 'http://api:8080', token: 'abc.def.ghi', fetch })
 
 test('HotChocolate rejecting the token reads as unauthenticated', async () => {

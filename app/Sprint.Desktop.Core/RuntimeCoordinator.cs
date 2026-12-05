@@ -45,6 +45,7 @@ public sealed class RuntimeCoordinator
     private readonly ButtonAssignment _buttons;
     private readonly SetupLibrary? _setups;
     private readonly Acknowledgements _acknowledgements;
+    private readonly TrackMarkers? _markers;
 
     /// <summary>
     /// <paramref name="planner"/>/<paramref name="analysis"/>/<paramref name="diagnosticsLog"/> default
@@ -64,7 +65,8 @@ public sealed class RuntimeCoordinator
     /// opting into a trace age limit deletes what is already past it at once rather than at the
     /// next start. <paramref name="buttons"/> must be the instance <c>/api/state</c> reads the
     /// button waiting to be assigned from. <paramref name="acknowledgements"/> must be the instance
-    /// the dash outputs read, or Ack would take nothing down.
+    /// the dash outputs read, or Ack would take nothing down. <paramref name="markers"/> must be the
+    /// instance the lap recorder takes presses from; without it Mark this spot does nothing.
     /// </summary>
     public RuntimeCoordinator(
         IDesktopRuntime runtime,
@@ -80,7 +82,8 @@ public sealed class RuntimeCoordinator
         LapTraceRetention? traceRetention = null,
         ButtonAssignment? buttons = null,
         SetupLibrary? setups = null,
-        Acknowledgements? acknowledgements = null)
+        Acknowledgements? acknowledgements = null,
+        TrackMarkers? markers = null)
     {
         this._runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         this._planner = planner ?? new SessionPlannerService(new LocalSessionPlanStore(Path.Combine(runtime.DataRoot, "session-plans")));
@@ -103,6 +106,7 @@ public sealed class RuntimeCoordinator
         this._buttons = buttons ?? new ButtonAssignment();
         this._setups = setups;
         this._acknowledgements = acknowledgements ?? new Acknowledgements();
+        this._markers = markers;
     }
 
     public bool Execute(JsonElement command, out string error)
@@ -375,13 +379,17 @@ public sealed class RuntimeCoordinator
         return true;
     }
 
-    /// <summary>The engineer's message to the driver's wheel: <c>text</c>, and <c>targetLapSeconds</c> for a new target lap.</summary>
+    /// <summary>
+    /// The engineer's message to the driver's wheel: <c>text</c>, <c>targetLapSeconds</c> for a new
+    /// target lap and <c>targetFuelPerLapLiters</c> for a new fuel per lap.
+    /// </summary>
     private bool RadioSend(JsonElement command, out string error)
     {
         if (this._link is not { } link) { error = LinkUnavailable; return false; }
         if (!TryString(command, "text", out string text)) { error = "text is required"; return false; }
-        if (!TryOptionalDouble(command, "targetLapSeconds", out double? target, out error)) return false;
-        return link.TrySendRadio(text, target, out error);
+        if (!TryOptionalDouble(command, "targetLapSeconds", out double? lap, out error)) return false;
+        if (!TryOptionalDouble(command, "targetFuelPerLapLiters", out double? fuel, out error)) return false;
+        return link.TrySendRadio(text, lap, fuel, out error);
     }
 
     /// <summary>The driver marks the message on their wheel seen from the app, as a wheel button does.</summary>
@@ -1247,8 +1255,7 @@ public sealed class RuntimeCoordinator
                 lock (this._runtime.DevicesGate)
                     devices = [.. this._runtime.Devices];
                 ResolvedHardwareBinding? bound = HardwareBindingResolver.Resolve(run.Input, devices, this._runtime.Controls.Bindings);
-                // The Ack button runs as itself: it acknowledges the message and the dash alerts with it.
-                if (bound?.Command != SprintCommands.Acknowledge && this.AcknowledgesRadio(run.Input))
+                if (this.RadioShowing && RadioRules.TakesPress(run.Input.Input, bound?.Command))
                     this._link?.AcknowledgeRadio();
                 else if (bound is not null)
                     this.RunButton(bound.Command, bound.DeviceId is { } id ? this.DeviceById(id) : null);
@@ -1256,18 +1263,12 @@ public sealed class RuntimeCoordinator
         }
     }
 
-    /// <summary>
-    /// While the engineer's message is on the driver's wheel, any wheel button acknowledges it
-    /// instead of running what it is bound to (the game still gets the press); the Ack button runs
-    /// as itself, which acknowledges the message as well. Encoders do not.
-    /// </summary>
-    private bool AcknowledgesRadio(HardwareInputEvent input) =>
-        input.Input.StartsWith("button:", StringComparison.Ordinal)
-        && this._link?.State is { Role: PeerRole.Driver, Radio.Showing: not null };
+    /// <summary>Whether the engineer's message is on the driver's wheel now, so a button press may be taken for it (<see cref="RadioRules.TakesPress"/>).</summary>
+    private bool RadioShowing => this._link?.State is { Role: PeerRole.Driver, Radio.Showing: not null };
 
     /// <summary>
-    /// Runs a bound function. The app functions (Ack, the HUD) never look at a dash; only the page
-    /// functions resolve the dash the device shows.
+    /// Runs a bound function. The app functions (Ack, the HUD, Mark this spot) never look at a dash;
+    /// only the page functions resolve the dash the device shows.
     /// </summary>
     private void RunButton(string command, SavedDevice? device)
     {
@@ -1278,6 +1279,9 @@ public sealed class RuntimeCoordinator
                 return;
             case SprintCommands.CompareHudToggle:
                 this._liveCompare.SetHudOpen(!this._liveCompare.HudOpen, out _);
+                return;
+            case SprintCommands.MarkSpot:
+                this._markers?.Press();
                 return;
         }
 

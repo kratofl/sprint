@@ -18,10 +18,12 @@ public sealed record IndexedSetupFile(
     [property: JsonPropertyName("vehicle")] string? VehicleDescriptor);
 
 /// <summary>One stored version of a setup file, without its values: those stay in its snapshot.</summary>
+/// <param name="HasOriginal">Whether its snapshot keeps the file the game wrote (<see cref="SetupSnapshot.Original"/>), for export.</param>
 public sealed record IndexedSetupVersion(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("sourceId")] string SourceId,
-    [property: JsonPropertyName("sourceLastWriteUtc")] DateTimeOffset SourceLastWriteUtc);
+    [property: JsonPropertyName("sourceLastWriteUtc")] DateTimeOffset SourceLastWriteUtc,
+    [property: JsonPropertyName("hasOriginal")] bool HasOriginal);
 
 /// <summary>What <see cref="SetupIndex"/> keeps: every setup file of the last look and every stored version.</summary>
 public sealed record SetupIndexContent(

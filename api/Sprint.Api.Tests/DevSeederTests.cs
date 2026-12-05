@@ -49,7 +49,7 @@ public class DevSeederTests
         await new DevSeeder(db, hasher).SeedAsync();
 
         AuthResponse login = await users.LoginAsync(AdminLogin);
-        UserProfile? profile = await users.GetProfileAsync(tokens.ValidateAndGetUserId(login.Token));
+        UserProfile? profile = await users.GetProfileAsync(tokens.UserIdOf(login.Token));
         Assert.True(profile?.IsAdmin);
     }
 
