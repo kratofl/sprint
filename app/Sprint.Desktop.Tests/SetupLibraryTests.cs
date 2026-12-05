@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Sprint.Desktop.Api.Games;
 using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Features.Setup;
@@ -181,7 +180,7 @@ public sealed class SetupLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task A_setup_saved_in_the_game_is_seen_without_asking()
+    public void A_setup_saved_in_the_game_is_seen_without_asking()
     {
         this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
         SetupLibrary library = this.Library();
@@ -191,13 +190,11 @@ public sealed class SetupLibraryTests : IDisposable
         watcher.Follow();
 
         this.Write("Spa", "Quali", Svm(31, "-0.9 deg"), new DateTime(2026, 10, 29, 9, 0, 0, DateTimeKind.Utc));
-        Stopwatch waited = Stopwatch.StartNew();
-        while (library.Revision == seen && waited.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            await Task.Delay(20);
-        }
+        // Waits on this thread rather than awaiting: while this test awaited, Rgb565Tests'
+        // per-thread allocation check failed now and then on xUnit's shared worker threads.
+        bool looked = SpinWait.SpinUntil(() => library.Revision != seen, TimeSpan.FromSeconds(10));
 
-        Assert.True(library.Revision > seen, "the watcher never looked at the folder");
+        Assert.True(looked, "the watcher never looked at the folder");
         Assert.Equal(["Quali", "Race v3"], library.List().Select(setup => setup.Name));
     }
 
