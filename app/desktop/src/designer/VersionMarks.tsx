@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type PointerEvent } from 'react'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 import { cellAt, layoutRect, type DashLayout, type DashWidget, type GridSpan } from '@sprint/dashboard'
-import { widgetName, type GridRect } from '../views/DashesDomain'
+import { rectsIntersect, widgetName, type GridRect } from '../views/DashesDomain'
 
 /** What a picked scope's own version does on the page the designer shows (variants.ts `scopeView`). */
 export type VersionMarksData = {
@@ -23,7 +23,8 @@ export type VersionMarksData = {
 
 /**
  * The version's marks over the designer's canvas, at the canvas size: an inherited widget the
- * version removed as a dashed ghost with "Bring back", a blue dot on each widget of its own, and an
+ * version removed as a dashed ghost with "Bring back" (only where its cells are still free — a ghost
+ * is opaque and would hide a widget drawn there), a blue dot on each widget of its own, and an
  * amber edge round each inherited widget that doesn't fit, with a bar to place it or leave it out.
  * "Place it" carries the widget with the pointer; a click on free cells puts it there, Esc lets go.
  */
@@ -72,7 +73,9 @@ export function VersionMarks({
 
   return (
     <div className="designer-version" style={{ width, height }}>
-      {data.removed.map((widget) => (
+      {data.removed
+        .filter((ghost) => !widgets.some((widget) => rectsIntersect(widget, ghost)))
+        .map((widget) => (
         <div key={`removed:${widget.id}`} className="designer-version-removed" style={box(widget)}>
           <span className="designer-version-removed-name">{`${widgetName(widget)} · removed`}</span>
           <button type="button" className="button small subtle" title={`Show it as in ${data.inheritedName} again`} onClick={() => data.onBringBack(widget.id)}>
