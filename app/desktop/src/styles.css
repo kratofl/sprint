@@ -2133,11 +2133,98 @@ button.titlebar-path-crumb:hover {
   line-height: 16px;
 }
 
-/* Loading: stable placeholder geometry, no shimmer/pulse animation. */
+/* Loading: stable placeholder geometry, no shimmer/pulse animation. `.skeleton` fills a whole
+   area (a chart); the shapes below draw a page's own layout (shell/Skeleton.tsx). */
 .skeleton {
   border-color: transparent;
   background: var(--subtle-selected);
   color: transparent;
+}
+
+.skeleton-bar,
+.skeleton-dot,
+.skeleton-box {
+  display: inline-block;
+  flex: none;
+  max-width: 100%;
+  border-radius: var(--radius-control-small);
+  background: var(--subtle-selected);
+}
+
+.skeleton-bar {
+  height: 10px;
+}
+
+.skeleton-bar.title {
+  height: 14px;
+}
+
+.skeleton-bar.figure {
+  height: 28px;
+}
+
+.skeleton-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+}
+
+.skeleton-dot.large {
+  width: 32px;
+  height: 32px;
+}
+
+.skeleton-box {
+  border-radius: var(--radius-control);
+}
+
+.skeleton-tools {
+  flex-wrap: nowrap;
+}
+
+/* A chart still loading: its plate with four gridlines, no line drawn yet. */
+.skeleton-chart {
+  border-radius: var(--radius-control);
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--divider) calc(25% - 1px) 25%),
+    var(--layer);
+}
+
+/* Lines of text stacked as the real ones would be (a name over its detail). */
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.skeleton-list-body {
+  padding: 0 16px 8px;
+}
+
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.skeleton-row-name {
+  display: flex;
+  flex: 2;
+  min-width: 0;
+}
+
+.skeleton-row-column {
+  display: flex;
+  flex: 1;
+  min-width: 0;
 }
 
 /* ── ContentDialog (shell/ContentDialog.tsx renders this markup) ─────────────

@@ -24,6 +24,7 @@ import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import { FriendBadge, shortDay } from './OnTrackPages'
 import { sameLap } from './OnTrackLaps'
 import { useLapTrace } from './useLapTrace'
+import { SkeletonChartCard } from '../shell/Skeleton'
 import { trackTurns } from './trackTurns'
 
 /**
@@ -87,7 +88,7 @@ export function LapPage({
       />
       {notices}
       {lapTrace.kind === 'loading' || lapTrace.kind === 'none' ? (
-        <div className="card skeleton analysis-card-skeleton" />
+        <SkeletonChartCard height="280px" />
       ) : lapTrace.kind === 'unavailable' ? (
         <div className="card">
           <p className="list-card-empty">This lap’s line could not be read.</p>

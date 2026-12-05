@@ -26,6 +26,7 @@ import {
 import type { Corner, LapKey } from './OnTrackLaps'
 import { useLapTrace } from './useLapTrace'
 import type { TraceState } from './useLapTrace'
+import { SkeletonChartCard } from '../shell/Skeleton'
 // The chart stack's styles (.analysis-chart-*) live with Analysis, its first user.
 import './AnalysisView.css'
 
@@ -141,7 +142,7 @@ function GainBody({
   referenceTrace: TraceState
   referenceName: string
 }) {
-  if (lapTrace.kind === 'loading' || referenceTrace.kind === 'loading') return <div className="skeleton ontrack-chart-skeleton" />
+  if (lapTrace.kind === 'loading' || referenceTrace.kind === 'loading') return <div className="skeleton-chart ontrack-chart-skeleton" aria-hidden="true" />
   if (lapTrace.kind !== 'ready' || referenceTrace.kind !== 'ready') return <p className="list-card-empty">This lap’s line could not be read.</p>
   const gained = timeGained(lapTrace.trace, referenceTrace.trace)
   if (gained === null) return <p className="list-card-empty">Time along the lap was not recorded on one of these laps.</p>
@@ -228,8 +229,8 @@ function CompareBody({ first, second, firstTrace, secondTrace }: { first: Corpus
   if (firstTrace.kind === 'loading' || secondTrace.kind === 'loading') {
     return (
       <div className="ontrack-two">
-        <div className="card skeleton ontrack-chart-card-skeleton" />
-        <div className="card skeleton ontrack-chart-card-skeleton" />
+        <SkeletonChartCard height="180px" />
+        <SkeletonChartCard height="180px" />
       </div>
     )
   }

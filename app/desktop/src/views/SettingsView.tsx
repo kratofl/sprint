@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../shell/ContentDialog'
 import { InlineName } from '../shell/InlineName'
 import { Explorer, ExplorerGroup, ExplorerRow } from '../shell/Explorer'
 import { PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonBox, SkeletonPage } from '../shell/Skeleton'
 import { platform } from '../platform'
 import { ProgressRing, RingGauge } from '../shell/ProgressRing'
 import { Status, type StatusTone } from '../shell/Status'
@@ -60,12 +61,25 @@ export function SettingsView({
 
   if (runtime.kind === 'loading') {
     return (
-      <div className="settings">
+      <SkeletonPage className="settings">
         <PageHeader title="Settings" />
-        <div className="card skeleton settings-driver-skeleton" />
-        <div className="card skeleton settings-list-skeleton" />
-        <div className="card skeleton settings-list-skeleton" />
-      </div>
+        <h2 className="settings-sub-title">Driver</h2>
+        <section className="card settings-driver">
+          <span className="settings-driver-avatar" />
+          <span className="skeleton-stack settings-driver-text">
+            <SkeletonBar width="180px" size="title" />
+            <SkeletonBar width="260px" />
+          </span>
+          <SkeletonBox width="56px" height="40px" />
+        </section>
+        {/* The sections are known before the state is: only where each stands now waits for it. */}
+        <SettingsExplorer
+          sections={SECTIONS.filter((candidate) => candidate.id !== 'storage' && candidate.id !== 'web')}
+          shown="driver"
+          value={NO_VALUES}
+          onOpen={setSection}
+        />
+      </SkeletonPage>
     )
   }
 
@@ -106,6 +120,9 @@ export function SettingsView({
     </div>
   )
 }
+
+/** Where each section stands, before the state says. */
+const NO_VALUES: Record<SettingsSection, string | undefined> = { driver: undefined, general: undefined, colours: undefined, appearance: undefined, updates: undefined, storage: undefined, web: undefined }
 
 /** The sections, each a page; Storage only once the host reports it, Account & sync only with Sprint web on. */
 type SettingsSection = 'driver' | 'general' | 'colours' | 'appearance' | 'updates' | 'storage' | 'web'

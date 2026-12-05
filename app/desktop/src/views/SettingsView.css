@@ -74,10 +74,6 @@
   text-align: center;
 }
 
-.settings-driver-skeleton {
-  height: 82px;
-}
-
 /* ── Grouped list ─────────────────────────────────────────────────────────── */
 
 .settings-list-title {
@@ -133,10 +129,6 @@
   color: var(--label-secondary);
   font-size: 12px;
   line-height: 16px;
-}
-
-.settings-list-skeleton {
-  height: 150px;
 }
 
 /* ── Setting card (the dash designer's Settings section) ──────────────────── */

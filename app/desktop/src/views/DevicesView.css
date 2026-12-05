@@ -54,10 +54,6 @@
   gap: 12px;
 }
 
-.devices-tile-skeleton {
-  height: 240px;
-}
-
 .devices-name {
   overflow: hidden;
   font-weight: 600;
@@ -112,8 +108,7 @@
 
 /* A tile is a thing to open, so it keeps its framed box where the page flattens cards into
    sections (styles.css). Dashes' tiles share it. */
-.card.devices-tile,
-.card.skeleton.devices-tile-skeleton {
+.card.devices-tile {
   border: 1px solid var(--card-stroke);
   border-radius: var(--radius-card);
   background: var(--surface);

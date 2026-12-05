@@ -4,6 +4,7 @@ import { Popover } from '../shell/Menu'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { viewLabel } from '../shell/nav'
 import { PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonDot, SkeletonListCard } from '../shell/Skeleton'
 import { formatLapSeconds, fuelText } from './AnalysisDomain'
 import { TABS, compareBlocks, dateTime, differenceCounts, drivenRows, lapsLine, searchSetups, sheetBlocks, shortDate, tyresLine } from './SetupsDomain'
 import type { SetupDriven, SetupItem, SetupRef, SetupSheet, SetupTab, SetupTagValue, TagSetup } from './SetupsDomain'
@@ -93,8 +94,14 @@ export function SetupPage({
       {notice}
       {state.kind === 'loading' ? (
         <>
-          <div className="card skeleton setups-head-skeleton" />
-          <div className="card skeleton setups-list-skeleton" />
+          <div className="setups-head" aria-busy="true" aria-label="Loading">
+            <SkeletonDot size="large" />
+            <span className="skeleton-stack setups-head-main">
+              <SkeletonBar width="240px" size="title" />
+              <SkeletonBar width="320px" />
+            </span>
+          </div>
+          <SkeletonListCard rows={8} columns={2} />
         </>
       ) : state.kind === 'missing' ? (
         <div className="card setups-empty">
@@ -308,7 +315,9 @@ export function ComparePage({
       </div>
 
       {a.kind === 'loading' || b.kind === 'loading' ? (
-        <div className="card skeleton setups-list-skeleton" />
+        <div aria-busy="true" aria-label="Loading">
+          <SkeletonListCard rows={8} columns={2} />
+        </div>
       ) : a.kind !== 'ready' || b.kind !== 'ready' ? (
         <div className="card setups-empty">
           <div className="empty-state">

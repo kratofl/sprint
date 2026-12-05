@@ -6,6 +6,7 @@ import { bridge, type ButtonState, type DashCategoryLists, type DashRefitLosses,
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog } from '../shell/ContentDialog'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonPage, SkeletonTools, skeletonWidth } from '../shell/Skeleton'
 import { ListTools } from '../shell/ListTools'
 import { usePageUp } from '../shell/pageUp'
 import {
@@ -155,14 +156,28 @@ export function DashesView({
 
   if (state === null || layouts === null) {
     return (
-      <div className="devices dashes">
+      <SkeletonPage className="devices dashes">
         <PageHeader title="Dashes" />
-        <div className="devices-grid">
-          <div className="card skeleton dashes-tile-skeleton" />
-          <div className="card skeleton dashes-tile-skeleton" />
-          <div className="card skeleton dashes-tile-skeleton" />
-        </div>
-      </div>
+        <SkeletonTools search={false} segmented />
+        <section className="devices-group">
+          <div className="devices-group-title">
+            <SkeletonBar width="64px" size="title" />
+          </div>
+          <div className="devices-grid">
+            {[0, 1, 2].map((index) => (
+              <div key={index} className="card dashes-tile">
+                <span className="dashes-tile-picture" />
+                <span className="devices-tile-text">
+                  <span className="skeleton-stack">
+                    <SkeletonBar width={skeletonWidth(index)} size="title" />
+                    <SkeletonBar width={skeletonWidth(index + 3, 0.7)} />
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </SkeletonPage>
     )
   }
 

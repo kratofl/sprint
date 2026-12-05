@@ -67,6 +67,7 @@ drops them.
 | `version=<x.y.z>` | The version the status bar shows; `readme-shots.mjs` passes the latest release tag. Default: the sample's |
 | `update=1` | Reports an available update (Settings dot + the toolbar's update button); also `downloading`, `installing`, `checking`, `idle`, `failed`, `unsupported` |
 | `splash=1` | The launch splash window instead of the app (open it at `--size 440,300`) |
+| `loading=1` | Nothing arrives: the state, the setups and lap traces stay pending, so every page shows its loading skeleton |
 | `frame=none` | Drops the live telemetry frame; dash previews render their no-data state |
 | `telemetry=unsupported` | The LMU source reports `Unsupported` with no frame, as on a Mac. The Overview's game card reads "Not supported here", the status bar's game link says so too, and Help's Checks give the reason |
 | `import=offer` | The startup results scan finds four sessions, so the import prompt opens; otherwise every scan finds nothing new |

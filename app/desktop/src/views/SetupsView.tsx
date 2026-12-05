@@ -20,6 +20,7 @@ import {
   toggleFilter,
 } from './SetupsDomain'
 import type { SetupCar, SetupCircuit, SetupFilters, SetupItem, SetupRef, SetupSort, SetupsPage, TagSetup } from './SetupsDomain'
+import { BrowseSkeleton } from './BrowseSkeleton'
 import { ClassTag, Flag, MakerLogo } from './CarBadges'
 import { classTone } from '../carMarks'
 import { classSections } from './AnalysisBrowseDomain'
@@ -108,7 +109,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   }
 
   return (
-    <div className="setups-page">
+    <div className="setups-page" aria-busy={library.kind === 'loading'}>
       <PageHeader title="Setups">
         <button type="button" className="button" disabled={setups.length < 2} onClick={() => openCompare(null)}>
           <GitCompareArrows /> Compare…
@@ -117,7 +118,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
       {library.kind === 'loading' ? (
         <>
           {errorBar}
-          <div className="card skeleton setups-list-skeleton" />
+          <BrowseSkeleton chips={FILTERS.length} />
         </>
       ) : library.kind === 'unavailable' ? (
         <div className="card setups-empty">

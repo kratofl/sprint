@@ -10,6 +10,7 @@ import { ListTools, type SortOption } from '../shell/ListTools'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { viewLabel } from '../shell/nav'
 import { usePageUp } from '../shell/pageUp'
+import { SkeletonListCard, SkeletonPage, SkeletonTools } from '../shell/Skeleton'
 import { Status } from '../shell/Status'
 import { SuggestBox } from '../shell/SuggestBox'
 import { Switch } from '../shell/Switch'
@@ -148,10 +149,12 @@ export function SessionPlannerView({
 
   if (runtime.kind === 'loading') {
     return (
-      <div className="planner-page">
+      <SkeletonPage className="planner-page">
         <PageHeader title="Session planner" />
-        <div className="card skeleton planner-card-skeleton" />
-      </div>
+        <SkeletonTools chips={PLAN_FILTERS.length} />
+        <SkeletonListCard rows={2} columns={4} />
+        <SkeletonListCard rows={1} columns={4} offset={2} />
+      </SkeletonPage>
     )
   }
 
@@ -788,7 +791,7 @@ function PracticeCard({ fuel, practice }: { fuel: RaceFuelEstimate | null; pract
         {practice && <span className="muted tabular">{practice.laps === 1 ? '1 lap' : `${practice.laps} laps`}</span>}
       </div>
       {practice === undefined ? (
-        <div className="planner-session-figure planner-figure-skeleton skeleton" />
+        <div className="planner-session-figure skeleton-chart" aria-hidden="true" />
       ) : practice === null ? (
         <p className="muted planner-session-empty">No practice here yet. Every lap you drive with this car at this track shows up here.</p>
       ) : (

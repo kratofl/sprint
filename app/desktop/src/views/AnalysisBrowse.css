@@ -245,3 +245,35 @@
   color: var(--label);
   font-weight: 600;
 }
+
+/* The panes while the list loads (BrowseSkeleton.tsx): the same grid, placeholder rows. */
+.skeleton-browse-section {
+  padding-bottom: 6px;
+}
+
+.skeleton-browse-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 8px 16px 0 12px;
+}
+
+.skeleton-browse .browse-cars .skeleton-row {
+  padding: 0 16px 0 20px;
+}
+
+.skeleton-browse .browse-detail .skeleton-browse-head {
+  padding-left: 0;
+}
+
+.skeleton-browse .browse-detail .skeleton-row {
+  padding-right: 20px;
+}
+
+.skeleton-browse-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+}

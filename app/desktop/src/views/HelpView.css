@@ -32,14 +32,6 @@
   line-height: 16px;
 }
 
-.help-checks-skeleton {
-  height: 160px;
-}
-
-.help-logs-skeleton {
-  height: 280px;
-}
-
 /* ── Checks ───────────────────────────────────────────────────────────────── */
 
 .card.help-checks {
@@ -119,12 +111,6 @@
 
 .help-log-search {
   width: 160px;
-}
-
-.help-log-skeleton {
-  height: 96px;
-  margin: 0 16px 12px;
-  border-radius: var(--radius-control);
 }
 
 .help-inset {
