@@ -41,13 +41,20 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         List<SetupSnapshot> snapshots = new List<SetupSnapshot>();
         foreach (string file in Directory.EnumerateFiles(this._root, "*.json"))
         {
-            if (this.Load(file) is { Id.Length: > 0 } snapshot)
+            if (this.Read(file) is { Id.Length: > 0 } snapshot)
             {
                 snapshots.Add(snapshot);
             }
         }
 
         return snapshots;
+    }
+
+    public SetupSnapshot? Load(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        string path = this.PathOf(id);
+        return File.Exists(path) && this.Read(path) is { } snapshot && snapshot.Id == id ? snapshot : null;
     }
 
     public void Save(SetupSnapshot snapshot)
@@ -60,7 +67,7 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
                 nameof(snapshot));
         }
 
-        string path = Path.Combine(this._root, SafeFileName(snapshot.Id) + ".json");
+        string path = this.PathOf(snapshot.Id);
         try
         {
             AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, snapshot, JsonOptions));
@@ -71,7 +78,9 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         }
     }
 
-    private SetupSnapshot? Load(string path)
+    private string PathOf(string id) => Path.Combine(this._root, SafeFileName(id) + ".json");
+
+    private SetupSnapshot? Read(string path)
     {
         try
         {

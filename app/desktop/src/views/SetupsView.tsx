@@ -38,13 +38,16 @@ import './AnalysisBrowse.css'
  * picked car's tracks on the right), one setup opened from it with its versions, and two setups
  * compared (SetupsPages.tsx), both with the toolbar's path back to the list. Which page is open,
  * the filters and the sort are the only local state; the list is fetched again each time it is
- * shown and after each tag.
+ * shown, after each tag, and when the game saved, changed or deleted a setup (`revision`).
  */
-export function SetupsView({ send }: { send: (command: SprintCommand) => Promise<void> }) {
+export function SetupsView({ send, revision }: { send: (command: SprintCommand) => Promise<void>; revision: number }) {
   const [page, setPage] = useState<SetupsPage>(LIST_PAGE)
   const [shown, setShown] = useState(0)
   const [tagError, setTagError] = useState<string | null>(null)
-  const library = useSetupLibrary(shown)
+  // Both only ever count up, so their sum moves whenever either does: the list (and an open
+  // setup) is fetched again on a visit, a tag or a change in the game.
+  const refresh = shown + revision
+  const library = useSetupLibrary(refresh)
   usePageUp(page.kind === 'list' ? null : 'All setups', () => toList())
   const setups = library.kind === 'ready' ? library.setups : []
 
@@ -81,7 +84,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
       <SetupPage
         setup={page.setup}
         name={setups.find((item) => item.id === page.setup.id)?.name ?? 'Setup'}
-        refresh={shown}
+        refresh={refresh}
         notice={errorBar}
         onTag={tag}
         canCompare={setups.length > 1}
@@ -102,6 +105,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
         first={page.first}
         second={page.second}
         setups={setups}
+        refresh={refresh}
         onBack={toList}
         onPick={(first, second) => setPage({ kind: 'compare', first, second })}
       />

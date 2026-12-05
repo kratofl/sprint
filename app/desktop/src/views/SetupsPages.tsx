@@ -278,19 +278,22 @@ export function ComparePage({
   first,
   second,
   setups,
+  refresh,
   onBack,
   onPick,
 }: {
   first: SetupRef
   second: SetupRef
   setups: SetupItem[]
+  /** Changes when the setups should be read again: a setup saved or changed in the game. */
+  refresh: number
   onBack: () => void
   onPick: (first: SetupRef, second: SetupRef) => void
 }) {
   const [tab, setTab] = useState<SetupTab>('Suspension')
   const [onlyDifferences, setOnlyDifferences] = useState(true)
-  const a = useSetupSheet(first)
-  const b = useSetupSheet(second)
+  const a = useSetupSheet(first, refresh)
+  const b = useSetupSheet(second, refresh)
   const drivenA = useSetupDriven(first.id)
   const drivenB = useSetupDriven(second.id)
 

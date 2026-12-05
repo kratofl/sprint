@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Sprint.Desktop.Api.Games;
 using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Features.Setup;
@@ -139,6 +140,87 @@ public sealed class SetupLibraryTests : IDisposable
     }
 
     [Fact]
+    public void A_restart_reads_only_the_setups_the_game_changed()
+    {
+        string changed = this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        this.Write("Spa", "Quali", Svm(31, "-0.9 deg"), new DateTime(2026, 10, 27, 9, 0, 0, DateTimeKind.Utc));
+        IReadOnlyList<SetupListItem> before = this.Library(indexed: true).List();
+
+        File.WriteAllText(changed, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(changed, new DateTime(2026, 10, 30, 19, 12, 0, DateTimeKind.Utc));
+        CountingRepository repository = new(new LmuSetupRepository(Path.Combine(this._root, "game")));
+        SetupLibrary restarted = this.Library(indexed: true, repository: repository);
+
+        IReadOnlyList<SetupListItem> after = restarted.List();
+
+        Assert.Equal(1, repository.Reads);
+        Assert.Equal([("Race v3", 2), ("Quali", 1)], after.Select(setup => (setup.Name, setup.Versions)));
+        Assert.Equal(before[1], after[1]);
+        // The unchanged setup's values and the changed one's old version come from the stored versions.
+        Assert.Equal("-0.9 deg", Camber(restarted.Sheet(after[1].Id)!));
+        SetupSheet now = restarted.Sheet(after[0].Id)!;
+        Assert.Equal("-1.0 deg", Camber(restarted.Sheet(after[0].Id, now.Versions[1].Id)!));
+        Assert.Equal(1, repository.Reads);
+    }
+
+    [Fact]
+    public void Only_a_look_that_finds_a_change_moves_the_revision()
+    {
+        string path = this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+        library.List();
+        long seen = library.Revision;
+
+        library.Look();
+        Assert.Equal(seen, library.Revision);
+
+        File.WriteAllText(path, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 10, 30, 19, 12, 0, DateTimeKind.Utc));
+        library.Look();
+        Assert.Equal(seen + 1, library.Revision);
+    }
+
+    [Fact]
+    public async Task A_setup_saved_in_the_game_is_seen_without_asking()
+    {
+        this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+        library.List();
+        long seen = library.Revision;
+        using SetupWatcher watcher = new(library, settle: TimeSpan.FromMilliseconds(50));
+        watcher.Follow();
+
+        this.Write("Spa", "Quali", Svm(31, "-0.9 deg"), new DateTime(2026, 10, 29, 9, 0, 0, DateTimeKind.Utc));
+        Stopwatch waited = Stopwatch.StartNew();
+        while (library.Revision == seen && waited.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.True(library.Revision > seen, "the watcher never looked at the folder");
+        Assert.Equal(["Quali", "Race v3"], library.List().Select(setup => setup.Name));
+    }
+
+    [Fact]
+    public void An_unreadable_index_is_rebuilt_from_the_stored_versions()
+    {
+        string path = this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library(indexed: true);
+        library.List();
+        File.WriteAllText(path, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 10, 30, 19, 12, 0, DateTimeKind.Utc));
+        library.List();
+        File.WriteAllText(Path.Combine(this._root, "setup-index.json"), "{ not an index");
+
+        SetupLibrary rebuilt = this.Library(indexed: true);
+        SetupListItem setup = Assert.Single(rebuilt.List());
+
+        Assert.Equal(2, setup.Versions);
+        SetupSheet now = rebuilt.Sheet(setup.Id)!;
+        Assert.Equal(["-1.2 deg", "-1.0 deg"], now.Versions.Select(version => Camber(rebuilt.Sheet(setup.Id, version.Id)!)));
+    }
+
+    [Fact]
     public void Saving_the_same_contents_again_is_not_a_new_version()
     {
         string path = this.Write("Spa", "Quali", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
@@ -213,11 +295,14 @@ public sealed class SetupLibraryTests : IDisposable
 
     private static string Camber(SetupSheet sheet) => sheet.Readings.Single(reading => reading.Label == "Camber").Display;
 
-    private SetupLibrary Library(bool withTags = false) =>
+    /// <param name="indexed">Whether the library keeps its index in the test folder, as the app does.</param>
+    /// <param name="repository">The game's setups; the test folder's by default.</param>
+    private SetupLibrary Library(bool withTags = false, bool indexed = false, ISetupRepository? repository = null) =>
         new(
-            new SetupGame(new LmuSetupRepository(Path.Combine(this._root, "game"))),
+            new SetupGame(repository ?? new LmuSetupRepository(Path.Combine(this._root, "game"))),
             new LocalSetupSnapshotStore(Path.Combine(this._root, "versions")),
-            tags: withTags ? new SetupTags(Path.Combine(this._root, "setup-tags.json")) : null);
+            tags: withTags ? new SetupTags(Path.Combine(this._root, "setup-tags.json")) : null,
+            index: indexed ? new SetupIndex(Path.Combine(this._root, "setup-index.json")) : null);
 
     private string Write(string track, string name, string content, DateTime lastWriteUtc)
     {
@@ -227,6 +312,28 @@ public sealed class SetupLibraryTests : IDisposable
         File.WriteAllText(path, content);
         File.SetLastWriteTimeUtc(path, lastWriteUtc);
         return path;
+    }
+
+    /// <summary>A setup folder that counts how many setup files were read.</summary>
+    private sealed class CountingRepository(ISetupRepository inner) : ISetupRepository
+    {
+        public int Reads { get; private set; }
+
+        public string? WatchRoot => inner.WatchRoot;
+
+        public IReadOnlyList<GameSetupInfo> ListSetups() => inner.ListSetups();
+
+        public GameSetupSnapshot? Read(GameSetupInfo setup)
+        {
+            this.Reads++;
+            return inner.Read(setup);
+        }
+
+        public GameSetupReading? Describe(GameSetupValue value) => inner.Describe(value);
+
+        public GameSetupVehicle DescribeVehicle(string vehicleDescriptor) => inner.DescribeVehicle(vehicleDescriptor);
+
+        public string TrackName(string track) => inner.TrackName(track);
     }
 
     /// <summary>A game that stores setups and nothing else.</summary>

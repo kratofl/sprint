@@ -98,7 +98,7 @@ export function ViewRouter({
     case 'Devices':
       return <DevicesView runtime={runtime} send={send} focusDeviceId={focus?.view === 'Devices' ? focus.deviceId : undefined} />
     case 'Setups':
-      return <SetupsView send={send} />
+      return <SetupsView send={send} revision={runtime.kind === 'ready' ? runtime.sprint.setupsRevision : 0} />
     case 'RaceEngineer':
       return <RaceEngineerView runtime={runtime} send={send} />
     case 'Settings':
