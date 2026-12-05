@@ -279,51 +279,6 @@
   font: 600 20px/28px var(--font-display);
 }
 
-/* ── Updates: the check button ────────────────────────────────────────────── */
-
-/* While Sprint checks, the download's ring stands empty around the button (fading in and out)
-   and the icon turns once: a finite animation, set off by the check, never a loop. */
-.settings-check {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
-
-.settings-check > * {
-  grid-area: 1 / 1;
-}
-
-.settings-check .progress-ring-gauge {
-  opacity: 0;
-  transition: opacity 200ms ease-out;
-}
-
-.settings-check.checking .progress-ring-gauge {
-  opacity: 1;
-}
-
-.settings-check.checking .icon-button svg {
-  animation: settings-check-turn 600ms ease-out;
-}
-
-@keyframes settings-check-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-check .progress-ring-gauge {
-    transition: none;
-  }
-
-  .settings-check.checking .icon-button svg {
-    animation: none;
-  }
-}
-
 /* The section rows in the explorer (SettingsView.tsx `SECTIONS`). */
 .settings-explorer-icon {
   width: 16px;

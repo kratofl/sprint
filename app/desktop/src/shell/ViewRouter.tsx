@@ -49,6 +49,7 @@ export function ViewRouter({
   onImportResults,
   onSetUpCloud,
   updateStatus,
+  onCheckUpdates,
 }: {
   view: AppView
   focus: NavigationTarget | null
@@ -61,6 +62,8 @@ export function ViewRouter({
   onSetUpCloud: () => void
   /** Where the self-update stands (App.tsx follows it), for Settings. */
   updateStatus: UpdateStatus
+  /** The driver's own update check: it answers with a toast whatever it finds (App.tsx). */
+  onCheckUpdates: () => void
 }) {
   switch (view) {
     case 'Home':
@@ -102,7 +105,7 @@ export function ViewRouter({
     case 'RaceEngineer':
       return <RaceEngineerView runtime={runtime} send={send} />
     case 'Settings':
-      return <SettingsView runtime={runtime} send={send} onSetUpCloud={onSetUpCloud} updateStatus={updateStatus} />
+      return <SettingsView runtime={runtime} send={send} onSetUpCloud={onSetUpCloud} updateStatus={updateStatus} onCheckUpdates={onCheckUpdates} />
     case 'Help':
       return <HelpView runtime={runtime} send={send} onNavigate={onNavigate} onOpenItem={onOpenItem} />
   }

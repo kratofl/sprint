@@ -1,11 +1,10 @@
 import type { ReactNode, Ref } from 'react'
 
 /**
- * The ring itself, `size` px across: a track, and filled to `percent` when there is one (null
- * draws the bare track, as Settings does around its check button while it checks). Decorative;
- * whatever shows it carries the words.
+ * The ring itself, `size` px across: a track filled to `percent`. Decorative; whatever shows it
+ * carries the words.
  */
-export function RingGauge({ size, percent }: { size: number; percent: number | null }) {
+function RingGauge({ size, percent }: { size: number; percent: number }) {
   const centre = size / 2
   // Room for the 2px stroke inside the box.
   const radius = centre - 1.5
@@ -13,7 +12,7 @@ export function RingGauge({ size, percent }: { size: number; percent: number | n
   return (
     <svg className="progress-ring-gauge" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <circle className="progress-ring-track" cx={centre} cy={centre} r={radius} />
-      {percent !== null && <circle className="progress-ring-fill" cx={centre} cy={centre} r={radius} strokeDasharray={length} strokeDashoffset={length * (1 - percent / 100)} />}
+      <circle className="progress-ring-fill" cx={centre} cy={centre} r={radius} strokeDasharray={length} strokeDashoffset={length * (1 - percent / 100)} />
     </svg>
   )
 }

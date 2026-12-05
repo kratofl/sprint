@@ -118,7 +118,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   }, [send])
 
   // The main process checks at launch and every hour after; an update on offer shows as the
-  // toolbar's update button, not a toast. A check the driver asked for from the palette also
+  // toolbar's update button, not a toast. A check the driver asked for (the palette, Settings) also
   // answers "up to date" or "couldn't check", and an install the driver started says when it
   // failed; a background check never nags.
   const manualCheck = useRef(false)
@@ -331,6 +331,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
                     onImportResults={importResults}
                     onSetUpCloud={openSetup}
                     updateStatus={updateStatus}
+                    onCheckUpdates={checkForUpdates}
                   />
                 )}
                 </DashColoursContext>
