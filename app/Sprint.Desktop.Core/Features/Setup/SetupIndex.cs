@@ -44,7 +44,13 @@ public sealed class SetupIndex
     /// <summary>The layout this build writes; any other is rebuilt rather than read.</summary>
     public const int CurrentFormat = 1;
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
+    // A file that parses but lacks a field fails to read (and so is rebuilt) instead of handing
+    // the library nulls its non-nullable records promise never to hold.
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
 
     private readonly string _path;
     private readonly ILog _log;
@@ -81,7 +87,7 @@ public sealed class SetupIndex
         }
     }
 
-    /// <summary>Replaces the stored index. A failed write is logged: the next look rebuilds what it lacks.</summary>
+    /// <summary>Replaces the stored index. A failed write is only logged: the next start then reads more files.</summary>
     public void Save(SetupIndexContent content)
     {
         ArgumentNullException.ThrowIfNull(content);

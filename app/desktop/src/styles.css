@@ -1240,7 +1240,7 @@ button.titlebar-path-crumb:hover {
 
 /* Inside the page, cards are sections: a hairline over each instead of a framed box, so the page
    reads as one sheet. Dialogs and flyouts raised from the page keep their own shape. At the weight
-   of .card alone, so a card's own state (.skeleton, a tile's hover) still wins. */
+   of .card alone, so a card's own state (a tile's hover) still wins. */
 :where(.content) .card:where(:not(.content-dialog *, .menu-flyout *)) {
   border-width: 1px 0 0;
   border-color: var(--divider);
@@ -2133,14 +2133,8 @@ button.titlebar-path-crumb:hover {
   line-height: 16px;
 }
 
-/* Loading: stable placeholder geometry, no shimmer/pulse animation. `.skeleton` fills a whole
-   area (a chart); the shapes below draw a page's own layout (shell/Skeleton.tsx). */
-.skeleton {
-  border-color: transparent;
-  background: var(--subtle-selected);
-  color: transparent;
-}
-
+/* Loading: each page draws its own layout in these static shapes (shell/Skeleton.tsx), no
+   shimmer or pulse animation. */
 .skeleton-bar,
 .skeleton-dot,
 .skeleton-box {

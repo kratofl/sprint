@@ -202,6 +202,22 @@ public sealed class SetupLibraryTests : IDisposable
     }
 
     [Fact]
+    public void A_setup_whose_stored_values_are_gone_is_read_from_the_game_again()
+    {
+        this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        this.Library(indexed: true).List();
+        foreach (string stored in Directory.EnumerateFiles(Path.Combine(this._root, "versions")))
+        {
+            File.Delete(stored);
+        }
+
+        SetupLibrary restarted = this.Library(indexed: true);
+        SetupListItem setup = Assert.Single(restarted.List());
+
+        Assert.Equal("-1.0 deg", Camber(restarted.Sheet(setup.Id)!));
+    }
+
+    [Fact]
     public void An_unreadable_index_is_rebuilt_from_the_stored_versions()
     {
         string path = this.Write("Spa", "Race v3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));

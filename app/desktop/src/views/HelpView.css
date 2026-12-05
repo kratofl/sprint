@@ -1,6 +1,6 @@
 /* Help & diagnostics (HelpView.tsx): the Checks list, the log viewer with the build and log
    folder under it, then the keyboard shortcuts. One 720px column like Settings. Built on .card,
-   .card.list-card, .status, .infobar and .skeleton from styles.css. */
+   .card.list-card, .status and .infobar from styles.css; its loader from shell/Skeleton.tsx. */
 
 .help {
   display: flex;

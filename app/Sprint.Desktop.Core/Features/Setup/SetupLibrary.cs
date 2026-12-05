@@ -178,7 +178,8 @@ public sealed class SetupLibrary
 
     /// <summary>
     /// One setup's values: the version the file holds now, or <paramref name="versionId"/>.
-    /// Null when there is no such setup or version, or its stored values cannot be read.
+    /// Null when there is no such setup or version, or its stored values are gone; a current version
+    /// whose values are gone is read from the game's file again.
     /// </summary>
     public SetupSheet? Sheet(string id, string? versionId = null)
     {
@@ -202,10 +203,27 @@ public sealed class SetupLibrary
                 return null;
             }
 
-            if (this._store.Load(shownId) is not { } shown)
+            SetupSnapshot? shown = this._store.Load(shownId);
+            if (shown is null)
             {
-                this._log.Warn($"Setup version '{shownId}' of '{file.Path}' could not be read");
-                return null;
+                // Its stored values are gone (deleted, or never written): forget the version, so a
+                // file that still holds it is read and stored again by the look below.
+                this._log.Warn($"Setup version '{shownId}' of '{file.Path}' could not be read; reading the file again");
+                versions.RemoveAll(version => version.Id == shownId);
+                if (shownId == file.CurrentVersion)
+                {
+                    this._files.Remove(id);
+                }
+
+                this._indexStale = true;
+                this.Refresh(repository);
+                if (versionId is not null || !this._files.TryGetValue(id, out file) || this._store.Load(file.CurrentVersion) is not { } reread)
+                {
+                    return null;
+                }
+
+                versions = this.VersionsOf(file.Path);
+                shown = reread;
             }
 
             return new SetupSheet(
@@ -292,7 +310,12 @@ public sealed class SetupLibrary
             List<IndexedSetupVersion> versions = this.VersionsOf(info.Id);
             if (!versions.Any(version => version.Id == current.Id))
             {
-                this._store.Save(current);
+                if (!this._store.Save(current))
+                {
+                    // Not stored, so not indexed either: the next look reads the file and tries again.
+                    continue;
+                }
+
                 versions.Add(new IndexedSetupVersion(current.Id, current.SourceId, current.SourceLastWriteUtc));
             }
 

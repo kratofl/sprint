@@ -12,6 +12,6 @@ public interface ISetupSnapshotStore
     /// <summary>The snapshot stored under <paramref name="id"/>, or null when there is none or it cannot be read.</summary>
     SetupSnapshot? Load(string id);
 
-    /// <summary>Creates or replaces the snapshot identified by <see cref="SetupSnapshot.Id"/>.</summary>
-    void Save(SetupSnapshot snapshot);
+    /// <summary>Creates or replaces the snapshot identified by <see cref="SetupSnapshot.Id"/>; false when it could not be stored.</summary>
+    bool Save(SetupSnapshot snapshot);
 }

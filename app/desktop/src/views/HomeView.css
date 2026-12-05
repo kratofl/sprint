@@ -1,5 +1,5 @@
 /* Overview (HomeView.tsx). Composed from the shared primitives in styles.css (.card,
-   .card.list-card, .list-row, .status, .chip, .skeleton); this file lays them out: the plan card,
+   .card.list-card, .list-row, .status, .chip; the loader from shell/Skeleton.tsx); this file lays them out: the plan card,
    the rig strip, and the recent sessions with the newest opened up. 12px gaps throughout. */
 
 .overview {

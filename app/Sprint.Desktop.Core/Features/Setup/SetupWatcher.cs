@@ -65,10 +65,12 @@ public sealed class SetupWatcher : IDisposable
                 watcher.Created += this.OnChanged;
                 watcher.Deleted += this.OnChanged;
                 watcher.Renamed += this.OnChanged;
-                // Too many changes at once overflow the watcher's buffer: one look catches up on all.
+                // A watcher that errs (its buffer overflowed, or the folder went away) may have
+                // stopped: let the next Follow make a new one, and look once to catch up.
                 watcher.Error += (_, args) =>
                 {
-                    this._log.Warn($"The setup folder watcher at {folder} missed changes; looking again", args.GetException());
+                    this._log.Warn($"The setup folder watcher at {folder} failed; looking again", args.GetException());
+                    this.Drop(watcher);
                     this.Soon();
                 };
                 watcher.EnableRaisingEvents = true;
@@ -93,6 +95,20 @@ public sealed class SetupWatcher : IDisposable
     }
 
     private void OnChanged(object sender, FileSystemEventArgs args) => this.Soon();
+
+    /// <summary>Forgets <paramref name="watcher"/> if it is still the one in use, so <see cref="Follow"/> replaces it.</summary>
+    private void Drop(FileSystemWatcher watcher)
+    {
+        lock (this._gate)
+        {
+            if (ReferenceEquals(this._watcher, watcher))
+            {
+                this._watcher = null;
+            }
+        }
+
+        watcher.Dispose();
+    }
 
     /// <summary>Looks once the folder has been quiet for the settle time; each change restarts the wait.</summary>
     private void Soon()

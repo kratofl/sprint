@@ -57,7 +57,7 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         return File.Exists(path) && this.Read(path) is { } snapshot && snapshot.Id == id ? snapshot : null;
     }
 
-    public void Save(SetupSnapshot snapshot)
+    public bool Save(SetupSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (string.IsNullOrEmpty(snapshot.Id))
@@ -71,10 +71,12 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         try
         {
             AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, snapshot, JsonOptions));
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             this._log.Error($"Failed to persist setup snapshot at {path}", ex);
+            return false;
         }
     }
 
