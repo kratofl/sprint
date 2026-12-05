@@ -10,10 +10,6 @@
   gap: 16px;
 }
 
-.planner-card-skeleton {
-  min-height: 240px;
-}
-
 .planner-sub {
   color: var(--label-secondary);
   font-size: 12px;
@@ -274,10 +270,6 @@
   grid-column: 2;
   grid-row: 2 / 4;
   align-self: center;
-}
-
-.planner-figure-skeleton {
-  border-radius: var(--radius-control);
 }
 
 .planner-session-empty {

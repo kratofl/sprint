@@ -121,12 +121,29 @@ ILapTraceStore lapTraceStore = new LocalLapTraceStore(Path.Combine(runtime.DataR
 GameFolder gameFolder = new(GameProviders.LeMansUltimate);
 gameFolder.Apply(runtime.Settings.GameFolder);
 // The game's setups and every version of them Sprint has seen, for the Setups pages. Read-only
-// towards the game folder; versions and the driver's tags are kept in Sprint's own data directory.
+// towards the game folder; versions, the driver's tags and the index of the last look (so a
+// restart reads only what the game changed) are kept in Sprint's own data directory.
 SetupLibrary setupLibrary = new(
     GameProviders.Default,
     new LocalSetupSnapshotStore(Path.Combine(runtime.DataRoot, "setup-snapshots"), log),
     log,
-    new SetupTags(Path.Combine(runtime.DataRoot, "setup-tags.json"), log));
+    new SetupTags(Path.Combine(runtime.DataRoot, "setup-tags.json"), log),
+    new SetupIndex(Path.Combine(runtime.DataRoot, "setup-index.json"), log));
+// Watches the game's setup folder, so a setup saved in the game shows on the open Setups page.
+// The first look runs off the start-up path and warms the index before the page is opened.
+SetupWatcher setupWatcher = new(setupLibrary, log);
+setupWatcher.Follow();
+ThreadPool.QueueUserWorkItem(_ =>
+{
+    try
+    {
+        setupLibrary.Look();
+    }
+    catch (Exception ex)
+    {
+        log.Warn("Could not look at the game's setups at start", ex);
+    }
+});
 // Which setup each run was driven with, as the driver picked it in Analysis.
 RunSetups runSetups = new(Path.Combine(runtime.DataRoot, "run-setups.json"), log);
 
@@ -482,6 +499,7 @@ app.Lifetime.ApplicationStopping.Register(() =>
     discordSignIn.Cancel();
     screenOutputs.Dispose();
     hardwareInput.Dispose();
+    setupWatcher.Dispose();
     browserDisplaysCts.Cancel();
 });
 
@@ -594,6 +612,8 @@ app.MapGet("/api/state", () =>
             comparison = analysis.Comparison,
             notice = analysis.Notice,
         },
+        // Moves whenever a look found the game's setups changed: the open Setups page fetches again.
+        setupsRevision = setupLibrary.Revision,
         // Whether the game has an archive to import from; hides every import entry point when not.
         resultsImport = new
         {
@@ -723,12 +743,18 @@ app.MapGet("/api/analysis/trace/{sessionId}/{lapNumber:int}", (string sessionId,
 
 // Focused endpoints for the Setups pages: the game's setup folder is read on request (only the
 // files that changed since the last look), which is too slow and too large for /api/state.
-app.MapGet("/api/setups", () => Results.Json(new
+// /api/state carries setupsRevision instead, which moves when the watcher saw a setup change.
+app.MapGet("/api/setups", () =>
 {
-    available = setupLibrary.Available,
-    folder = setupLibrary.Folder,
-    setups = setupLibrary.List(),
-}, json));
+    // A game folder the driver changed, or a setup folder the game created since, gets watched.
+    setupWatcher.Follow();
+    return Results.Json(new
+    {
+        available = setupLibrary.Available,
+        folder = setupLibrary.Folder,
+        setups = setupLibrary.List(),
+    }, json);
+});
 app.MapGet("/api/setups/sheet", (string id, string? version) =>
     setupLibrary.Sheet(id, version) is { } sheet ? Results.Json(sheet, json) : Results.NotFound());
 // How each version of one setup drove, over the runs the driver put it on in Analysis.

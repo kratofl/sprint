@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, Gamepad2, Plus, RefreshCw } from 'lucide-react'
 import { bridge, type AppView, type SprintCommand } from '../bridge'
 import { PageHeader } from '../shell/PageHeader'
+import { SkeletonListCard, SkeletonPage, SkeletonRows } from '../shell/Skeleton'
 import type { RuntimeState } from '../shell/runtime'
 import { Status } from '../shell/Status'
 import type { StatusTone } from '../shell/Status'
@@ -92,11 +93,11 @@ export function HelpView({
 
   if (runtime.kind === 'loading') {
     return (
-      <div className="help">
+      <SkeletonPage className="help">
         <PageHeader title="Help & diagnostics" />
-        <div className="card skeleton help-checks-skeleton" />
-        <div className="card skeleton help-logs-skeleton" />
-      </div>
+        <SkeletonListCard rows={3} mark columns={1} />
+        <SkeletonListCard rows={4} columns={2} offset={3} />
+      </SkeletonPage>
     )
   }
 
@@ -280,7 +281,11 @@ function CheckRow({
 function LogList({ state, onRetry }: { state: LogsState; onRetry: () => void }) {
   switch (state.phase) {
     case 'loading':
-      return <div className="skeleton help-log-skeleton" />
+      return (
+        <div className="skeleton-list-body">
+          <SkeletonRows count={4} columns={2} />
+        </div>
+      )
     case 'failed':
       return (
         <div className="infobar error help-inset" role="alert">

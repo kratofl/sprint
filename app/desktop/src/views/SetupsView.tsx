@@ -20,6 +20,7 @@ import {
   toggleFilter,
 } from './SetupsDomain'
 import type { SetupCar, SetupCircuit, SetupFilters, SetupItem, SetupRef, SetupSort, SetupsPage, TagSetup } from './SetupsDomain'
+import { BrowseSkeleton } from './BrowseSkeleton'
 import { ClassTag, Flag, MakerLogo } from './CarBadges'
 import { classTone } from '../carMarks'
 import { classSections } from './AnalysisBrowseDomain'
@@ -41,15 +42,18 @@ type SetupsNotice = { tone: 'success' | 'error'; title: string; message: string 
  * picked car's tracks on the right), one setup opened from it with its versions, and two setups
  * compared (SetupsPages.tsx), both with the toolbar's path back to the list. Which page is open,
  * the filters and the sort are the only local state; the list is fetched again each time it is
- * shown and after each tag.
+ * shown, after each tag, and when the game saved, changed or deleted a setup (`revision`).
  */
-export function SetupsView({ send }: { send: (command: SprintCommand) => Promise<void> }) {
+export function SetupsView({ send, revision }: { send: (command: SprintCommand) => Promise<void>; revision: number }) {
   const [page, setPage] = useState<SetupsPage>(LIST_PAGE)
   const [shown, setShown] = useState(0)
   const [notice, setNotice] = useState<SetupsNotice | null>(null)
   // True from Export… until the save is done or turned away, so a second click opens no second dialog.
   const [exporting, setExporting] = useState(false)
-  const library = useSetupLibrary(shown)
+  // Both only ever count up, so their sum moves whenever either does: the list (and an open
+  // setup) is fetched again on a visit, a tag or a change in the game.
+  const refresh = shown + revision
+  const library = useSetupLibrary(refresh)
   usePageUp(page.kind === 'list' ? null : 'All setups', () => toList())
   const setups = library.kind === 'ready' ? library.setups : []
 
@@ -98,7 +102,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
       <SetupPage
         setup={page.setup}
         name={setups.find((item) => item.id === page.setup.id)?.name ?? 'Setup'}
-        refresh={shown}
+        refresh={refresh}
         notice={noticeBar}
         onTag={tag}
         canCompare={setups.length > 1}
@@ -121,6 +125,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
         first={page.first}
         second={page.second}
         setups={setups}
+        refresh={refresh}
         onBack={toList}
         onPick={(first, second) => setPage({ kind: 'compare', first, second })}
       />
@@ -128,7 +133,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
   }
 
   return (
-    <div className="setups-page">
+    <div className="setups-page" aria-busy={library.kind === 'loading'}>
       <PageHeader title="Setups">
         <button type="button" className="button" disabled={setups.length < 2} onClick={() => openCompare(null)}>
           <GitCompareArrows /> Compare…
@@ -137,7 +142,7 @@ export function SetupsView({ send }: { send: (command: SprintCommand) => Promise
       {library.kind === 'loading' ? (
         <>
           {noticeBar}
-          <div className="card skeleton setups-list-skeleton" />
+          <BrowseSkeleton chips={FILTERS.length} />
         </>
       ) : library.kind === 'unavailable' ? (
         <div className="card setups-empty">

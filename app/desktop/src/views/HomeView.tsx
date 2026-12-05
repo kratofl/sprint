@@ -15,6 +15,7 @@ import { homeDevices, homeGame, openPlans, overviewPrimary, planFacts, recentSes
 import type { HomeDevice, HomeGame, HomeSession, OverviewPrimary, RecentSessions } from './HomeDomain'
 import { PLAN_STATUS_TONE, formatClock, formatLapTime } from './SessionPlannerDomain'
 import type { SessionPlan } from './SessionPlannerDomain'
+import { SkeletonBar, SkeletonPage, SkeletonRows, skeletonWidth } from '../shell/Skeleton'
 import './HomeView.css'
 
 /**
@@ -37,16 +38,47 @@ export function HomeView({
 }) {
   if (runtime.kind === 'loading') {
     return (
-      <div className="overview">
+      <SkeletonPage className="overview">
         <OverviewHeader primary={{ kind: 'plan-session', draft: null }} onNavigate={onNavigate} onOpenItem={onOpenItem} />
-        <div className="card skeleton overview-plan-skeleton" />
+        <div className="card overview-plan">
+          <span className="skeleton-stack">
+            <SkeletonBar width="56px" />
+            <SkeletonBar width="200px" size="title" />
+            <SkeletonBar width="360px" />
+          </span>
+          <span className="overview-facts">
+            {[0, 1, 2, 3].map((index) => (
+              <span key={index} className="skeleton-stack">
+                <SkeletonBar width="56px" />
+                <SkeletonBar width="72px" size="title" />
+              </span>
+            ))}
+          </span>
+        </div>
         <div className="overview-rig">
           {[0, 1, 2].map((index) => (
-            <div key={index} className="card skeleton overview-rig-skeleton" />
+            <div key={index} className="card overview-rig-card">
+              <span className="overview-rig-picture" />
+              <span className="skeleton-stack overview-rig-text">
+                <SkeletonBar width={skeletonWidth(index)} />
+                <SkeletonBar width={skeletonWidth(index + 4, 0.6)} />
+              </span>
+            </div>
           ))}
         </div>
-        <div className="card skeleton overview-sessions-skeleton" />
-      </div>
+        <section className="card list-card overview-sessions">
+          <div className="card-header">
+            <SkeletonBar width="120px" size="title" />
+          </div>
+          <div className="overview-sessions-skeleton">
+            <span className="skeleton-stack">
+              <SkeletonBar width="420px" />
+              <SkeletonBar width="160px" size="figure" />
+            </span>
+            <SkeletonRows count={3} columns={3} />
+          </div>
+        </section>
+      </SkeletonPage>
     )
   }
 

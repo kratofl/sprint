@@ -20,10 +20,6 @@
   margin-bottom: 16px;
 }
 
-.dashes-tile-skeleton {
-  height: 238px;
-}
-
 .dashes-group-head {
   display: flex;
   align-items: center;
@@ -55,8 +51,7 @@
 }
 
 /* A framed box, as a device tile (DevicesView.css). */
-.card.dashes-tile,
-.card.skeleton.dashes-tile-skeleton {
+.card.dashes-tile {
   border: 1px solid var(--card-stroke);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -64,6 +59,11 @@
 
 .card.dashes-tile:hover {
   border-color: var(--control-stroke);
+}
+
+/* A tile still loading is nothing to open yet. */
+[aria-busy='true'] .card.dashes-tile:hover {
+  border-color: var(--card-stroke);
 }
 
 .dashes-tile-open {

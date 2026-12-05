@@ -16,10 +16,6 @@
   max-width: 960px;
 }
 
-.engineer-skeleton {
-  min-height: 160px;
-}
-
 .engineer-secondary {
   margin: 0;
   color: var(--label-secondary);

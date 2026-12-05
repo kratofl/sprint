@@ -348,6 +348,8 @@ export type SprintState = {
   linkMarks: CarMarks | null
   /** How many sessions the lap-history corpus holds. The corpus itself is never in the state. */
   sessionCount: number
+  /** Moves whenever the host saw the game's setups change; the Setups pages fetch again then (0 from an older host). */
+  setupsRevision: number
   /** Home's recent sessions, built on the host (`RecentSessions`); HomeDomain narrows it. Null with no sessions. */
   recentSessions: unknown
   resultsImport: ResultsImportSource
@@ -574,7 +576,7 @@ type RawBridge = {
   setDebugOnTop?(onTop: boolean): void
 }
 declare global { interface Window { sprint?: RawBridge } }
-const emptyState = (): SprintState => ({ telemetry: { frame: null, link: noLink(), hz: 0 }, targets: null, settings: {}, controls: {}, catalog: {}, devices: [], dashLayouts: [], setupTemplates: [], setupPrograms: [], plans: [], planFuel: {}, planMarks: {}, linkMarks: null, sessionCount: 0, recentSessions: null, resultsImport: { available: false }, firstRun: { done: true, game: null }, account: { signedIn: false, serverUrl: '' }, cloud: emptyCloud(), link: { phase: 'Off' }, pitWallLayout: null, features: { sprintWeb: false }, foundDevices: [], multiDials: [], buttons: { functions: {}, listening: null }, dashCategories: { builtIn: [], custom: [] }, dashModes: [], dashAlerts: [...dashAlertDefaults], dashRefitLosses: {}, screens: [] })
+const emptyState = (): SprintState => ({ telemetry: { frame: null, link: noLink(), hz: 0 }, targets: null, settings: {}, controls: {}, catalog: {}, devices: [], dashLayouts: [], setupTemplates: [], setupPrograms: [], plans: [], planFuel: {}, planMarks: {}, linkMarks: null, sessionCount: 0, setupsRevision: 0, recentSessions: null, resultsImport: { available: false }, firstRun: { done: true, game: null }, account: { signedIn: false, serverUrl: '' }, cloud: emptyCloud(), link: { phase: 'Off' }, pitWallLayout: null, features: { sprintWeb: false }, foundDevices: [], multiDials: [], buttons: { functions: {}, listening: null }, dashCategories: { builtIn: [], custom: [] }, dashModes: [], dashAlerts: [...dashAlertDefaults], dashRefitLosses: {}, screens: [] })
 const emptyCloud = (): CloudState => ({ setupDone: true, server: 'None', storage: 'Local', officialServerUrl: null, progress: null, lastSync: null, live: liveOff() })
 const liveOff = (): LiveUplink => ({ status: 'Off', detail: null })
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -1076,6 +1078,7 @@ const parseState = (value: unknown): SprintState => {
     hz: typeof telemetry.hz === 'number' && Number.isFinite(telemetry.hz) ? telemetry.hz : 0,
   }
   parsed.sessionCount = typeof value.sessionCount === 'number' && Number.isInteger(value.sessionCount) && value.sessionCount >= 0 ? value.sessionCount : 0
+  parsed.setupsRevision = typeof value.setupsRevision === 'number' && Number.isInteger(value.setupsRevision) && value.setupsRevision >= 0 ? value.setupsRevision : 0
   parsed.resultsImport = parseResultsImportSource(value.resultsImport)
   parsed.firstRun = parseFirstRun(value.firstRun)
   parsed.account = parseAccount(value.account)

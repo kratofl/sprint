@@ -19,6 +19,8 @@ import type { LapOrder } from './AnalysisSessionPage'
 import { sessionsAlike, sessionsIn } from './AnalysisSessions'
 import type { ListScope } from './AnalysisSessions'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
+import { SkeletonPage } from '../shell/Skeleton'
+import { BrowseSkeleton } from './BrowseSkeleton'
 import { buildSetTarget } from './OnTrackDomain'
 import { lapKeyOf, sameLap } from './OnTrackLaps'
 import type { LapKey } from './OnTrackLaps'
@@ -135,10 +137,10 @@ export function AnalysisView({
 
   if (runtime.kind === 'loading') {
     return (
-      <div className="analysis-page">
+      <SkeletonPage className="analysis-page">
         <PageHeader title="Analysis" />
-        <div className="card skeleton analysis-card-skeleton" />
-      </div>
+        <BrowseSkeleton chips={3} />
+      </SkeletonPage>
     )
   }
 

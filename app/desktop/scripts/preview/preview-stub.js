@@ -11,6 +11,8 @@
 //   update=available|downloading|ready|failed|unsupported
 //                         the self-update status (Settings row, the rail's Settings dot, notification);
 //                         update=1 is available. Default: up to date
+//   loading=1             nothing ever arrives: the state, the setups and lap traces stay pending, so every
+//                         page shows its loading skeleton (the console logs one failed state load)
 //   frame=none            drop the live telemetry frame (dash previews then render their no-data state)
 //   import=offer          the startup results scan finds sessions (opens the import prompt);
 //                         otherwise every scan finds nothing new
@@ -834,8 +836,15 @@
     return { setup: item, versionId: shown.id, readings, versions, exportUnavailable }
   }
 
+  const loading = params.get('loading') === '1'
+  const never = () => new Promise(() => undefined)
+
   window.sprint = {
-    getState: async () => state,
+    // loading=1: the state load fails, so the shell shows and every page stays on its skeleton.
+    getState: async () => {
+      if (loading) throw new Error('[preview] loading=1: no state')
+      return state
+    },
     sendCommand: async (command) => {
       console.info('[preview] command', command)
       // A setup's tag (setups.tag) lands on the sample list, so the next fetch shows it; setups.untag
@@ -847,7 +856,7 @@
       return null
     },
     subscribe: () => () => undefined,
-    analysisTrace: async (sessionId, lapNumber) => (capture ? (capture.traces?.[`${sessionId}/${lapNumber}`] ?? null) : sampleTrace(sessionId, lapNumber)),
+    analysisTrace: async (sessionId, lapNumber) => (loading ? never() : capture ? (capture.traces?.[`${sessionId}/${lapNumber}`] ?? null) : sampleTrace(sessionId, lapNumber)),
     // A friend's lap file (electron/main.ts sprint:lap-open): read by the host, nothing filed yet.
     openLapFile: async () =>
       params.get('lapFile') === 'damaged'
@@ -859,8 +868,8 @@
     importLapFile: async () => ({ outcome: 'Imported', sharedBy: 'Ada Brandt', track: 'Circuit de Spa-Francorchamps', car: 'Porsche 963', lapTimeSeconds: 124.88 }),
     discardLapFile: async () => null,
     // A capture holds no setups: the run's game folder was an empty stand-in (capture-run.mjs).
-    setups: async () => (capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
-    setupSheet: async (id, version) => sampleSheet(id, version),
+    setups: async () => (loading ? never() : capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
+    setupSheet: async (id, version) => (loading ? never() : sampleSheet(id, version)),
     // electron/main.ts sprint:setup-export: the save dialog is skipped; the host's answers are not.
     exportSetup: async (id) => {
       const item = sampleSetups.find((candidate) => candidate.id === id)

@@ -4,6 +4,7 @@ import { dashAlertDefaults, type DashAlertSettings } from '@sprint/dashboard'
 import type { ButtonState, DashMode, MultiDial, SprintCommand, SprintState } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { CommandDivider, PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonPage, SkeletonTools, skeletonWidth } from '../shell/Skeleton'
 import { ListTools } from '../shell/ListTools'
 import { usePageUp } from '../shell/pageUp'
 import {
@@ -117,13 +118,28 @@ export function DevicesView({
 
   if (state === null) {
     return (
-      <div className="devices">
+      <SkeletonPage className="devices">
         <PageHeader title="Devices" />
-        <div className="devices-grid">
-          <div className="card skeleton devices-tile-skeleton" />
-          <div className="card skeleton devices-tile-skeleton" />
-        </div>
-      </div>
+        <SkeletonTools search={false} segmented />
+        <section className="devices-group">
+          <div className="devices-group-title">
+            <SkeletonBar width="64px" size="title" />
+          </div>
+          <div className="devices-grid">
+            {[0, 1].map((index) => (
+              <div key={index} className="card devices-tile">
+                <span className="devices-tile-image" />
+                <span className="devices-tile-text">
+                  <span className="skeleton-stack">
+                    <SkeletonBar width={skeletonWidth(index)} size="title" />
+                    <SkeletonBar width={skeletonWidth(index + 3, 0.7)} />
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </SkeletonPage>
     )
   }
 

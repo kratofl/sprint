@@ -41,7 +41,7 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         List<SetupSnapshot> snapshots = new List<SetupSnapshot>();
         foreach (string file in Directory.EnumerateFiles(this._root, "*.json"))
         {
-            if (this.Load(file) is { Id.Length: > 0 } snapshot)
+            if (this.Read(file) is { Id.Length: > 0 } snapshot)
             {
                 snapshots.Add(snapshot);
             }
@@ -50,7 +50,14 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
         return snapshots;
     }
 
-    public void Save(SetupSnapshot snapshot)
+    public SetupSnapshot? Load(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        string path = this.PathOf(id);
+        return File.Exists(path) && this.Read(path) is { } snapshot && snapshot.Id == id ? snapshot : null;
+    }
+
+    public bool Save(SetupSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (string.IsNullOrEmpty(snapshot.Id))
@@ -60,18 +67,22 @@ public sealed class LocalSetupSnapshotStore : ISetupSnapshotStore
                 nameof(snapshot));
         }
 
-        string path = Path.Combine(this._root, SafeFileName(snapshot.Id) + ".json");
+        string path = this.PathOf(snapshot.Id);
         try
         {
             AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, snapshot, JsonOptions));
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             this._log.Error($"Failed to persist setup snapshot at {path}", ex);
+            return false;
         }
     }
 
-    private SetupSnapshot? Load(string path)
+    private string PathOf(string id) => Path.Combine(this._root, SafeFileName(id) + ".json");
+
+    private SetupSnapshot? Read(string path)
     {
         try
         {

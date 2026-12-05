@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Check, ChevronRight, Crosshair, FolderOpen, GitCompareArrows, Move, Play, Route, Square, X } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
 import { PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonListCard, SkeletonPage } from '../shell/Skeleton'
 import { usePageUp } from '../shell/pageUp'
 import type { RuntimeState } from '../shell/runtime'
 import { formatGap, formatLapSeconds } from './AnalysisDomain'
@@ -54,11 +55,21 @@ export function OnTrackView({ runtime, send }: { runtime: RuntimeState; send: Se
 
   if (compare === null) {
     return (
-      <div className="ontrack-page">
+      <SkeletonPage className="ontrack-page">
         <PageHeader title="On track" />
-        <div className="card skeleton ontrack-hero-skeleton" />
-        <div className="card skeleton ontrack-skeleton" />
-      </div>
+        <section className="card ontrack-hero">
+          <span className="skeleton-stack">
+            <SkeletonBar width="56px" />
+            <SkeletonBar width="180px" size="figure" />
+            <SkeletonBar width="300px" />
+          </span>
+          <span className="skeleton-stack ontrack-hero-course">
+            <SkeletonBar width="200px" />
+            <SkeletonBar width="120px" />
+          </span>
+        </section>
+        <SkeletonListCard rows={6} columns={3} />
+      </SkeletonPage>
     )
   }
 

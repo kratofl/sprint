@@ -70,6 +70,12 @@ public sealed record SetupFile(string FileName, byte[] Contents);
 /// again, reads only the files that changed since the last look, and keeps every new content
 /// as a version (<see cref="SetupCaptureService"/>), so a setup the game overwrote can still be
 /// read as it was. Read-only towards the game: versions live in Sprint's own store.
+/// <para>
+/// What the last look found is kept in a <see cref="SetupIndex"/>, so after a restart only the
+/// files the game changed meanwhile are read, and a version's values only when it is opened.
+/// Without an index (the first start, or a lost one) the stored versions are read once to
+/// rebuild it.
+/// </para>
 /// </summary>
 public sealed class SetupLibrary
 {
@@ -80,21 +86,29 @@ public sealed class SetupLibrary
     private readonly ISetupSnapshotStore _store;
     private readonly SetupCaptureService _capture;
     private readonly SetupTags? _tags;
+    private readonly SetupIndex? _index;
     private readonly ILog _log;
     private readonly Lock _gate = new();
 
     /// <summary>The file each id names, with the version it holds now, from the last look.</summary>
-    private readonly Dictionary<string, (GameSetupInfo Info, SetupSnapshot Current)> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IndexedSetupFile> _files = new(StringComparer.Ordinal);
 
-    /// <summary>Every stored version, by the file it came from. Loaded on the first look.</summary>
-    private Dictionary<string, List<SetupSnapshot>>? _versions;
+    /// <summary>Every stored version, without its values, by the file it came from. Loaded on the first look.</summary>
+    private Dictionary<string, List<IndexedSetupVersion>>? _versions;
+
+    /// <summary>Whether the index on disk lags what this library knows.</summary>
+    private bool _indexStale;
+
+    private long _revision;
 
     /// <param name="tags">The driver's own tags on setups; without it, only the names say anything.</param>
-    public SetupLibrary(IGameProvider provider, ISetupSnapshotStore store, ILog? log = null, SetupTags? tags = null)
+    /// <param name="index">Where the last look is kept across restarts; without it, every start reads every setup again.</param>
+    public SetupLibrary(IGameProvider provider, ISetupSnapshotStore store, ILog? log = null, SetupTags? tags = null, SetupIndex? index = null)
     {
         this._provider = provider ?? throw new ArgumentNullException(nameof(provider));
         this._store = store ?? throw new ArgumentNullException(nameof(store));
         this._tags = tags;
+        this._index = index;
         this._log = log ?? NullLog.Instance;
         this._capture = new SetupCaptureService(store, log: this._log);
     }
@@ -104,6 +118,13 @@ public sealed class SetupLibrary
 
     /// <summary>The folder Sprint reads setups from, or null when the game stores none.</summary>
     public string? Folder => this._provider.Setups?.WatchRoot;
+
+    /// <summary>
+    /// Counts the looks that found the game's setups changed (one saved, changed or deleted), so a
+    /// page showing them knows to fetch again. Read without the library's gate: a look may hold it
+    /// for a while, and the app's state reads this many times a second.
+    /// </summary>
+    public long Revision => Interlocked.Read(ref this._revision);
 
     /// <summary>Every setup the game stores now, newest first.</summary>
     public IReadOnlyList<SetupListItem> List()
@@ -119,7 +140,7 @@ public sealed class SetupLibrary
             return
             [
                 .. this._files
-                    .Select(entry => this.Item(repository, entry.Key, entry.Value.Info, entry.Value.Current))
+                    .Select(entry => this.Item(repository, entry.Key, entry.Value))
                     .OrderByDescending(item => item.SavedAt)
             ];
         }
@@ -164,7 +185,8 @@ public sealed class SetupLibrary
 
     /// <summary>
     /// One setup's values: the version the file holds now, or <paramref name="versionId"/>.
-    /// Null when there is no such setup or version.
+    /// Null when there is no such setup or version, or its stored values are gone; a current version
+    /// whose values are gone is read from the game's file again.
     /// </summary>
     public SetupSheet? Sheet(string id, string? versionId = null)
     {
@@ -176,25 +198,46 @@ public sealed class SetupLibrary
             }
 
             this.Refresh(repository);
-            if (!this._files.TryGetValue(id, out (GameSetupInfo Info, SetupSnapshot Current) file))
+            if (!this._files.TryGetValue(id, out IndexedSetupFile? file))
             {
                 return null;
             }
 
-            List<SetupSnapshot> versions = this.VersionsOf(file.Info.Id);
-            SetupSnapshot? shown = versionId is null
-                ? file.Current
-                : versions.FirstOrDefault(version => string.Equals(version.Id, versionId, StringComparison.Ordinal));
-            if (shown is null)
+            List<IndexedSetupVersion> versions = this.VersionsOf(file.Path);
+            string shownId = versionId ?? file.CurrentVersion;
+            if (versionId is not null && !versions.Any(version => string.Equals(version.Id, versionId, StringComparison.Ordinal)))
             {
                 return null;
+            }
+
+            SetupSnapshot? shown = this._store.Load(shownId);
+            if (shown is null)
+            {
+                // Its stored values are gone (deleted, or never written): forget the version, so a
+                // file that still holds it is read and stored again by the look below.
+                this._log.Warn($"Setup version '{shownId}' of '{file.Path}' could not be read; reading the file again");
+                versions.RemoveAll(version => version.Id == shownId);
+                if (shownId == file.CurrentVersion)
+                {
+                    this._files.Remove(id);
+                }
+
+                this._indexStale = true;
+                this.Refresh(repository);
+                if (versionId is not null || !this._files.TryGetValue(id, out file) || this._store.Load(file.CurrentVersion) is not { } reread)
+                {
+                    return null;
+                }
+
+                versions = this.VersionsOf(file.Path);
+                shown = reread;
             }
 
             return new SetupSheet(
-                this.Item(repository, id, file.Info, file.Current),
+                this.Item(repository, id, file),
                 shown.Id,
                 [.. shown.Values.Select(value => repository.Describe(new GameSetupValue(value.Section, value.Key, value.RawValue))).OfType<GameSetupReading>()],
-                [.. versions.Select(version => new SetupVersion(version.Id, version.SourceLastWriteUtc, version.Id == file.Current.Id))],
+                [.. versions.Select(version => new SetupVersion(version.Id, version.SourceLastWriteUtc, version.Id == file.CurrentVersion))],
                 shown.Original is null ? NoOriginal : null);
         }
     }
@@ -216,15 +259,9 @@ public sealed class SetupLibrary
             }
 
             this.Refresh(repository);
-            SetupSnapshot? version = null;
-            if (this._files.TryGetValue(id, out (GameSetupInfo Info, SetupSnapshot Current) file))
-            {
-                version = versionId is null
-                    ? file.Current
-                    : this.VersionsOf(file.Info.Id).FirstOrDefault(candidate => string.Equals(candidate.Id, versionId, StringComparison.Ordinal));
-            }
-
-            if (version is null)
+            if (!this._files.TryGetValue(id, out IndexedSetupFile? file)
+                || (versionId is not null && !this.VersionsOf(file.Path).Any(candidate => string.Equals(candidate.Id, versionId, StringComparison.Ordinal)))
+                || this._store.Load(versionId ?? file.CurrentVersion) is not { } version)
             {
                 error = "That setup is no longer here.";
                 return null;
@@ -236,7 +273,7 @@ public sealed class SetupLibrary
                 return null;
             }
 
-            string name = string.Concat(file.Info.Name.Split(Path.GetInvalidFileNameChars())).Trim();
+            string name = string.Concat(file.Name.Split(Path.GetInvalidFileNameChars())).Trim();
             return new SetupFile((name.Length > 0 ? name : "setup") + repository.FileExtension, original);
         }
     }
@@ -257,16 +294,16 @@ public sealed class SetupLibrary
             }
 
             this.Refresh(repository);
-            if (!this._files.TryGetValue(id, out (GameSetupInfo Info, SetupSnapshot Current) file))
+            if (!this._files.TryGetValue(id, out IndexedSetupFile? file))
             {
                 return null;
             }
 
-            List<SetupSnapshot> versions = this.VersionsOf(file.Info.Id);
-            SetupSnapshot version = versions.FirstOrDefault(candidate => candidate.SourceLastWriteUtc <= at)
-                ?? versions.LastOrDefault()
-                ?? file.Current;
-            return new RunSetup(version.Id, file.Info.Name, id);
+            List<IndexedSetupVersion> versions = this.VersionsOf(file.Path);
+            string versionId = versions.FirstOrDefault(candidate => candidate.SourceLastWriteUtc <= at)?.Id
+                ?? versions.LastOrDefault()?.Id
+                ?? file.CurrentVersion;
+            return new RunSetup(versionId, file.Name, id);
         }
     }
 
@@ -288,20 +325,20 @@ public sealed class SetupLibrary
 
     /// <summary>
     /// Looks at the game's folder again. A file whose timestamp has not moved is not read; a
-    /// changed one is, and a content Sprint has not seen becomes a new version.
+    /// changed one is, and a content Sprint has not seen becomes a new version. A look that
+    /// changed anything moves <see cref="Revision"/> and saves the index.
     /// </summary>
     private void Refresh(ISetupRepository repository)
     {
-        this._versions ??= this._store.LoadAll()
-            .GroupBy(snapshot => snapshot.SourceId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, List<IndexedSetupVersion>> stored = this._versions ?? this.LoadIndex();
 
+        bool changed = false;
         HashSet<string> listed = new(StringComparer.Ordinal);
         foreach (GameSetupInfo info in repository.ListSetups())
         {
             string id = IdOf(info.Id);
             listed.Add(id);
-            if (this._files.TryGetValue(id, out (GameSetupInfo Info, SetupSnapshot Current) known) && known.Info.LastWriteUtc == info.LastWriteUtc)
+            if (this._files.TryGetValue(id, out IndexedSetupFile? known) && known.LastWriteUtc == info.LastWriteUtc)
             {
                 continue;
             }
@@ -314,39 +351,88 @@ public sealed class SetupLibrary
             }
 
             SetupSnapshot current = this._capture.Map(this._provider.Descriptor.Id, read);
-            List<SetupSnapshot> versions = this.VersionsOf(info.Id);
-            if (versions.FirstOrDefault(version => version.Id == current.Id) is { } stored)
+            List<IndexedSetupVersion> versions = this.VersionsOf(info.Id);
+            if (!versions.Any(version => version.Id == current.Id))
+            {
+                if (!this._store.Save(current))
+                {
+                    // Not stored, so not indexed either: the next look reads the file and tries again.
+                    continue;
+                }
+
+                versions.Add(new IndexedSetupVersion(current.Id, current.SourceId, current.SourceLastWriteUtc, current.Original is not null));
+            }
+            else if (current.Original is not null)
             {
                 // A version captured before Sprint kept files gets this one: the same values,
                 // so it is that version's file.
-                if (stored.Original is null && current.Original is not null)
+                int bare = versions.FindIndex(version => version.Id == current.Id && !version.HasOriginal);
+                if (bare >= 0 && this._store.Load(current.Id) is { } kept)
                 {
-                    stored.Original = current.Original;
-                    this._store.Save(stored);
+                    kept.Original = current.Original;
+                    if (this._store.Save(kept))
+                    {
+                        versions[bare] = versions[bare] with { HasOriginal = true };
+                    }
                 }
-
-                current = stored;
-            }
-            else
-            {
-                this._store.Save(current);
-                versions.Add(current);
             }
 
-            this._files[id] = (info, current);
+            this._files[id] = new IndexedSetupFile(info.Id, info.Name, info.Track, info.LastWriteUtc, current.Id, current.VehicleDescriptor);
+            changed = true;
         }
 
         foreach (string gone in this._files.Keys.Where(id => !listed.Contains(id)).ToList())
         {
             this._files.Remove(gone);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            Interlocked.Increment(ref this._revision);
+            this._indexStale = true;
+        }
+
+        if (this._indexStale && this._index is not null)
+        {
+            this._index.Save(new SetupIndexContent(SetupIndex.CurrentFormat, [.. this._files.Values], [.. stored.Values.SelectMany(list => list)]));
+            this._indexStale = false;
         }
     }
 
-    /// <summary>The versions stored for a file, newest first; the list is the one kept, so adding to it keeps the version.</summary>
-    private List<SetupSnapshot> VersionsOf(string sourceId)
+    /// <summary>
+    /// What the last look found, from the index; without one, the versions from the stored
+    /// snapshots themselves (read once, then indexed) and no files, so the look reads each.
+    /// Returns the versions it set.
+    /// </summary>
+    private Dictionary<string, List<IndexedSetupVersion>> LoadIndex()
     {
-        Dictionary<string, List<SetupSnapshot>> versions = this._versions ??= new(StringComparer.OrdinalIgnoreCase);
-        if (!versions.TryGetValue(sourceId, out List<SetupSnapshot>? list))
+        if (this._index?.Load() is { } stored)
+        {
+            foreach (IndexedSetupFile file in stored.Files)
+            {
+                this._files[IdOf(file.Path)] = file;
+            }
+
+            return this._versions = stored.Versions
+                .GroupBy(version => version.SourceId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
+        }
+
+        this._indexStale = true;
+        return this._versions = this._store.LoadAll()
+            .GroupBy(snapshot => snapshot.SourceId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(snapshot => new IndexedSetupVersion(snapshot.Id, snapshot.SourceId, snapshot.SourceLastWriteUtc, snapshot.Original is not null)).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The versions stored for a file, newest first; the list is the one kept, so adding to it keeps the version.</summary>
+    private List<IndexedSetupVersion> VersionsOf(string sourceId)
+    {
+        Dictionary<string, List<IndexedSetupVersion>> versions = this._versions ??= new(StringComparer.OrdinalIgnoreCase);
+        if (!versions.TryGetValue(sourceId, out List<IndexedSetupVersion>? list))
         {
             list = [];
             versions[sourceId] = list;
@@ -356,19 +442,19 @@ public sealed class SetupLibrary
         return list;
     }
 
-    private SetupListItem Item(ISetupRepository repository, string id, GameSetupInfo info, SetupSnapshot current)
+    private SetupListItem Item(ISetupRepository repository, string id, IndexedSetupFile file)
     {
-        GameSetupVehicle vehicle = current.VehicleDescriptor is { Length: > 0 } descriptor
+        GameSetupVehicle vehicle = file.VehicleDescriptor is { Length: > 0 } descriptor
             ? repository.DescribeVehicle(descriptor)
             : new GameSetupVehicle("Unknown car", null, null);
-        SetupNameParts name = SetupNaming.Read(info.Name);
+        SetupNameParts name = SetupNaming.Read(file.Name);
         SetupTag? tag = this._tags?.For(id);
-        string track = info.Track ?? "";
+        string track = file.Track ?? "";
         string trackName = track.Length > 0 ? repository.TrackName(track) : "No track";
         string game = this._provider.Descriptor.Id;
         return new SetupListItem(
             id,
-            info.Name,
+            file.Name,
             track,
             trackName,
             GameTrackCatalog.CircuitId(game, trackName),
@@ -377,8 +463,8 @@ public sealed class SetupLibrary
             vehicle.Car,
             vehicle.Class,
             vehicle.Season,
-            info.LastWriteUtc,
-            Math.Max(1, this.VersionsOf(info.Id).Count),
+            file.LastWriteUtc,
+            Math.Max(1, this.VersionsOf(file.Path).Count),
             tag is null ? name.Session : tag.Session,
             tag is null ? name.Style : tag.Style,
             name.Version,

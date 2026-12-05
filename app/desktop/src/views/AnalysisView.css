@@ -10,10 +10,6 @@
   gap: 12px;
 }
 
-.analysis-card-skeleton {
-  min-height: 320px;
-}
-
 .analysis-secondary {
   color: var(--label-secondary);
 }

@@ -13,14 +13,6 @@
   margin-bottom: 0;
 }
 
-.ontrack-hero-skeleton {
-  height: 112px;
-}
-
-.ontrack-skeleton {
-  height: 280px;
-}
-
 /* ── Chasing ──────────────────────────────────────────────────────────────── */
 
 .card.ontrack-hero {
@@ -291,7 +283,6 @@
 .ontrack-chart-skeleton {
   height: 180px;
   margin: 0 16px 16px;
-  border-radius: var(--radius-control);
 }
 
 /* The corners where the lap gains most, side by side under the line. */
@@ -407,10 +398,6 @@
 
 .card.ontrack-chart-card {
   padding: 12px 16px 8px;
-}
-
-.ontrack-chart-card-skeleton {
-  height: 220px;
 }
 
 .ontrack-corners {

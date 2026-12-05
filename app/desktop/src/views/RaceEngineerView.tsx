@@ -4,6 +4,7 @@ import { parseCarMarks, type CarMarks } from '../carMarks'
 import { bridge, type LinkRadio, type LiveLink, type SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { PageHeader } from '../shell/PageHeader'
+import { SkeletonBar, SkeletonBox, SkeletonDot } from '../shell/Skeleton'
 import { Status } from '../shell/Status'
 import { setDetached } from '../pitwall/layoutOps'
 import { KIND_LABEL, type PitWallLayout } from '../pitwall/pitWallData'
@@ -57,7 +58,18 @@ export function RaceEngineerView({ runtime, send }: { runtime: RuntimeState; sen
       </PageHeader>
       <div className="engineer-body">
         {runtime.kind === 'loading' ? (
-          <div className="card skeleton engineer-skeleton" />
+          <section className="card" aria-busy="true" aria-label="Loading">
+            <div className="empty-state engineer-hero">
+              <SkeletonDot size="large" />
+              <SkeletonBar width="180px" size="title" />
+              <SkeletonBar width="420px" />
+              <SkeletonBar width="320px" />
+              <div className="engineer-hero-actions">
+                <SkeletonBox width="112px" height="24px" />
+                <SkeletonBox width="132px" height="24px" />
+              </div>
+            </div>
+          </section>
         ) : link.phase === 'Off' ? (
           <WaysIn send={send} />
         ) : isLinked(link) ? (

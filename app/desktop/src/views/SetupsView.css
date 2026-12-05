@@ -13,14 +13,6 @@
   margin-bottom: 0;
 }
 
-.setups-head-skeleton {
-  height: 72px;
-}
-
-.setups-list-skeleton {
-  height: 360px;
-}
-
 .card.setups-empty {
   padding: 40px 16px;
 }
