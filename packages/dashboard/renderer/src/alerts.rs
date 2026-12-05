@@ -1,6 +1,6 @@
 // Stateful alert detection. Compares each frame to the previous one for the alert types the
 // layout carries (a driver setting turned, a new flag, a penalty, damage, the engine
-// overheating) and watches levels that need no diff (fuel running low, a finished lap). The
+// overheating, the lap invalidated) and watches levels that need no diff (fuel running low, a finished lap). The
 // `pit_limiter` alert raises no popup: it only turns the pit limiter overlay on or off
 // (`pit_limiter_alert_on`, drawn by `pit_limiter.rs`). Live alerts (launch, pit now, lift now)
 // are up while their condition holds, their content followed every frame. A flag shows as its
@@ -55,11 +55,13 @@ pub enum DashAlertType {
     PitNow,
     /// Live: while the game's lift-and-coast cue is above the lift point.
     LiftNow,
+    /// The lap being driven stopped counting (track limits and the like), once per lap.
+    LapInvalid,
     LapSummary,
 }
 
 impl DashAlertType {
-    pub const ALL: [DashAlertType; 17] = [
+    pub const ALL: [DashAlertType; 18] = [
         DashAlertType::TcChange,
         DashAlertType::AbsChange,
         DashAlertType::BiasChange,
@@ -76,6 +78,7 @@ impl DashAlertType {
         DashAlertType::FuelLow,
         DashAlertType::PitNow,
         DashAlertType::LiftNow,
+        DashAlertType::LapInvalid,
         DashAlertType::LapSummary,
     ];
 
@@ -101,6 +104,7 @@ impl DashAlertType {
             DashAlertType::FuelLow => "fuel_low",
             DashAlertType::PitNow => "pit_now",
             DashAlertType::LiftNow => "lift_now",
+            DashAlertType::LapInvalid => "lap_invalid",
             DashAlertType::LapSummary => "lap_summary",
         }
     }
@@ -453,13 +457,13 @@ impl Knob {
 
     /// The value as the popup prints it. Changes are detected on the printed value, so sensor
     /// noise below the display precision never fires.
-    /// TC and ABS print a setting of 0 as "OFF", and the engine map as the car calls it (R or SC, or
-    /// the hybrid's kW), as their widgets do.
+    /// TC and ABS print a setting of 0 as "OFF", and the engine map as the car calls it (RACE or SC,
+    /// or the hybrid's kW), as a widget with room for the word does.
     fn shown(self, value: f64, max: f64) -> String {
         match self {
             Knob::Bias => format_front_brake_bias(value),
             Knob::Tc | Knob::TcSlip | Knob::TcCut | Knob::Abs => format_setting(value, true),
-            Knob::EngineMap => format_engine_map(value, max),
+            Knob::EngineMap => format_engine_map(value, max, true),
             _ => js_number_string(value.trunc()),
         }
     }
@@ -617,11 +621,17 @@ struct Readings {
     oil_temp: Option<f64>,
     fuel: f64,
     fuel_per_lap: f64,
+    /// The lap being driven; whether it counted on track at some point; whether it was then lost
+    /// on track (`lap_lost`).
+    lap: f64,
+    lap_counted: bool,
+    lap_lost: bool,
 }
 
 impl Readings {
     /// `prev` carries the engine's heat over, for the band a hot reading cools through.
     fn of(frame: &TelemetryFrame, limits: &EngineLimits, prev: Option<&Readings>) -> Readings {
+        let same_lap = prev.filter(|p| p.lap == frame.lap.current_lap);
         Readings {
             knobs: KNOBS.map(|knob| knob.read(frame)),
             driving: driving(frame),
@@ -634,6 +644,9 @@ impl Readings {
             oil_temp: frame.car.oil_temp,
             fuel: frame.car.fuel,
             fuel_per_lap: frame.car.fuel_per_lap,
+            lap: frame.lap.current_lap,
+            lap_counted: (frame.lap.is_valid && on_track(frame)) || same_lap.is_some_and(|p| p.lap_counted),
+            lap_lost: lap_lost(frame, same_lap),
         }
     }
 
@@ -647,6 +660,19 @@ impl Readings {
 }
 
 /// In the car and out of the garage.
+/// Whether the lap being driven was lost on track: it counted on track earlier on this lap
+/// (`same_lap`, the last reading when it is of this lap) and stopped counting there; lost until it
+/// counts again. A lap that never counted on track (an out lap, which the game counts in the pit
+/// lane only to drop it there) is never lost: there was nothing to lose.
+fn lap_lost(frame: &TelemetryFrame, same_lap: Option<&Readings>) -> bool {
+    !frame.lap.is_valid && same_lap.is_some_and(|p| p.lap_lost || (on_track(frame) && p.lap_counted))
+}
+
+/// Driving and out of the pit lane.
+fn on_track(frame: &TelemetryFrame) -> bool {
+    driving(frame) && frame.car.in_pit_lane != Some(true)
+}
+
 fn driving(frame: &TelemetryFrame) -> bool {
     frame.session.in_car && frame.car.in_garage != Some(true)
 }
@@ -897,6 +923,8 @@ fn detect(spec: &AlertSpec, now: &Readings, prev: Option<&Readings>, fuel: &mut 
                 None => part_off.then(|| Raised::new("DAMAGE", "PART OFF", None, color)),
             }
         }
+        // As the lap is lost on track (`lap_lost`): never on an out lap, nor in the pit lane.
+        DashAlertType::LapInvalid => (now.lap_lost && !prev.lap_lost).then(|| Raised::new("LAP", "INVALID", None, palette.critical)),
         // The game's overheating, or the water or oil reaching the driver's limit.
         DashAlertType::EngineWarning => {
             (now.engine.hot() && !prev.engine.hot()).then(|| Raised::new("ENGINE", "OVERHEAT", engine_temps(now, units), palette.critical))
@@ -997,6 +1025,7 @@ fn sample(spec: &AlertSpec, palette: &DashPaletteColors, units: Units) -> Option
         DashAlertType::Launch => Raised::new("LAUNCH", "5400", Some("THROTTLE 25%".to_owned()), palette.success),
         DashAlertType::PitNow => Raised::new("FUEL", "PIT NOW", Some("1.1 LAPS LEFT".to_owned()), palette.critical),
         DashAlertType::LiftNow => Raised::new("LIFT & COAST", "LIFT NOW", None, palette.warning),
+        DashAlertType::LapInvalid => Raised::new("LAP", "INVALID", None, palette.critical),
         alert_type => {
             let knob = *Knob::of(alert_type).first()?;
             let (value, previous) = knob.sample();
@@ -1156,6 +1185,12 @@ impl DashAlertTracker {
     pub fn acknowledge(&mut self) {
         self.current();
         self.up.pop();
+    }
+
+    /// Whether the lap being driven was lost on track as of the last frame (`lap_lost`): the
+    /// Current lap widget's red INVALID frame.
+    pub fn lap_lost(&self) -> bool {
+        self.prev.as_ref().is_some_and(|r| r.lap_lost)
     }
 
     /// Clears change-tracking state (call when the link goes offline so a stale diff doesn't
@@ -1366,6 +1401,47 @@ mod tests {
         let banner = popup(tracker.evaluate(&l, &penalties(2.0), &P, None, Units::Metric));
         assert_eq!((banner.title.as_str(), banner.value.as_str(), banner.detail.as_deref(), banner.color), ("PENALTY", "2", Some("TO SERVE"), P.critical));
         assert!(tracker.evaluate(&l, &penalties(1.0), &P, None, Units::Metric).is_some(), "serving one does not take it down");
+    }
+
+    #[test]
+    fn an_invalid_lap_fires_as_the_lap_is_lost_on_track_never_on_a_lap_that_starts_invalid() {
+        let l = one(json!({ "type": "lap_invalid" }));
+        let lap = |number: f64, valid: bool, pits: bool| {
+            driving(|f| {
+                (f.lap.current_lap, f.lap.is_valid, f.car.in_pit_lane) = (number, valid, Some(pits));
+            })
+        };
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &lap(3.0, true, false), &P, None, Units::Metric);
+        let banner = popup(tracker.evaluate(&l, &lap(3.0, false, false), &P, None, Units::Metric));
+        assert_eq!((banner.title.as_str(), banner.value.as_str(), banner.detail, banner.color), ("LAP", "INVALID", None, P.critical));
+
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &lap(3.0, true, false), &P, None, Units::Metric);
+        assert_eq!(tracker.evaluate(&l, &lap(4.0, false, false), &P, None, Units::Metric), None, "an out lap starts invalid");
+        assert!(!tracker.lap_lost(), "an out lap is never lost");
+        tracker.evaluate(&l, &lap(4.0, false, true), &P, None, Units::Metric);
+        tracker.evaluate(&l, &lap(5.0, true, true), &P, None, Units::Metric);
+        tracker.evaluate(&l, &lap(5.0, false, true), &P, None, Units::Metric);
+        assert_eq!(tracker.evaluate(&l, &lap(5.0, false, false), &P, None, Units::Metric), None, "counted only in the pit lane");
+        assert!(!tracker.lap_lost());
+        tracker.evaluate(&l, &lap(8.0, true, false), &P, None, Units::Metric);
+        tracker.evaluate(&l, &lap(8.0, true, true), &P, None, Units::Metric);
+        assert_eq!(tracker.evaluate(&l, &lap(8.0, false, true), &P, None, Units::Metric), None, "lost in the pit lane");
+        assert!(!tracker.lap_lost());
+
+        // Lost until it counts again, raised each time it is lost anew.
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &lap(6.0, true, false), &P, None, Units::Metric);
+        assert!(tracker.evaluate(&l, &lap(6.0, false, false), &P, None, Units::Metric).is_some());
+        assert!(tracker.lap_lost());
+        tracker.acknowledge();
+        assert_eq!(tracker.evaluate(&l, &lap(6.0, false, false), &P, None, Units::Metric), None, "once, not every frame");
+        tracker.evaluate(&l, &lap(6.0, true, false), &P, None, Units::Metric);
+        assert!(!tracker.lap_lost(), "counting again");
+        assert!(tracker.evaluate(&l, &lap(6.0, false, false), &P, None, Units::Metric).is_some(), "lost again");
+        tracker.evaluate(&l, &lap(7.0, false, false), &P, None, Units::Metric);
+        assert!(!tracker.lap_lost(), "a new lap starts afresh");
     }
 
     #[test]

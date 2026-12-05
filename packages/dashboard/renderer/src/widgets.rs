@@ -97,11 +97,15 @@ fn filled(title: &'static str, fill: Option<Rgba>) -> WidgetChrome {
 }
 
 /// The frame a widget wears this frame: its title, knob color and any condition fill. `units`
-/// names the speed widget's unit, its title; Lift & coast lights above `lift_point`.
-pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &DashPaletteColors, units: Units, lift_point: f64) -> WidgetChrome {
+/// names the speed widget's unit, its title; Lift & coast lights above `lift_point`; Current lap
+/// goes red while the lap is `lap_lost` (`DashAlertTracker::lap_lost`).
+pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &DashPaletteColors, units: Units, lift_point: f64, lap_lost: bool) -> WidgetChrome {
     let e = &frame.electronics;
     match widget.widget_type.as_str() {
         "input_trace" => framed("INPUTS"),
+        // A lap lost on track: the whole frame red, the time still running (the driver's call,
+        // 2026-12-05). An out lap, which never counted, stays as it is.
+        "current_lap" if lap_lost => filled("INVALID", Some(palette.critical)),
         "current_lap" => framed("CURRENT"),
         "last_lap" => framed("LAST"),
         "best_lap" => framed("BEST"),
@@ -168,7 +172,7 @@ pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &Dash
         "lift_coast" => filled("LIFT & COAST", lifting(frame, lift_point).then_some(palette.warning)),
         "relative" => framed("RELATIVE"),
         "damage" => framed("DAMAGE"),
-        "tyre" => framed(TIRE_CORNERS[corner_index(widget)]),
+        "tyre" | "tyre_temp_number" | "brake_temp_number" | "tyre_brake_temp_number" => framed(TIRE_CORNERS[corner_index(widget)]),
         "sectors" => framed("SECTORS"),
         "speed" => framed(match units {
             Units::Metric => "KM/H",
@@ -1229,7 +1233,7 @@ fn sector_time(b: &mut Builder, w: &WidgetContext) {
 /// A lap time's value template: the widest text a lap time can show.
 const LAP_TEMPLATE: &str = "0:00.000";
 
-/// What a lap that does not count shows instead of its time, in the dark grey.
+/// What a finished lap that did not count shows instead of its time, in the dark grey.
 const INVALID_LAP: &str = "-:--.---";
 
 /// Whether two lap times are the same to the thousandth (a best is the same lap's own time).
@@ -1263,12 +1267,12 @@ fn optimal_lap(lap: &LapState) -> Option<f64> {
 
 /// The one-lap-time widgets: the lap being driven, the last, the driver's best, the session's and
 /// the class's, the predicted and optimal laps, the 5- and 10-lap averages and the all-time best.
-/// A current or last lap that does not count shows `-:--.---` in the dark grey.
+/// A last lap that did not count shows `-:--.---` in the dark grey; the lap being driven keeps
+/// its time while its frame says INVALID (`widget_chrome`).
 fn lap_value(b: &mut Builder, w: &WidgetContext) {
     let (lap, p) = (&w.frame.lap, w.palette);
     let time = |seconds: Option<f64>| format_lap(seconds.unwrap_or(0.0));
     let (text, color) = match w.widget.widget_type.as_str() {
-        "current_lap" if !lap.is_valid => (INVALID_LAP.to_owned(), p.muted),
         "current_lap" => (format_lap(lap.current_lap_time), p.neutral),
         "last_lap" if lap.last_lap_time > 0.0 && !lap.last_lap_valid => (INVALID_LAP.to_owned(), p.muted),
         "last_lap" => (format_lap(lap.last_lap_time), last_lap_color(lap, p)),
@@ -1513,13 +1517,18 @@ fn tyre_corners(b: &mut Builder, w: &WidgetContext, title: &str, corner: impl Fn
 /// order, two by two, each a bare whole number in the driver's unit (no degree sign, no label, no
 /// frame of its own) in its colour on the scale, "--" in grey while unknown: the tyres' tread
 /// (`tyre_temp_numbers`), the brakes (`brake_temp_numbers`), or each corner's tyre with its brake
-/// smaller below (`tyre_brake_temp_numbers`). A flat or detached tyre says so in red.
+/// smaller below (`tyre_brake_temp_numbers`). A flat or detached tyre says so in red. The singular
+/// types (`tyre_temp_number`, …) draw one corner (`corner`) the same way across their whole box.
 fn temp_numbers(b: &mut Builder, w: &WidgetContext) {
     let (p, units, limits) = (w.palette, w.units(), w.colour_limits());
     let bare = |celsius: f64| if celsius > 0.0 { format_degrees(celsius, units).trim_end_matches('°').to_owned() } else { "--".to_owned() };
     let brake_template = if units == Units::Imperial { "0000" } else { "000" };
-    let (cell_w, cell_h) = (w.width / 2.0, w.height / 2.0);
-    for (i, tire) in w.frame.tires.iter().take(TIRE_CORNERS.len()).enumerate() {
+    // The plural types split the box two by two; a singular one gives its corner the whole box.
+    let (kind, cells, cell_w, cell_h): (&str, &[TireState], f64, f64) = match w.widget.widget_type.strip_suffix('s') {
+        Some(single) => (single, &w.frame.tires, w.width / 2.0, w.height / 2.0),
+        None => (&w.widget.widget_type, std::slice::from_ref(&w.frame.tires[corner_index(w.widget)]), w.width, w.height),
+    };
+    for (i, tire) in cells.iter().enumerate() {
         let tyre_temp = tyre_temperature(tire);
         let (tyre_text, tyre_color) = match broken_tyre(tire) {
             Some(state) => (state.to_owned(), p.critical),
@@ -1527,9 +1536,9 @@ fn temp_numbers(b: &mut Builder, w: &WidgetContext) {
             None => (bare(0.0), p.muted),
         };
         let (brake_text, brake_color) = (bare(tire.brake_temp), brake_color(tire.brake_temp, p, &limits).unwrap_or(p.muted));
-        b.translated((i % 2) as f64 * cell_w, (i / 2) as f64 * cell_h, |b| match w.widget.widget_type.as_str() {
-            "brake_temp_numbers" => big_value(b, &brake_text, brake_template, cell_w, cell_h, brake_color, 0.86),
-            "tyre_brake_temp_numbers" => {
+        b.translated((i % 2) as f64 * cell_w, (i / 2) as f64 * cell_h, |b| match kind {
+            "brake_temp_number" => big_value(b, &brake_text, brake_template, cell_w, cell_h, brake_color, 0.86),
+            "tyre_brake_temp_number" => {
                 big_value(b, &tyre_text, "000", cell_w, cell_h * 0.64, tyre_color, 0.86);
                 b.translated(0.0, cell_h * 0.6, |b| big_value(b, &brake_text, brake_template, cell_w, cell_h * 0.38, brake_color, 0.8));
             }
@@ -1621,8 +1630,13 @@ fn setting(b: &mut Builder, w: &WidgetContext) {
     };
     let (text, template) = match () {
         _ if max <= 0.0 => ("-".to_owned(), "OFF"),
-        // The map as the car calls it: R or SC, or the hybrid's kW.
-        _ if w.widget.widget_type == "engine_map" => (format_engine_map(value, max), if max >= 5.0 { "000 kW" } else { "OFF" }),
+        // The map as the car calls it: RACE or SC, or the hybrid's kW. RACE only where it draws as
+        // large as the box's other values would (the `OFF` template), else R.
+        _ if w.widget.widget_type == "engine_map" => {
+            let spelled = value_size("RACE", w.width, w.height, VALUE_SHARE) >= value_size("OFF", w.width, w.height, VALUE_SHARE);
+            let template = if max >= 5.0 { "000 kW" } else { "OFF" };
+            (format_engine_map(value, max, spelled), template)
+        }
         _ => (format_setting(value, assist), "OFF"),
     };
     big_value(b, &text, template, w.width, w.height, w.palette.neutral, VALUE_SHARE);
@@ -2117,7 +2131,9 @@ pub fn widget_content(b: &mut Builder, w: &WidgetContext) {
     match w.widget.widget_type.as_str() {
         "text" => text(b, w),
         "gear" => gear(b, w),
-        "tyre_temp_numbers" | "brake_temp_numbers" | "tyre_brake_temp_numbers" => temp_numbers(b, w),
+        "tyre_temp_numbers" | "brake_temp_numbers" | "tyre_brake_temp_numbers" | "tyre_temp_number" | "brake_temp_number" | "tyre_brake_temp_number" => {
+            temp_numbers(b, w)
+        }
         "input_trace" => input_trace(b, w),
         "current_lap" | "last_lap" | "best_lap" | "session_best" | "class_best" | "predictive_lap" | "optimal_lap" | "lap_avg_5" | "lap_avg_10"
         | "all_time_best" => lap_value(b, w),
@@ -2315,7 +2331,7 @@ mod tests {
     #[test]
     fn range_counts_the_laps_until_the_fuel_or_the_energy_runs_out_and_says_which() {
         let mut frame = TelemetryFrame::default();
-        let title = |frame: &TelemetryFrame| match widget_chrome(&widget("range", json!({})), frame, &P, Units::Metric, LIFT_POINT) {
+        let title = |frame: &TelemetryFrame| match widget_chrome(&widget("range", json!({})), frame, &P, Units::Metric, LIFT_POINT, false) {
             WidgetChrome::Framed { title, .. } => title,
             other => panic!("{other:?}"),
         };
@@ -2385,7 +2401,7 @@ mod tests {
         frame.energy.motor_state = "propulsion".to_owned();
         assert_eq!(shown("deploy", &frame), ["92", "kW"]);
         assert_eq!(shown("motor_state", &frame), ["DEPLOY"]);
-        let fill = |frame: &TelemetryFrame| match widget_chrome(&widget("motor_state", json!({})), frame, &P, Units::Metric, LIFT_POINT) {
+        let fill = |frame: &TelemetryFrame| match widget_chrome(&widget("motor_state", json!({})), frame, &P, Units::Metric, LIFT_POINT, false) {
             WidgetChrome::Framed { fill, .. } => fill,
             other => panic!("{other:?}"),
         };
@@ -2403,12 +2419,15 @@ mod tests {
         let ops = draw(&widget("lift_coast", json!({})), &frame, 160.0, 60.0);
         let lit = rects(&ops).iter().filter(|(_, color)| *color == P.warning).count();
         assert_eq!((rects(&ops).len(), lit), (10, 5), "half way to 220");
-        let lit_at = |point: f64| widget_chrome(&widget("lift_coast", json!({})), &frame, &P, Units::Metric, point);
+        let lit_at = |point: f64| widget_chrome(&widget("lift_coast", json!({})), &frame, &P, Units::Metric, point, false);
         assert!(matches!(lit_at(100.0), WidgetChrome::Framed { fill: Some(_), .. }), "above the driver's own lift point");
         assert!(matches!(lit_at(110.0), WidgetChrome::Framed { fill: None, .. }), "above it, not at it");
         frame.energy.lift_and_coast = 221.0;
         assert_eq!(text_of(&draw(&widget("lift_coast", json!({})), &frame, 160.0, 60.0)), ["LIFT"]);
-        assert!(matches!(widget_chrome(&widget("lift_coast", json!({})), &frame, &P, Units::Metric, LIFT_POINT), WidgetChrome::Framed { fill: Some(_), .. }));
+        assert!(matches!(
+            widget_chrome(&widget("lift_coast", json!({})), &frame, &P, Units::Metric, LIFT_POINT, false),
+            WidgetChrome::Framed { fill: Some(_), .. }
+        ));
     }
 
     #[test]
@@ -2447,8 +2466,8 @@ mod tests {
         frame.tires[0].pressure_kpa = 172.0;
 
         assert_eq!(shown("speed", &frame, None), ["112"]);
-        assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Imperial, LIFT_POINT), framed("MPH"));
-        assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Metric, LIFT_POINT), framed("KM/H"));
+        assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Imperial, LIFT_POINT, false), framed("MPH"));
+        assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Metric, LIFT_POINT, false), framed("KM/H"));
         assert_eq!(shown("fuel", &frame, None), ["16.5", "gal"]);
         assert_eq!(shown("fuel_avg", &frame, None), ["1.22"]);
         let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42) };
@@ -2521,7 +2540,7 @@ mod tests {
         let stripes: Vec<(f64, Rgba)> = rects(&ops).iter().take(3).map(|(rect, color)| (rect.left, *color)).collect();
         assert!(stripes[0].0 > stripes[2].0, "outer stripe rightmost: {stripes:?}");
         assert_eq!(stripes.iter().map(|s| s.1).collect::<Vec<_>>(), [P.cold_low, P.good_on_target, P.critical]);
-        assert_eq!(widget_chrome(&tyre, &frame, &P, Units::Metric, LIFT_POINT), framed("FR"));
+        assert_eq!(widget_chrome(&tyre, &frame, &P, Units::Metric, LIFT_POINT, false), framed("FR"));
 
         frame.tires[1].flat = true;
         let flat = draw(&tyre, &frame, 200.0, 120.0);
@@ -2659,7 +2678,7 @@ mod tests {
     #[test]
     fn each_setting_wears_its_colour_and_tc_and_abs_light_up_while_working() {
         let mut frame = TelemetryFrame::default();
-        let chrome = |t: &str, frame: &TelemetryFrame| match widget_chrome(&widget(t, json!({})), frame, &P, Units::Metric, LIFT_POINT) {
+        let chrome = |t: &str, frame: &TelemetryFrame| match widget_chrome(&widget(t, json!({})), frame, &P, Units::Metric, LIFT_POINT, false) {
             WidgetChrome::Framed { title, accent, fill } => (title, accent, fill),
             other => panic!("{other:?}"),
         };
@@ -2916,8 +2935,35 @@ mod tests {
 
         frame.tires[1].flat = true;
         assert_eq!(shown("tyre_temp_numbers", &frame)[1], pair("FLAT", P.critical));
-        let chrome = widget_chrome(&widget("tyre_brake_temp_numbers", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT);
+        let chrome = widget_chrome(&widget("tyre_brake_temp_numbers", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false);
         assert_eq!(chrome, WidgetChrome::Edged, "one edge round all four, which the driver may turn off");
+    }
+
+    #[test]
+    fn a_single_temperature_number_gives_its_corner_the_whole_box_titled_with_the_corner() {
+        let mut frame = TelemetryFrame::default();
+        for (tire, (temp, brake)) in frame.tires.iter_mut().zip([(60.0, 250.0), (85.0, 450.0), (105.0, 720.0), (90.0, 500.0)]) {
+            (tire.temp_surface, tire.brake_temp) = (temp, brake);
+        }
+        let rear_left = |t: &str| widget(t, json!({ "corner": "rl" }));
+        assert_eq!(text_of(&draw(&rear_left("tyre_temp_number"), &frame, 100.0, 60.0)), ["105"]);
+        assert_eq!(text_of(&draw(&rear_left("brake_temp_number"), &frame, 100.0, 60.0)), ["720"]);
+        assert_eq!(text_of(&draw(&rear_left("tyre_brake_temp_number"), &frame, 100.0, 60.0)), ["105", "720"]);
+        let four = texts(&draw(&widget("tyre_temp_numbers", json!({})), &frame, 200.0, 120.0))[0].size;
+        assert_eq!(texts(&draw(&rear_left("tyre_temp_number"), &frame, 100.0, 60.0))[0].size, four, "as large as one of four in a box twice the size");
+        let chrome = widget_chrome(&rear_left("tyre_temp_number"), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false);
+        assert!(matches!(chrome, WidgetChrome::Framed { title: "RL", .. }), "{chrome:?}");
+    }
+
+    #[test]
+    fn a_two_map_car_runs_race_spelled_out_where_the_word_fits_and_r_where_it_does_not() {
+        let mut frame = TelemetryFrame::default();
+        (frame.electronics.motor_map, frame.electronics.motor_map_max) = (1.0, 1.0);
+        let map = widget("engine_map", json!({}));
+        assert_eq!(text_of(&draw(&map, &frame, 120.0, 44.0)), ["RACE"]);
+        assert_eq!(text_of(&draw(&map, &frame, 56.0, 44.0)), ["R"], "too narrow for the word at the box's value size");
+        frame.electronics.motor_map = 0.0;
+        assert_eq!(text_of(&draw(&map, &frame, 120.0, 44.0)), ["SC"]);
     }
 
     #[test]
@@ -2956,7 +3002,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lap_that_does_not_count_shows_dashes_in_dark_grey() {
+    fn a_lap_lost_on_track_goes_red_while_driven_and_shows_dashes_in_dark_grey_once_done() {
         let mut frame = TelemetryFrame::default();
         (frame.lap.current_lap_time, frame.lap.last_lap_time) = (92.345, 210.117);
         let run = |t: &str, frame: &TelemetryFrame| {
@@ -2965,7 +3011,10 @@ mod tests {
         };
         assert_eq!(run("current_lap", &frame), ("1:32.345".to_owned(), P.neutral));
         frame.lap.is_valid = false;
-        assert_eq!(run("current_lap", &frame), ("-:--.---".to_owned(), P.muted));
+        assert_eq!(run("current_lap", &frame), ("1:32.345".to_owned(), P.neutral), "the time keeps running");
+        let chrome = |lap_lost: bool| widget_chrome(&widget("current_lap", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, lap_lost);
+        assert_eq!(chrome(true), WidgetChrome::Framed { title: "INVALID", accent: None, fill: Some(P.critical) }, "lost on track");
+        assert_eq!(chrome(false), framed("CURRENT"), "an out lap never counted");
         frame.lap.last_lap_valid = false;
         assert_eq!(run("last_lap", &frame), ("-:--.---".to_owned(), P.muted));
     }
@@ -3105,7 +3154,7 @@ mod tests {
         let untitled: std::collections::BTreeSet<&str> = offered
             .into_iter()
             .filter(|kind| {
-                !matches!(widget_chrome(&widget(kind, json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Framed { .. })
+                !matches!(widget_chrome(&widget(kind, json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false), WidgetChrome::Framed { .. })
             })
             .collect();
         assert_eq!(listed, untitled);
@@ -3122,7 +3171,7 @@ mod tests {
             .into_iter()
             .filter(|kind| {
                 matches!(
-                    widget_chrome(&widget(kind, json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT),
+                    widget_chrome(&widget(kind, json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false),
                     WidgetChrome::Bare | WidgetChrome::Split
                 )
             })
@@ -3134,7 +3183,8 @@ mod tests {
     fn condition_fills_follow_the_frame() {
         let mut frame = TelemetryFrame::default();
         frame.energy.soc = 0.04;
-        let fill = |w: &str, frame: &TelemetryFrame| match widget_chrome(&widget(w, json!({})), frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT) {
+        let fill = |w: &str, frame: &TelemetryFrame| match widget_chrome(&widget(w, json!({})), frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false)
+        {
             WidgetChrome::Framed { fill, .. } => fill,
             other => panic!("{other:?}"),
         };
@@ -3142,8 +3192,8 @@ mod tests {
         frame.lap.target_lap_time = 90.0;
         frame.lap.delta = -0.2;
         assert_eq!(fill("delta", &frame), None, "the delta colours its value, not its frame");
-        assert_eq!(widget_chrome(&widget("tyre_temp", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Split);
-        assert_eq!(widget_chrome(&widget("gear", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT), WidgetChrome::Bare);
+        assert_eq!(widget_chrome(&widget("tyre_temp", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false), WidgetChrome::Split);
+        assert_eq!(widget_chrome(&widget("gear", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false), WidgetChrome::Bare);
     }
 
     fn car(driver: &str, place: f64, laps: f64, meters: f64) -> FieldCar {

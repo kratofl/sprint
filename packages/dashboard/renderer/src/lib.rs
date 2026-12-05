@@ -193,6 +193,7 @@ impl Renderer {
         // Only what runs out makes the picture depend on time: the message stays until set
         // again, and an alert held until acknowledged until `acknowledge`.
         let alert_expires = tracker.expires();
+        let lap_lost = tracker.lap_lost();
         let banner = tracker.current();
         // The driver's own turn of the dial wins over the engineer's message, and that over a
         // telemetry alert, which keeps running beneath both.
@@ -209,7 +210,7 @@ impl Renderer {
         };
 
         let time_dependent = expiring || (view.is_some() && lap_timer.is_holding(now_ms));
-        dash::build_display_list(fonts, scene, &frame, Overlays { banner, lap_timer: view.as_ref() }, ops)?;
+        dash::build_display_list(fonts, scene, &frame, Overlays { banner, lap_timer: view.as_ref(), lap_lost }, ops)?;
         raster.draw(fonts, ops, scene.scale);
         Ok(RenderInfo { time_dependent })
     }
@@ -217,7 +218,7 @@ impl Renderer {
     /// The editor / a parity case: exactly the given banner (the TypeScript `DashAlertBanner` as
     /// JSON; absent, empty or `null` for none), no history. The lap timer shows what a fresh
     /// presenter shows for this frame (never a held lap result), so the picture never depends on
-    /// time.
+    /// time; with no lap behind it, a lap the frame calls invalid counts as lost.
     pub fn render_still(&mut self, frame_json: &[u8], banner_json: Option<&[u8]>, now_ms: f64) -> Result<RenderInfo, RenderError> {
         let banner = banner_json.filter(|json| !is_absent_json(json)).map(alerts::parse_banner).transpose()?;
         self.render_still_with(frame_json, banner.as_ref(), now_ms)
@@ -229,7 +230,8 @@ impl Renderer {
         let scene = self.scene.as_ref().ok_or_else(|| RenderError("no scene set".to_owned()))?;
         let frame = model::parse_frame(frame_json)?;
         let view = dash::draws_race_logic_lap_timer(scene).then(|| RaceLogicLapTimerPresenter::default().present(&frame, now_ms));
-        dash::build_display_list(&self.fonts, scene, &frame, Overlays { banner, lap_timer: view.as_ref() }, &mut self.ops)?;
+        let overlays = Overlays { banner, lap_timer: view.as_ref(), lap_lost: !frame.lap.is_valid };
+        dash::build_display_list(&self.fonts, scene, &frame, overlays, &mut self.ops)?;
         self.raster.draw(&self.fonts, &self.ops, scene.scale);
         Ok(RenderInfo { time_dependent: false })
     }

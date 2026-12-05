@@ -50,7 +50,7 @@ public sealed class DashWidgetCatalogTests
 
         Assert.Contains("race.gapAhead", DashWidgetCatalog.Get("gap_ahead").Bindings);
         Assert.Contains("race.gapBehind", DashWidgetCatalog.Get("gap_behind").Bindings);
-        Assert.Equal("Virtual Energy", DashWidgetCatalog.Get("ve_percent").Name);
+        Assert.Equal("VE", DashWidgetCatalog.Get("ve_percent").Name);
     }
 
     [Fact]

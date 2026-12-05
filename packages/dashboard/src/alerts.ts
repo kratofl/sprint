@@ -19,9 +19,9 @@ import type { DashMultiDialPopup } from './multiDial'
  */
 export type DashAlertType =
   | 'tc_change' | 'abs_change' | 'bias_change' | 'enginemap_change' | 'migration_change' | 'arb_change' | 'dial_change'
-  | 'pit_limiter' | 'launch' | 'flag' | 'penalty' | 'damage' | 'engine_warning' | 'fuel_low' | 'pit_now' | 'lift_now' | 'lap_summary'
+  | 'pit_limiter' | 'launch' | 'flag' | 'penalty' | 'damage' | 'engine_warning' | 'fuel_low' | 'pit_now' | 'lift_now' | 'lap_invalid' | 'lap_summary'
 
-export const dashAlertTypes: readonly DashAlertType[] = ['tc_change', 'abs_change', 'bias_change', 'enginemap_change', 'migration_change', 'arb_change', 'dial_change', 'pit_limiter', 'launch', 'flag', 'penalty', 'damage', 'engine_warning', 'fuel_low', 'pit_now', 'lift_now', 'lap_summary']
+export const dashAlertTypes: readonly DashAlertType[] = ['tc_change', 'abs_change', 'bias_change', 'enginemap_change', 'migration_change', 'arb_change', 'dial_change', 'pit_limiter', 'launch', 'flag', 'penalty', 'damage', 'engine_warning', 'fuel_low', 'pit_now', 'lift_now', 'lap_invalid', 'lap_summary']
 
 export const isDashAlertType = (value: unknown): value is DashAlertType => dashAlertTypes.some((type) => type === value)
 
@@ -137,6 +137,7 @@ export const dashAlertDefaults: readonly DashAlertSettings[] = [
   { type: 'fuel_low', enabled: true, size: 'strip', invertColors: false, durationSeconds: 3, untilAck: true, lapsLeft: 2, warningLapsLeft: 4 },
   defaults('pit_now', true, 'strip', 5, { untilAck: true }),
   { type: 'lift_now', enabled: true, size: 'strip', invertColors: false, durationSeconds: 2, untilAck: true, liftPoint: 220 },
+  defaults('lap_invalid', true, 'strip', 2),
   defaults('lap_summary', true, 'full', LAP_SUMMARY_SECONDS),
 ]
 
@@ -289,6 +290,7 @@ const SAMPLES: Record<Exclude<DashAlertType, 'dial_change' | 'lap_summary' | 'pi
   fuel_low: { title: 'FUEL', value: '1.8', detail: 'LAPS LEFT', color: (p) => p.critical },
   pit_now: { title: 'FUEL', value: 'PIT NOW', detail: '1.1 LAPS LEFT', color: (p) => p.critical },
   lift_now: { title: 'LIFT & COAST', value: 'LIFT NOW', detail: null, color: (p) => p.warning },
+  lap_invalid: { title: 'LAP', value: 'INVALID', detail: null, color: (p) => p.critical },
 }
 
 // The made-up lap the app plays the lap review with (`SAMPLE_LAP` in alerts.rs): a new best whose sectors show all three timing colours.

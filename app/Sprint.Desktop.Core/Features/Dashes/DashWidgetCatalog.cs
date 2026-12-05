@@ -53,7 +53,8 @@ public static class DashWidgetCatalog
         new DashConfigDef("flip", "Speed above, RPM below", DashConfigKind.Switch, Default: "off"),
     ];
 
-    // The tyre widget reads config["corner"]: which of the four it shows.
+    // The one-tyre widgets (the tyre and the single temperature numbers) read config["corner"]:
+    // which of the four they show.
     private static readonly IReadOnlyList<DashConfigDef> TyreConfig =
     [
         new DashConfigDef("corner", "Tyre", DashConfigKind.Select, Default: "fl", Options:
@@ -74,7 +75,8 @@ public static class DashWidgetCatalog
             ["rpm_bar"] = Definition("rpm_bar", "RPM Bar", idleCapable: false, "car.rpm", "car.maxRpm"),
             ["gear"] = Definition("gear", "Gear", idleCapable: true, GearConfig, "car.gear", "car.rpm", "car.maxRpm", "car.speed", "inputs.throttle", "inputs.brake", "inputs.clutch"),
             ["input_trace"] = Definition("input_trace", "Input Trace", idleCapable: false, "inputs.throttle", "inputs.brake", "inputs.clutch", "inputs.steering"),
-            // One lap time each. A current or last lap that does not count shows "-:--.---".
+            // One lap time each. A last lap that did not count shows "-:--.---"; the lap being driven keeps
+            // its time in a red INVALID frame.
             ["current_lap"] = Definition("current_lap", "Current Lap", idleCapable: false, "lap.current", "lap.isValid"),
             ["last_lap"] = Definition("last_lap", "Last Lap", idleCapable: false, "lap.last", "lap.lastLapValid", "lap.best", "lap.sessionBest", "lap.classBest"),
             ["best_lap"] = Definition("best_lap", "Best Lap", idleCapable: false, "lap.best"),
@@ -142,12 +144,16 @@ public static class DashWidgetCatalog
             ["tyre_temp_numbers"] = Definition("tyre_temp_numbers", "Tyre Temp Numbers", idleCapable: true, "tires.fl", "tires.fr", "tires.rl", "tires.rr"),
             ["brake_temp_numbers"] = Definition("brake_temp_numbers", "Brake Temp Numbers", idleCapable: true, "tires.brakeTemp"),
             ["tyre_brake_temp_numbers"] = Definition("tyre_brake_temp_numbers", "Tyre + Brake Numbers", idleCapable: true, "tires.fl", "tires.fr", "tires.rl", "tires.rr", "tires.brakeTemp"),
+            // One corner of each, to place where the driver wants it.
+            ["tyre_temp_number"] = Definition("tyre_temp_number", "Tyre Temp Number", idleCapable: true, TyreConfig, "tires.fl", "tires.fr", "tires.rl", "tires.rr"),
+            ["brake_temp_number"] = Definition("brake_temp_number", "Brake Temp Number", idleCapable: true, TyreConfig, "tires.brakeTemp"),
+            ["tyre_brake_temp_number"] = Definition("tyre_brake_temp_number", "Tyre + Brake Number", idleCapable: true, TyreConfig, "tires.fl", "tires.fr", "tires.rl", "tires.rr", "tires.brakeTemp"),
             ["tyre_wear_lap"] = Definition("tyre_wear_lap", "Wear Per Lap", idleCapable: false, "tires.wearLastLap"),
             ["tyre_laps_left"] = Definition("tyre_laps_left", "Tyre Laps Left", idleCapable: false, "tires.wear", "tires.wearLastLap"),
             // LMU's virtual energy, one figure each (legacy "ers" widgets migrate to ve_percent). The
             // level and its laps warn from the app-wide fuel warning; the refuel splits over the
             // stops the game's strategy still plans.
-            ["ve_percent"] = Definition("ve_percent", "Virtual Energy", idleCapable: false, "energy.virtual"),
+            ["ve_percent"] = Definition("ve_percent", "VE", idleCapable: false, "energy.virtual"),
             ["ve_per_lap"] = Definition("ve_per_lap", "VE Per Lap", idleCapable: false, "energy.perLap"),
             ["ve_last_lap"] = Definition("ve_last_lap", "VE Last Lap", idleCapable: false, "energy.lastLap"),
             ["ve_stint_avg"] = Definition("ve_stint_avg", "VE Stint Average", idleCapable: false, "energy.stintPerLap"),
@@ -186,7 +192,7 @@ public static class DashWidgetCatalog
             ["speed"] = Definition("speed", "Speed", idleCapable: true, "car.speed"),
             ["laps"] = Definition("laps", "Lap", idleCapable: false, "lap.number", "session.maxLaps", "session.timeRemaining"),
             ["fuel_laps"] = Definition("fuel_laps", "Fuel Laps Left", idleCapable: false, "car.fuelLiters", "car.fuelPerLapLiters"),
-            ["ve_laps"] = Definition("ve_laps", "Energy Laps Left", idleCapable: false, "energy.virtual", "energy.perLap"),
+            ["ve_laps"] = Definition("ve_laps", "VE Laps Left", idleCapable: false, "energy.virtual", "energy.perLap"),
             ["time_left"] = Definition("time_left", "Time Left", idleCapable: false, "session.timeRemaining"),
             // Strategy, conditions and timing beyond the driver's own laps.
             ["fuel_avg"] = Definition("fuel_avg", "Fuel Average (5 Laps)", idleCapable: false, "car.fuelPerLapLiters"),

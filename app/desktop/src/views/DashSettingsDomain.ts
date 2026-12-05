@@ -33,12 +33,13 @@ export const ALERT_COPY: Record<DashAlertType, { label: string; when: string }> 
   fuel_low: { label: 'Fuel warning', when: 'Low fuel, once a stint, at the second level' },
   pit_now: { label: 'Pit now', when: 'On the last quarter of the lap when the fuel or energy will not last another lap' },
   lift_now: { label: 'Lift now', when: "While the game's lift-and-coast cue is past your lift point" },
+  lap_invalid: { label: 'Invalid lap', when: 'As the game stops counting the lap you are on, such as for track limits' },
   lap_summary: { label: 'Lap review', when: 'After each timed lap. Each dash picks what it shows, in its designer.' },
 }
 
 /** The page's lists of alerts, top to bottom, after Acknowledge. Every alert type is in exactly one. */
 export const ALERT_GROUPS: ReadonlyArray<{ title: string; footer?: string; types: readonly DashAlertType[] }> = [
-  { title: 'Fuel and laps', types: ['fuel_low', 'pit_now', 'lift_now', 'lap_summary'] },
+  { title: 'Fuel and laps', types: ['fuel_low', 'pit_now', 'lift_now', 'lap_invalid', 'lap_summary'] },
   {
     title: 'Setting changes',
     footer: 'Shown when you change the setting while driving.',
