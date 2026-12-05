@@ -5031,6 +5031,7 @@
     { "type": "fuel_low", "enabled": true, "size": "strip", "invertColors": false, "durationSeconds": 3, "untilAck": true, "lapsLeft": 2, "warningLapsLeft": 4 },
     { "type": "pit_now", "enabled": true, "size": "strip", "invertColors": false, "durationSeconds": 5, "untilAck": true },
     { "type": "lift_now", "enabled": true, "size": "strip", "invertColors": false, "durationSeconds": 2, "untilAck": true, "liftPoint": 220 },
+    { "type": "lap_invalid", "enabled": true, "size": "strip", "invertColors": false, "durationSeconds": 2, "untilAck": false },
     { "type": "lap_summary", "enabled": true, "size": "full", "invertColors": false, "durationSeconds": 5, "untilAck": false }
   ],
   "multiDials": [

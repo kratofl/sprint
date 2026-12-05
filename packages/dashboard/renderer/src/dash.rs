@@ -1,7 +1,7 @@
 // The whole canvas: one page of a layout against a telemetry frame, as a display list. Ported
 // from the composition in the retired React renderer's `DashRenderer.tsx`. A pure function of
-// its inputs: the stateful parts (which banner is up, what the lap timer shows) arrive already
-// decided, as `Overlays`.
+// its inputs: the stateful parts (which banner is up, what the lap timer shows, whether the lap
+// was lost on track) arrive already decided, as `Overlays`.
 
 use crate::alerts::{AlertLimits, DashAlertBanner, alert_limits, pit_limiter_alert_on};
 use crate::chrome::{ChromeContext, Look, WidgetFrame, bare_content, frame_box, group_frame, ink_palette, lit_content, widget_frame};
@@ -20,12 +20,15 @@ use crate::widgets::{WidgetChrome, WidgetContext, widget_chrome, widget_content}
 /// The layout id of the focused RaceLogic purpose screen, which keeps a pure black canvas.
 const PURPOSE_LAP_TIMES: &str = "purpose-lap-times";
 
-/// The overlays decided outside the display list: the alert banner to draw (`alertBanner`), and
-/// what the RaceLogic lap timer shows when the page has one (see `draws_race_logic_lap_timer`).
+/// The overlays decided outside the display list: the alert banner to draw (`alertBanner`),
+/// what the RaceLogic lap timer shows when the page has one (see `draws_race_logic_lap_timer`),
+/// and whether the lap being driven was lost on track (`DashAlertTracker::lap_lost`), which
+/// turns the Current lap widget's frame red.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Overlays<'a> {
     pub banner: Option<&'a DashAlertBanner>,
     pub lap_timer: Option<&'a RaceLogicLapTimerView>,
+    pub lap_lost: bool,
 }
 
 /// The palette every dash draws in: Sprint's, in the driver's colour theme (the app-wide Colours
@@ -48,6 +51,8 @@ struct TileInputs<'a> {
     chrome: ChromeContext,
     /// The app-wide limits the widgets warn from (`alert_limits`).
     limits: AlertLimits,
+    /// The lap being driven was lost on track (`Overlays::lap_lost`).
+    lap_lost: bool,
 }
 
 /// One widget's cell: its frame and label in Sprint's look (either may be off), then its values in the
@@ -80,7 +85,7 @@ fn widget_tile(b: &mut Builder, widget: &DashWidget, rect: PixelRect, inputs: &T
     };
     let cell = PixelRect::new(0.0, 0.0, rect.width, rect.height);
 
-    let kind = widget_chrome(widget, inputs.frame, &tile_palette, inputs.scene.units(), inputs.limits.lift_point);
+    let kind = widget_chrome(widget, inputs.frame, &tile_palette, inputs.scene.units(), inputs.limits.lift_point, inputs.lap_lost);
     b.translated(rect.left, rect.top, |b| match kind {
         WidgetChrome::Framed { title, accent, fill } => {
             // A knob's identity colour colours its value too: colour follows meaning.
@@ -192,7 +197,7 @@ pub fn build_display_list(fonts: &Fonts, scene: &Scene, frame: &TelemetryFrame, 
 
     let mut b = Builder::new(fonts, ops);
     b.fill(canvas_color);
-    let inputs = TileInputs { frame, scene, palette: &palette, chrome, limits: alert_limits(layout) };
+    let inputs = TileInputs { frame, scene, palette: &palette, chrome, limits: alert_limits(layout), lap_lost: overlays.lap_lost };
     if scene.pit_limiter_only {
         pit_limiter_overlay(&mut b, &inputs, page, width, height);
         return b.into_failure().map_or(Ok(()), Err);

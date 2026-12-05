@@ -69,7 +69,8 @@ Conditions are modeled separately from the colors that render them:
   2026-11-25), so some values come both ways as separate widgets: the tyre and brake temperatures
   as labelled filled boxes, or as bare coloured numbers with no degree sign
   (`tyre_temp_numbers`, `brake_temp_numbers`, `tyre_brake_temp_numbers`, each corner's tyre over
-  its brake). The gear widget carries the motorsport extras as switches, on unless turned off:
+  its brake), all four at once or one corner each (the singular types, framed and titled with
+  their corner like the Tyre widget). The gear widget carries the motorsport extras as switches, on unless turned off:
   thin throttle, brake and clutch lines down its sides with a cap notched off each end (5%): the
   bottom one lights at a touch of the pedal, the top one only flat out; and the revs above and
   the speed below (no unit), which a third switch swaps.

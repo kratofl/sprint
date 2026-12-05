@@ -358,9 +358,12 @@ const WIDGET_CATALOG: Readonly<Record<DashWidgetType, DashWidgetDefinition>> = {
   tyre_temp_numbers: { type: 'tyre_temp_numbers', name: 'Tyre Temp Numbers', idleCapable: true, config: NO_CONFIG },
   brake_temp_numbers: { type: 'brake_temp_numbers', name: 'Brake Temp Numbers', idleCapable: true, config: NO_CONFIG },
   tyre_brake_temp_numbers: { type: 'tyre_brake_temp_numbers', name: 'Tyre + Brake Numbers', idleCapable: true, config: NO_CONFIG },
+  tyre_temp_number: { type: 'tyre_temp_number', name: 'Tyre Temp Number', idleCapable: true, config: TYRE_CONFIG },
+  brake_temp_number: { type: 'brake_temp_number', name: 'Brake Temp Number', idleCapable: true, config: TYRE_CONFIG },
+  tyre_brake_temp_number: { type: 'tyre_brake_temp_number', name: 'Tyre + Brake Number', idleCapable: true, config: TYRE_CONFIG },
   tyre_wear_lap: { type: 'tyre_wear_lap', name: 'Wear Per Lap', idleCapable: false, config: NO_CONFIG },
   tyre_laps_left: { type: 'tyre_laps_left', name: 'Tyre Laps Left', idleCapable: false, config: NO_CONFIG },
-  ve_percent: { type: 've_percent', name: 'Virtual Energy', idleCapable: false, config: NO_CONFIG },
+  ve_percent: { type: 've_percent', name: 'VE', idleCapable: false, config: NO_CONFIG },
   ve_per_lap: { type: 've_per_lap', name: 'VE Per Lap', idleCapable: false, config: NO_CONFIG },
   ve_last_lap: { type: 've_last_lap', name: 'VE Last Lap', idleCapable: false, config: NO_CONFIG },
   ve_stint_avg: { type: 've_stint_avg', name: 'VE Stint Average', idleCapable: false, config: NO_CONFIG },
@@ -391,7 +394,7 @@ const WIDGET_CATALOG: Readonly<Record<DashWidgetType, DashWidgetDefinition>> = {
   speed: { type: 'speed', name: 'Speed', idleCapable: true, config: NO_CONFIG },
   laps: { type: 'laps', name: 'Lap', idleCapable: false, config: NO_CONFIG },
   fuel_laps: { type: 'fuel_laps', name: 'Fuel Laps Left', idleCapable: false, config: NO_CONFIG },
-  ve_laps: { type: 've_laps', name: 'Energy Laps Left', idleCapable: false, config: NO_CONFIG },
+  ve_laps: { type: 've_laps', name: 'VE Laps Left', idleCapable: false, config: NO_CONFIG },
   time_left: { type: 'time_left', name: 'Time Left', idleCapable: false, config: NO_CONFIG },
   fuel_avg: { type: 'fuel_avg', name: 'Fuel Average (5 Laps)', idleCapable: false, config: NO_CONFIG },
   fuel_stint_avg: { type: 'fuel_stint_avg', name: 'Fuel Stint Average', idleCapable: false, config: NO_CONFIG },
@@ -446,6 +449,12 @@ export function widgetName(widget: DashWidget): string {
     case 'tyre': {
       const corner = chosenOptionLabel(widget, 'corner')
       return corner ? `${corner} tyre` : name
+    }
+    case 'tyre_temp_number':
+    case 'brake_temp_number':
+    case 'tyre_brake_temp_number': {
+      const corner = chosenOptionLabel(widget, 'corner')
+      return corner ? `${name} (${corner.toLowerCase()})` : name
     }
     default:
       return name

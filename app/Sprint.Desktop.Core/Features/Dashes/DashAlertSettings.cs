@@ -185,6 +185,7 @@ public static class DashAlertTypes
         new(FuelLow, true, DashAlertSize.Strip, false, 3, true),
         new("pit_now", true, DashAlertSize.Strip, false, 5, true),
         new(LiftNow, true, DashAlertSize.Strip, false, 2, true),
+        new("lap_invalid", true, DashAlertSize.Strip, false, 2, false),
         new(LapSummary, true, DashAlertSize.Full, false, 5, false),
     }.Select(settings => settings.Clamped()).ToList();
 

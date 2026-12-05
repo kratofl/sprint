@@ -18,7 +18,7 @@ public sealed class DashAlertSettingsTests
 
         Assert.Equal(
             ["tc_change", "abs_change", "bias_change", "enginemap_change", "migration_change", "arb_change", "dial_change",
-             "pit_limiter", "launch", "flag", "penalty", "damage", "engine_warning", "fuel_low", "pit_now", "lift_now", "lap_summary"],
+             "pit_limiter", "launch", "flag", "penalty", "damage", "engine_warning", "fuel_low", "pit_now", "lift_now", "lap_invalid", "lap_summary"],
             settings.DashAlerts.Alerts.Select(alert => alert.Type));
         Assert.Equal(DashAlertTypes.Defaults, settings.DashAlerts.Alerts);
         Assert.Equal(DashAlertTypes.Defaults, Read("""{"dashAlerts":null}""").DashAlerts.Alerts);

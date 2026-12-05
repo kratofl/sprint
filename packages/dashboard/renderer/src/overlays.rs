@@ -1061,7 +1061,7 @@ mod tests {
         let banner = parse_banner(setting(true, false).to_string().as_bytes()).expect("banner");
         let v = view(false, 0.0);
         let s = scene("l");
-        let ops = draw(&s, &frame, Overlays { banner: Some(&banner), lap_timer: Some(&v) });
+        let ops = draw(&s, &frame, Overlays { banner: Some(&banner), lap_timer: Some(&v), ..Overlays::default() });
         let at = |text: &str| ops.iter().position(|op| matches!(op, DrawOp::Text(r) if r.text == text)).expect(text);
         assert!(at("PREDICTIVE") < at("WAS 4"));
     }

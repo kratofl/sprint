@@ -43,7 +43,8 @@ export const settingValue = (channel: string, raw: number): number => (channel =
  * The engine map as the car calls it, from its highest step (the trace's `motorMapMax`): R or SC on
  * a car with two maps (LMP2, LMGT3), the hybrid's power on a hypercar (10 kW a step on an LMDh's
  * five, 20 kW on an LMH's ten), else the step. The wheel prints it the same way (the renderer's
- * `format_engine_map`). An older trace without the highest step shows the step.
+ * `format_engine_map`), spelling R out as RACE where its box has room. An older trace without the
+ * highest step shows the step.
  */
 export function engineMapText(step: number, max: number | null): string {
   if (max === 1) return step >= 1 ? 'R' : 'SC'
