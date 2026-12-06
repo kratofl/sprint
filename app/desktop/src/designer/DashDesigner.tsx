@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Gauge, LayoutDashboard, Redo2, Settings2, Timer, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { DashColoursContext, DashUnitsContext, resolvePreviewFrame, type DashLayout, type DashPreviewState } from '@sprint/dashboard'
+import { DashColoursContext, DashUnitsContext, type DashLayout, type DashPreviewState } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
 import { bridge, type DashCategoryLists, type DashMode, type SprintCommand, type SprintState } from '../bridge'
 import { buildDashCreate, buildDashDelete, buildDashReset, buildDashSetCategory, buildDashSetScreenProfile, layoutScreenProfile, parseDashLayouts, screenChoices, type ScreenChoice } from '../views/DashesDomain'
@@ -11,7 +11,7 @@ import { openDashDesigner } from '../views/dashDesigner'
 import { parseSettings } from '../views/SettingsDomain'
 import { useDesignerDoc, type DesignerDocApi } from './useDesignerDoc'
 import { LayoutSection, type VersionInfo } from './LayoutSection'
-import { LapReviewEditor } from './LapReviewEditor'
+import { LapReviewSection } from './LapReviewSection'
 import { PitLimiterSection } from './PitLimiterSection'
 import { SettingsSection } from './SettingsSection'
 import { isInOverlay, isTypingTarget } from './keys'
@@ -368,7 +368,7 @@ function DesignerWindow({
           />
         )}
         {section === 'review' && (
-          <LapReviewEditor layout={layout} apply={doc.apply} frame={resolvePreviewFrame(previewState, frame)} onOpenDashSettings={() => void bridge.openDashSettings()} />
+          <LapReviewSection doc={doc} frame={frame} previewState={previewState} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />
         )}
         {section === 'pitLimiter' && <PitLimiterSection doc={doc} pageId={chosenPageId} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />}
         {section === 'settings' && (

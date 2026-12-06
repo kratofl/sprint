@@ -1,7 +1,7 @@
 import type { DashCategoryLists, DashRefitLosses, SprintCommand } from '../bridge'
 import { dashboardWidgetTypes, groupParents, isDashPitLimiterStyle, isDashWidgetGroup, isDashWidgetType, mayOverlap, stackLayers } from '@sprint/dashboard'
 import { DEFAULT_PIT_LIMITER_STYLE, formIndex, holdsSmallest, layoutRect, referenceSize, widgetForms, type WidgetForm } from '@sprint/dashboard'
-import type { DashAlert, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
+import type { DashAlert, DashLapReview, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
 
 /**
@@ -56,6 +56,19 @@ function parsePitLimiter(value: Record<string, unknown>): DashPitLimiter {
   }
   if (Array.isArray(value.groups)) pitLimiter.groups = value.groups.filter(isDashWidgetGroup)
   return pitLimiter
+}
+
+/**
+ * The layout's lap review as the host keeps it (it does not model it), or undefined without its
+ * cells: the cells (the renderer reads each defensively, `lapReviewCells`) and, once the review is
+ * laid out, its widget and group rows that are whole.
+ */
+function parseLapReview(value: unknown): DashLapReview | undefined {
+  if (!isRecord(value) || !Array.isArray(value.cells)) return undefined
+  const lapReview: DashLapReview = { cells: value.cells.filter((cell): cell is string => typeof cell === 'string') }
+  if (Array.isArray(value.widgets)) lapReview.widgets = value.widgets.filter(isDashWidgetRow)
+  if (Array.isArray(value.groups)) lapReview.groups = value.groups.filter(isDashWidgetGroup)
+  return lapReview
 }
 
 /**
@@ -125,8 +138,8 @@ function parseVariantChanges(value: unknown): DashVariantChanges | null {
   if (isStringList(value.removedPages)) changes.removedPages = value.removedPages
   if (isStringList(value.pageOrder)) changes.pageOrder = value.pageOrder
   if (isDashPageRow(value.idlePage)) changes.idlePage = value.idlePage
-  if (value.lapReview === null) changes.lapReview = null
-  else if (isRecord(value.lapReview) && Array.isArray(value.lapReview.cells)) changes.lapReview = { cells: value.lapReview.cells.filter((cell): cell is string => typeof cell === 'string') }
+  const lapReview = value.lapReview === null ? null : parseLapReview(value.lapReview)
+  if (lapReview !== undefined) changes.lapReview = lapReview
   if (value.pitLimiter === null) changes.pitLimiter = null
   else if (isRecord(value.pitLimiter)) changes.pitLimiter = parsePitLimiter(value.pitLimiter)
   return changes
@@ -175,8 +188,8 @@ export function parseDashLayout(row: Record<string, unknown>): DashLayout | null
   if (isRecord(row.theme)) {
     layout.theme = Object.fromEntries(Object.entries(row.theme).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   }
-  // The renderer reads each cell defensively (lapReviewCells); only the shape is checked here.
-  if (isRecord(row.lapReview) && Array.isArray(row.lapReview.cells)) layout.lapReview = { cells: row.lapReview.cells.filter((cell): cell is string => typeof cell === 'string') }
+  const lapReview = parseLapReview(row.lapReview)
+  if (lapReview) layout.lapReview = lapReview
   if (isRecord(row.pitLimiter)) layout.pitLimiter = parsePitLimiter(row.pitLimiter)
   const variants = parseVariants(row.variants)
   if (variants.length > 0) layout.variants = variants
@@ -421,6 +434,28 @@ const WIDGET_CATALOG: Readonly<Record<DashWidgetType, DashWidgetDefinition>> = {
   penalty: { type: 'penalty', name: 'Penalties', idleCapable: false, config: NO_CONFIG },
   tyre_wear: { type: 'tyre_wear', name: 'Tyre Wear', idleCapable: true, config: NO_CONFIG },
   sector_time: { type: 'sector_time', name: 'Sector Time', idleCapable: false, config: NO_CONFIG },
+  // The lap review's own (lapReview.ts), offered only in the designer's Lap review section.
+  review_lap_time: { type: 'review_lap_time', name: 'Lap Time', idleCapable: false, config: NO_CONFIG },
+  review_delta: { type: 'review_delta', name: 'Delta to Best', idleCapable: false, config: NO_CONFIG },
+  review_sector1: { type: 'review_sector1', name: 'Sector 1', idleCapable: false, config: NO_CONFIG },
+  review_sector2: { type: 'review_sector2', name: 'Sector 2', idleCapable: false, config: NO_CONFIG },
+  review_sector3: { type: 'review_sector3', name: 'Sector 3', idleCapable: false, config: NO_CONFIG },
+  review_sector1_delta: { type: 'review_sector1_delta', name: 'Sector 1 Delta', idleCapable: false, config: NO_CONFIG },
+  review_sector2_delta: { type: 'review_sector2_delta', name: 'Sector 2 Delta', idleCapable: false, config: NO_CONFIG },
+  review_sector3_delta: { type: 'review_sector3_delta', name: 'Sector 3 Delta', idleCapable: false, config: NO_CONFIG },
+  review_target: { type: 'review_target', name: 'Lap Time Target', idleCapable: false, config: NO_CONFIG },
+  review_best_lap: { type: 'review_best_lap', name: 'Best Lap', idleCapable: false, config: NO_CONFIG },
+  review_validity: { type: 'review_validity', name: 'Lap Validity', idleCapable: false, config: NO_CONFIG },
+  review_position: { type: 'review_position', name: 'Position', idleCapable: false, config: NO_CONFIG },
+  review_gap_ahead: { type: 'review_gap_ahead', name: 'Gap Ahead', idleCapable: false, config: NO_CONFIG },
+  review_lap: { type: 'review_lap', name: 'Lap', idleCapable: false, config: NO_CONFIG },
+  review_top_speed: { type: 'review_top_speed', name: 'Top Speed', idleCapable: false, config: NO_CONFIG },
+  review_fuel_used: { type: 'review_fuel_used', name: 'Fuel Used', idleCapable: false, config: NO_CONFIG },
+  review_fuel_left: { type: 'review_fuel_left', name: 'Fuel Left (Laps)', idleCapable: false, config: NO_CONFIG },
+  review_energy_used: { type: 'review_energy_used', name: 'VE Used', idleCapable: false, config: NO_CONFIG },
+  review_energy_left: { type: 'review_energy_left', name: 'VE Left (Laps)', idleCapable: false, config: NO_CONFIG },
+  review_fuel_energy_used: { type: 'review_fuel_energy_used', name: 'Fuel + VE Used', idleCapable: false, config: NO_CONFIG },
+  review_tyre_wear: { type: 'review_tyre_wear', name: 'Tyre Wear', idleCapable: false, config: NO_CONFIG },
 }
 
 /** Single source of truth for the widget type list — do not redefine it locally; see the section comment above. */

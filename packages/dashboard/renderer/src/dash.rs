@@ -237,7 +237,7 @@ pub fn build_display_list(fonts: &Fonts, scene: &Scene, frame: &TelemetryFrame, 
         race_logic_lap_timer_overlay(&mut b, view, frame, &palette, scene.units(), width, height);
     }
     if let Some(banner) = overlays.banner {
-        alert_banner(&mut b, banner, &layout.lap_review, &palette, chrome, scene.units(), width, height);
+        alert_banner(&mut b, banner, layout, &palette, chrome, scene.units(), width, height);
     }
     b.into_failure().map_or(Ok(()), Err)
 }

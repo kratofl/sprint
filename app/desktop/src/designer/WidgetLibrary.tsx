@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { Search } from 'lucide-react'
+import { isLapReviewWidgetType } from '@sprint/dashboard'
 import type { DashWidgetType } from '@sprint/dashboard'
 import { ALL_WIDGET_TYPES, widgetDefinition, widgetDisplayName } from '../views/DashesDomain'
 import { relativePointerPos, type DragState, type PointerPos } from './DesignerCanvas'
@@ -30,6 +31,7 @@ export function WidgetLibrary({
   off,
   head,
   hint,
+  lapReview = false,
 }: {
   isIdlePage: boolean
   canvasRef: RefObject<HTMLDivElement | null>
@@ -43,10 +45,18 @@ export function WidgetLibrary({
   /** What heads the pane above the library: the Layout section's page picker. */
   head?: ReactNode
   hint?: string
+  /** Offer the lap review's own widgets instead of a page's (the Lap review section). */
+  lapReview?: boolean
 }) {
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
-  const types = ALL_WIDGET_TYPES.filter((type) => (!isIdlePage || widgetDefinition(type)?.idleCapable) && (needle === '' || widgetDisplayName(type).toLowerCase().includes(needle)))
+  // The lap review's own widgets in its section only, and only there.
+  const types = ALL_WIDGET_TYPES.filter(
+    (type) =>
+      isLapReviewWidgetType(type) === lapReview &&
+      (!isIdlePage || widgetDefinition(type)?.idleCapable) &&
+      (needle === '' || widgetDisplayName(type).toLowerCase().includes(needle)),
+  )
   const sections = WIDGET_CATEGORIES.map((category) => ({
     category,
     types: types.filter((type) => WIDGET_CATEGORY[type] === category).sort((a, b) => widgetDisplayName(a).localeCompare(widgetDisplayName(b), undefined, { numeric: true })),

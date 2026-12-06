@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { DashLayout } from '@sprint/dashboard'
-import { emptyCells, movePage, resetLapReview, setLapReviewCell } from './layoutOps'
+import { emptyCells, movePage } from './layoutOps'
+import { LAP_REVIEW_PAGE_ID, lapReviewView, onLapReview, resetLapReview } from './lapReviewOps'
 
 const layout: DashLayout = {
   id: 'dash',
@@ -17,12 +18,26 @@ const layout: DashLayout = {
   alerts: [],
 }
 
-test('a lap review box takes a field, keeps the others at their defaults, and resets to none of its own', () => {
-  const picked = setLapReviewCell(layout, 3, 'energy_used')
-  assert.deepEqual(picked?.lapReview?.cells, ['sector1', 'sector2', 'sector3', 'energy_used', 'fuel_used', 'target'])
-  assert.equal(picked && setLapReviewCell(picked, 3, 'energy_used'), null, 'already there: no edit, no undo step')
-  assert.equal(setLapReviewCell(layout, 6, 'lap'), null)
-  assert.equal(picked && resetLapReview(picked)?.lapReview, undefined)
+test('a lap review is edited as a page: its six boxes become widgets, an edit keeps them, a reset brings the default back', () => {
+  // Never laid out: the default review, the lap time, the delta and the six boxes, as widgets where they draw.
+  const view = lapReviewView({ ...layout, lapReview: { cells: ['sector1', 'none', 'sector3', 'position', 'fuel_used', 'target'] } })
+  const widgets = view.pages[0].widgets
+  assert.deepEqual([view.pages.length, view.pages[0].id], [1, LAP_REVIEW_PAGE_ID])
+  assert.deepEqual(
+    widgets.map((widget) => widget.type),
+    ['review_lap_time', 'review_delta', 'review_sector1', 'review_sector3', 'review_position', 'review_fuel_used', 'review_target'],
+    'an empty box places nothing',
+  )
+  assert.deepEqual(widgets.slice(0, 2).map(({ col, row, colSpan, rowSpan }) => [col, row, colSpan, rowSpan]), [[0, 0, 20, 4], [0, 4, 20, 3]])
+  assert.deepEqual(widgets.slice(2).map(({ col, row, colSpan }) => [col, row, colSpan]), [[0, 7, 7], [13, 7, 7], [0, 9, 7], [7, 9, 6], [13, 9, 7]])
+
+  // An edit on the view lands in the review's own widgets; the boxes stay for an older Sprint.
+  const moved = onLapReview((current) => ({ ...current, pages: [{ ...current.pages[0], widgets: current.pages[0].widgets.slice(1) }] }))(layout)
+  assert.deepEqual(moved?.lapReview?.widgets?.map((widget) => widget.type)[0], 'review_delta')
+  assert.deepEqual(moved?.lapReview?.cells, ['sector1', 'sector2', 'sector3', 'position', 'fuel_used', 'target'])
+  assert.equal(onLapReview(() => null)(layout), null, 'a refused edit is none')
+
+  assert.equal(moved && resetLapReview(moved)?.lapReview, undefined)
   assert.equal(resetLapReview(layout), null)
 })
 
