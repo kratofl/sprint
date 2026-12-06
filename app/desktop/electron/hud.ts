@@ -70,7 +70,7 @@ export class TrainingHud {
     if (!entry || !this.wanted.arranging || entry.placement.id === ARRANGE_WINDOW_ID) return
     const { minWidth, minHeight } = entry.placement
     entry.window.setSize(Math.max(minWidth, Math.round(width)), Math.max(minHeight, Math.round(height)))
-    if (done) this.save(entry)
+    if (done) this.placed(entry)
   }
 
   close(): void {
@@ -149,7 +149,7 @@ export class TrainingHud {
     window.setIgnoreMouseEvents(!palette && !this.wanted.arranging)
     const entry: HudEntry = { window, placement, lastSent: undefined }
     window.once('ready-to-show', () => window.showInactive())
-    if (!palette) window.on('moved', () => this.save(entry))
+    if (!palette) window.on('moved', () => this.placed(entry))
     window.once('closed', () => {
       if (this.entries.get(placement.id) === entry) this.entries.delete(placement.id)
     })
@@ -182,6 +182,17 @@ export class TrainingHud {
       entry.lastSent = text
       entry.window.webContents.send('sprint:hud', message)
     }
+  }
+
+  /**
+   * A window was moved or sized while arranging: remember where, and lift the palette back over
+   * it. Every HUD window shares the one always-on-top level, so the window just dragged comes to
+   * the front there and could cover Done.
+   */
+  private placed(entry: HudEntry): void {
+    this.save(entry)
+    const palette = this.entries.get(ARRANGE_WINDOW_ID)?.window
+    if (palette && !palette.isDestroyed()) palette.moveTop()
   }
 
   private save(entry: HudEntry): void {

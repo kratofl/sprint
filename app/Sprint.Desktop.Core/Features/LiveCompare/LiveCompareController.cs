@@ -36,6 +36,9 @@ public sealed class LiveCompareController
     // position, and a non-finite reading compares false against everything.
     private const double PositionEpsilon = 1e-6;
 
+    // A backward jump in position beyond this is the start/finish wrap, not jitter.
+    private const double WrapJump = 0.5;
+
     private readonly object _gate = new();
     private readonly List<LapTraceSample> _samples = [];
 
@@ -46,6 +49,17 @@ public sealed class LiveCompareController
     private int _sampledLap = -1;
     private double _position;
     private double _currentLapTime;
+
+    // The lap number (telemetry) and the position (scoring) cross the line a few frames apart.
+    // Until both have, the lap time and the position describe different laps and the delta reads
+    // about a whole lap out, so the last delta read before the line is held. Only at the line
+    // (LineWindow either side of it), and only briefly: a jump back that was no crossing (a tow
+    // to the box) or a lap number that ticks elsewhere must not hold a stale delta.
+    private const double LineWindow = 0.1;
+    private const double SkewSeconds = 1.0;
+    private bool _awaitingWrap;
+    private bool _awaitingLap;
+    private double? _heldDelta;
     private double? _trackLengthMeters;
     private double _metersBehind = 200;
     private double _metersAhead = 600;
@@ -116,6 +130,8 @@ public sealed class LiveCompareController
                 return;
             }
 
+            bool tracking = this._sampledLap >= 0;
+            bool lapTicked = tracking && frame.Lap.CurrentLap == this._sampledLap + 1;
             if (frame.Lap.CurrentLap != this._sampledLap)
             {
                 this._sampledLap = frame.Lap.CurrentLap;
@@ -128,8 +144,34 @@ public sealed class LiveCompareController
                 return;
             }
 
+            double previous = this._position;
             this._position = Math.Clamp((double)frame.Lap.TrackPosition, 0, 1);
             this._currentLapTime = Math.Max(frame.Lap.CurrentLapTime, 0);
+
+            bool wrapped = tracking && previous > 1 - LineWindow && this._position < LineWindow;
+            if (lapTicked)
+            {
+                this._awaitingLap = false;
+                this._awaitingWrap = !wrapped && this._position > 1 - LineWindow;
+            }
+            else if (wrapped)
+            {
+                this._awaitingLap = !this._awaitingWrap;
+                this._awaitingWrap = false;
+            }
+
+            this._awaitingWrap &= this._currentLapTime < SkewSeconds;
+            this._awaitingLap &= this._position < LineWindow;
+
+            // The lap number (telemetry) usually ticks over a few frames before the position
+            // (scoring) wraps, so the new lap's line can begin with the old lap's ~0.99, and every
+            // position after it would read as backwards. A position this far back is the wrap: the
+            // line starts over from it.
+            if (this._samples.Count > 0 && this._position + WrapJump < this._samples[^1].Position)
+            {
+                this._samples.Clear();
+                this._liveTrace = null;
+            }
 
             if (this._samples.Count == 0 || this._position > this._samples[^1].Position + PositionEpsilon)
             {
@@ -218,13 +260,18 @@ public sealed class LiveCompareController
 
     private double? DeltaLocked()
     {
+        if (this._awaitingWrap || this._awaitingLap)
+        {
+            return this._heldDelta;
+        }
+
         if (this._targetTrace?.ValueAt(LapTraceChannels.ElapsedSeconds, this._position) is not { } targetTime
             || this._samples.Count == 0)
         {
-            return null;
+            return this._heldDelta = null;
         }
 
-        return this._currentLapTime - targetTime;
+        return this._heldDelta = this._currentLapTime - targetTime;
     }
 
     private void ResetLocked()
@@ -233,6 +280,9 @@ public sealed class LiveCompareController
         this._liveTrace = null;
         this._liveDirty = false;
         this._sampledLap = -1;
+        this._awaitingWrap = false;
+        this._awaitingLap = false;
+        this._heldDelta = null;
     }
 
     private double TrackLength() =>

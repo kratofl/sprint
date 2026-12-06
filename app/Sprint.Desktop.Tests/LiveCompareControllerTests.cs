@@ -121,6 +121,44 @@ public sealed class LiveCompareControllerTests
     }
 
     [Fact]
+    public void TheLiveLineSurvivesTheLapNumberTickingOverBeforeThePositionWraps()
+    {
+        LiveCompareController controller = Loaded();
+        Drive(controller, from: 0.0, to: 0.99);
+
+        // The lap number first, with the old lap's position; the wrap a few frames later.
+        controller.Ingest(Frame(position: 0.995, lap: 2));
+        for (double position = 0.002; position <= 0.05; position += 0.002)
+        {
+            controller.Ingest(Frame(position: position, lap: 2, lapTime: position * 100));
+        }
+
+        ChartSeries you = Speed(controller.Snapshot()!.Stack).Series.Single(series => series.Role == ChartSeriesRole.Current);
+        Assert.True(you.Samples.Count > 2);
+    }
+
+    [Fact]
+    public void TheDeltaHoldsWhileTheLapNumberAndThePositionCrossTheLineApart()
+    {
+        LiveCompareController controller = Loaded();
+        Drive(controller, from: 0.0, to: 0.99);
+        double? before = controller.Delta();
+
+        // The lap number first: the new lap's time against the old lap's position.
+        controller.Ingest(Frame(position: 0.995, lap: 2, lapTime: 0.05));
+        Assert.Equal(before, controller.Delta());
+        controller.Ingest(Frame(position: 0.01, lap: 2, lapTime: 1));
+        Assert.Equal(0, controller.Delta()!.Value, precision: 6);
+
+        // The position first: the old lap's time against the new lap's position.
+        Drive(controller, from: 0.02, to: 0.99, lap: 2);
+        controller.Ingest(Frame(position: 0.005, lap: 2, lapTime: 99.5));
+        Assert.Equal(0, controller.Delta()!.Value, precision: 6);
+        controller.Ingest(Frame(position: 0.01, lap: 3, lapTime: 1));
+        Assert.Equal(0, controller.Delta()!.Value, precision: 6);
+    }
+
+    [Fact]
     public void TheDeltaIsReadFromTheTargetsOwnElapsedTimeChannel()
     {
         // The target lap is linear to 100 s, so at half distance it had taken 50 s. The driver
@@ -199,11 +237,11 @@ public sealed class LiveCompareControllerTests
             TrackLengthMeters = TrackLength,
         });
 
-    private static void Drive(LiveCompareController controller, double from, double to)
+    private static void Drive(LiveCompareController controller, double from, double to, int lap = 1)
     {
         for (double position = from; position <= to + 1e-9; position += 0.002)
         {
-            controller.Ingest(Frame(position: position, lapTime: position * 100));
+            controller.Ingest(Frame(position: position, lap: lap, lapTime: position * 100));
         }
     }
 
