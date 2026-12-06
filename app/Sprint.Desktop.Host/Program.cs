@@ -977,14 +977,23 @@ app.MapPost("/api/planner/fuel-estimate", async (PlanFuelEstimateRequest body, C
 
 // What a plan's targets can be: per scope (this qualifying, qualifying, practice, programs) the
 // fastest/median/slowest lap and every lap, for this plan's car and track. plan.setTarget picks one.
-app.MapGet("/api/planner/targets", async (string planId, CancellationToken ct) =>
+app.MapGet("/api/planner/targets", async (string planId, string? kind, CancellationToken ct) =>
 {
     if (plannerService.Find(planId) is not { } plan)
     {
         return Results.NotFound(new { error = "plan not found" });
     }
 
-    PlanTargetChoices choices = await Task.Run(() => PlanTargetResolver.ForPlan(lapHistoryStore, plan), ct);
+    // For one session's target (a qualifying one offers only laps with their line); absent, every lap.
+    // One member's exact name: Enum.TryParse would also take a number or "A, B" flag syntax.
+    if (!string.IsNullOrEmpty(kind) && !Enum.GetNames<SegmentKind>().Contains(kind, StringComparer.Ordinal))
+    {
+        return Results.BadRequest(new { error = "kind must be Qualifying or Race" });
+    }
+
+    SegmentKind? segment = string.IsNullOrEmpty(kind) ? null : Enum.Parse<SegmentKind>(kind);
+
+    PlanTargetChoices choices = await Task.Run(() => PlanTargetResolver.ForPlan(lapHistoryStore, plan, segment), ct);
     return Results.Json(choices, json);
 });
 

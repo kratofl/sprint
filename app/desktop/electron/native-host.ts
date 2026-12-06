@@ -86,8 +86,10 @@ export class NativeHost {
   }
 
   /** What a plan's targets can be, from its car and track's lap history; reads every lap-history file. */
-  async planTargets(planId: string): Promise<unknown> {
-    return this.json(`/api/planner/targets?planId=${encodeURIComponent(planId)}`, undefined, 30_000)
+  /** A plan's target choices; for one session's target (`kind`) a qualifying one offers only laps with their line. */
+  async planTargets(planId: string, kind?: 'Qualifying' | 'Race'): Promise<unknown> {
+    const forKind = kind ? `&kind=${kind}` : ''
+    return this.json(`/api/planner/targets?planId=${encodeURIComponent(planId)}${forKind}`, undefined, 30_000)
   }
 
   /** The plan dialogs' fuel calculator: the lap history for a car and track, and the race from what is typed. */

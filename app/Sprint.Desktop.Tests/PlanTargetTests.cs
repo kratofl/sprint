@@ -235,6 +235,30 @@ public sealed class PlanTargetTests
     }
 
     [Fact]
+    public void AQualifyingTargetIsOfferedOnlyFromLapsThatCarryTheirLine()
+    {
+        // The qualifying target drives the delta along the lap; a lap with only its time cannot.
+        LapHistorySession imported = Session("hs-q-imported", HistorySessionKind.Qualifying, CurrentQualiAt, 131);
+        imported.Origin = LapHistoryOrigin.Imported;
+        foreach (LapHistoryRecord lap in imported.Laps)
+        {
+            lap.ReferenceCurve = null;
+        }
+
+        LapHistorySession recorded = Session("hs-practice", HistorySessionKind.Practice, PracticeAt, 140);
+        FakeLapHistoryStore store = new([imported, recorded]);
+        SessionPlan plan = new() { Game = recorded.Context.Game, Track = recorded.Context.TrackCourse, Car = recorded.Context.CarModel, Mode = PlanMode.Planned };
+
+        PlanTargetChoices qualifying = PlanTargetResolver.ForPlan(store, plan, SegmentKind.Qualifying);
+        Assert.Null(qualifying.Scope(PlanTargetScope.CurrentQualifying));
+        Assert.True(qualifying.Scope(PlanTargetScope.Practice)!.Option(PlanTargetStatistic.Fastest)!.HasReferenceCurve);
+
+        // The race, and the plan page's practice card, still see every lap.
+        Assert.NotNull(PlanTargetResolver.ForPlan(store, plan, SegmentKind.Race).Scope(PlanTargetScope.CurrentQualifying));
+        Assert.NotNull(PlanTargetResolver.ForPlan(store, plan).Scope(PlanTargetScope.CurrentQualifying));
+    }
+
+    [Fact]
     public void WithNoHistoryForTheContextNoTargetIsOfferedAtAll()
     {
         // A corpus that holds laps for a different car: the planner must offer nothing rather

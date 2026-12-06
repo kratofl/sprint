@@ -159,7 +159,9 @@ ipcMain.handle('sprint:diagnostics-logs', (_event: IpcMainInvokeEvent, minLevel:
 })
 
 ipcMain.handle('sprint:plan-context', () => nativeHost.planContext())
-ipcMain.handle('sprint:plan-targets', (_event, planId: unknown) => (typeof planId === 'string' ? nativeHost.planTargets(planId) : null))
+ipcMain.handle('sprint:plan-targets', (_event, planId: unknown, kind: unknown) =>
+  typeof planId === 'string' ? nativeHost.planTargets(planId, kind === 'Qualifying' || kind === 'Race' ? kind : undefined) : null,
+)
 /** The host validates the figures (PlanLimits); this only makes sure an object goes through. */
 ipcMain.handle('sprint:plan-fuel-estimate', (_event: IpcMainInvokeEvent, request: unknown) => {
   if (!isRecord(request)) throw new Error('A fuel estimate request is required.')

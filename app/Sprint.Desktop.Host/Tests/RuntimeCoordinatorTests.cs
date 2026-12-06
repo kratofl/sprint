@@ -1759,8 +1759,9 @@ public sealed class RuntimeCoordinatorTests
                 Context = new LapHistoryContext { Game = "LMU", TrackCourse = "Spa", CarModel = "963" },
                 Laps =
                 [
-                    new LapHistoryRecord { LapNumber = 1, IsValid = true, LapTimeSeconds = 126.0 },
-                    new LapHistoryRecord { LapNumber = 2, IsValid = true, LapTimeSeconds = 124.9 },
+                    // Lap 2, the fastest, carries its line; a qualifying target can only be a lap with one.
+                    new LapHistoryRecord { LapNumber = 1, IsValid = true, LapTimeSeconds = 124.0 },
+                    new LapHistoryRecord { LapNumber = 2, IsValid = true, LapTimeSeconds = 124.9, ReferenceCurve = new LapReferenceCurve { PositionStep = 0.5, TimesSeconds = [0, 62, 124.9] } },
                     new LapHistoryRecord { LapNumber = 3, IsValid = true, LapTimeSeconds = 125.4 },
                 ],
             });
@@ -1772,6 +1773,8 @@ public sealed class RuntimeCoordinatorTests
             Assert.True(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Race","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":3}"""), out error), error);
             Assert.False(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Race","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":9}"""), out error));
             Assert.Equal("no such lap for this car and track", error);
+            // Lap 1 is faster but has only its time: no qualifying target, though the race may have it.
+            Assert.False(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Qualifying","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":1}"""), out error));
 
             SessionPlan stored = Assert.Single(probe.Store.LoadAll());
             Assert.Equal(124.9, stored.TargetsFor(SegmentKind.Qualifying)?.LapTime?.LapTimeSeconds);

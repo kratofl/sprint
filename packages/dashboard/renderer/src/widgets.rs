@@ -1646,21 +1646,17 @@ fn brake_bias(b: &mut Builder, w: &WidgetContext) {
     big_value(b, &format_front_brake_bias(w.frame.car.brake_bias_rear), "00.0", w.width, w.height, w.palette.neutral, VALUE_SHARE);
 }
 
-/// How far off the fuel is, signed, green while on the right side and red off it. In a race, the
-/// litres to spare (or short) at the flag on the stops the game's strategy still plans
-/// (`fuel_margin`), steady between stops while the pace is. Elsewhere, with a plan, what the last lap used under
-/// (or over) the plan's figure per lap. `--` with neither.
+/// How far off the fuel is, signed, green while on the right side and red off it: what the last lap
+/// used under (or over) the figure per lap the plan or the engineer set, in a race as anywhere (the
+/// driver's call, 2026-12-06: "+0.74", never a litre count of thousands). `--` without both.
 fn fuel_target(b: &mut Builder, w: &WidgetContext) {
     let (f, units, p) = (w.frame, w.units(), w.palette);
-    let (delta, unit) = if f.session.session_type == "race" {
-        (fuel_margin(f), units.fuel_unit().to_owned())
-    } else {
-        let plan = w.targets.and_then(|t| t.fuel_per_lap_liters);
-        (plan.zip(f.car.fuel_last_lap.filter(|l| *l > 0.0)).map(|(plan, last)| plan - last), format!("{}/lap", units.fuel_unit()))
-    };
+    let target = w.targets.and_then(|t| t.fuel_per_lap_liters);
+    let delta = target.zip(f.car.fuel_last_lap.filter(|l| *l > 0.0)).map(|(target, last)| target - last);
+    let unit = format!("{}/lap", units.fuel_unit());
     let (value, color) = match delta {
         Some(delta) => {
-            let shown = if unit.ends_with("/lap") { format_fuel_per_lap(delta.abs(), units) } else { format_fuel(delta.abs(), units) };
+            let shown = format_fuel_per_lap(delta.abs(), units);
             // A delta that rounds to nothing is on target, not short.
             let short = delta < 0.0 && shown.chars().any(|c| c.is_ascii_digit() && c != '0');
             (format!("{}{shown}", if short { "-" } else { "+" }), if short { p.critical } else { p.success })
@@ -1681,15 +1677,6 @@ fn fuel_burn(f: &TelemetryFrame) -> Option<f64> {
 /// the tank already holds more. `None` without the laps left or a burn.
 fn fuel_to_add(f: &TelemetryFrame) -> Option<f64> {
     Some(race_laps_left(f)? * fuel_burn(f)? - f.car.fuel)
-}
-
-/// The litres left over at the flag (negative: short) when every stop the game's strategy still
-/// plans can fill the tank: the fuel in it plus a full tank per stop, less what the laps left take
-/// at the usual burn. `None` without the laps left, a burn, or, with stops planned, a tank size.
-fn fuel_margin(f: &TelemetryFrame) -> Option<f64> {
-    let stops = stops_left(f);
-    let refills = if stops > 0.0 { stops * f.car.fuel_capacity.filter(|tank| *tank > 0.0)? } else { 0.0 };
-    Some(refills - fuel_to_add(f)?)
 }
 
 /// The player's place in its class and the cars in it, from the field.
@@ -2726,7 +2713,7 @@ mod tests {
                 .map(|r| (r.text.clone(), r.color))
                 .collect::<Vec<_>>()
         };
-        // Outside a race: the last lap against the plan's figure, per lap.
+        // The last lap against the plan's figure, per lap.
         assert_eq!(fuel_target(Some(&targets), &frame)[0].0, "--", "no lap yet");
         assert_eq!(fuel_target(None, &frame)[0].0, "--");
         frame.car.fuel_last_lap = Some(4.40);
@@ -2734,28 +2721,12 @@ mod tests {
         frame.car.fuel_last_lap = Some(4.5);
         assert_eq!(fuel_target(Some(&targets), &frame)[0], ("-0.08".to_owned(), P.critical));
 
-        // A race: lap 10 of 30 (20 to go) with 35 L in a 75 L tank and one stop planned, at the
-        // usual 4.0 L a lap: a full tank at the stop leaves 35 + 75 - 80 = 30 L to spare.
-        let mut race = TelemetryFrame::default();
+        // A race reads the same, whatever stops the game's strategy plans (it once said 51 of them).
+        let mut race = frame.clone();
         race.session.session_type = "race".to_owned();
-        (race.session.max_laps, race.lap.current_lap) = (30.0, 11.0);
-        (race.car.fuel, race.car.fuel_capacity, race.car.fuel_per_lap_estimate) = (35.0, Some(75.0), Some(4.0));
-        (race.penalties.scheduled_pit_stops, race.penalties.pit_stops) = (1.0, 0.0);
-        assert_eq!(fuel_target(None, &race), [("+30.0".to_owned(), P.success), ("L".to_owned(), P.secondary)]);
-        assert_eq!(fuel_target(Some(&targets), &race)[0].0, "+30.0", "a race is measured against the game's stops, plan or not");
-        // Three laps later at the same burn it is still 30.
-        (race.lap.current_lap, race.car.fuel) = (14.0, 23.0);
-        assert_eq!(fuel_target(None, &race)[0].0, "+30.0");
-        // The stop is done (+46 L): 69 L for 17 laps at 4.0 is 1 L to spare; at 4.2 it is 2.4 short.
-        (race.car.fuel, race.penalties.pit_stops) = (69.0, 1.0);
-        assert_eq!(fuel_target(None, &race)[0].0, "+1.0");
-        race.car.fuel_per_lap_estimate = Some(4.2);
-        assert_eq!(fuel_target(None, &race)[0], ("-2.4".to_owned(), P.critical));
-        // Without a burn yet, or a tank size with a stop still to come, nothing to say.
-        race.car.fuel_per_lap_estimate = None;
-        assert_eq!(fuel_target(None, &race)[0].0, "--");
-        (race.car.fuel_per_lap_estimate, race.car.fuel_capacity, race.penalties.pit_stops) = (Some(4.0), None, 0.0);
-        assert_eq!(fuel_target(None, &race)[0].0, "--");
+        (race.car.fuel_capacity, race.penalties.scheduled_pit_stops) = (Some(90.0), 51.0);
+        assert_eq!(fuel_target(Some(&targets), &race), [("-0.08".to_owned(), P.critical), ("L/lap".to_owned(), P.secondary)]);
+        assert_eq!(fuel_target(None, &race)[0].0, "--", "no target, nothing to measure against");
 
         let shown = |t: &str| text_of(&draw(&widget(t, json!({})), &frame, 240.0, 100.0));
         assert_eq!((shown("gap_ahead"), shown("gap_behind")), (vec!["2.410".to_owned()], vec!["--".to_owned()]));

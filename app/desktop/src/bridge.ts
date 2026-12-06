@@ -488,7 +488,8 @@ export type SprintBridge = {
   /** Fetched when Quick plan or New plan… opens (with what Quick plan detected): building it reads every lap-history file. */
   planContext(): Promise<PlanContextChoices>
   /** The plan's target choices per scope; empty when nothing was driven or imported for its car and track. */
-  planTargets(planId: string): Promise<PlanTargetScopeGroup[]>
+  /** A plan's target choices; for a qualifying target (`kind`) only laps with their line. */
+  planTargets(planId: string, kind?: 'Qualifying' | 'Race'): Promise<PlanTargetScopeGroup[]>
   /** The plan dialogs' fuel calculator: the history for the car and track, and the race from what is typed. */
   planFuelEstimate(request: PlanFuelRequest): Promise<PlanFuelPreview>
   /** The game's setups, read from its folder on request: too slow and large for the polled state. */
@@ -559,7 +560,7 @@ type RawBridge = {
   pickFolder?(title: string): Promise<unknown>
   diagnosticsLogs(minLevel: string, text: string): Promise<unknown>
   planContext(): Promise<unknown>
-  planTargets(planId: string): Promise<unknown>
+  planTargets(planId: string, kind?: string): Promise<unknown>
   planFuelEstimate(request: PlanFuelRequest): Promise<unknown>
   setups(): Promise<unknown>
   setupSheet(id: string, version: string | null): Promise<unknown>
@@ -1244,7 +1245,7 @@ export const bridge: SprintBridge = raw
       },
       diagnosticsLogs: (minLevel, text) => raw.diagnosticsLogs(minLevel, text),
       planContext: async () => parsePlanContext(await raw.planContext()),
-      planTargets: (planId) => raw.planTargets(planId).then(parsePlanTargets, (): PlanTargetScopeGroup[] => []),
+      planTargets: (planId, kind) => raw.planTargets(planId, kind).then(parsePlanTargets, (): PlanTargetScopeGroup[] => []),
       planFuelEstimate: (request) => raw.planFuelEstimate(request).then(parsePlanFuelPreview, (): PlanFuelPreview => ({ outcome: 'failed' })),
       setups: () => raw.setups().then(parseSetupLibrary, (): SetupLibrary => ({ kind: 'failed' })),
       setupSheet: (id, version) => raw.setupSheet(id, version).then(parseSetupSheet, () => null),

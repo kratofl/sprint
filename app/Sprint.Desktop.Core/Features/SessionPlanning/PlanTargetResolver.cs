@@ -157,20 +157,24 @@ public sealed record PlanTargetChoices(IReadOnlyList<PlanTargetScopeGroup> Scope
 public static class PlanTargetResolver
 {
     /// <summary>The choices for <paramref name="plan"/>'s own game, track and car.</summary>
-    public static PlanTargetChoices ForPlan(ILapHistoryStore store, SessionPlan plan)
+    public static PlanTargetChoices ForPlan(ILapHistoryStore store, SessionPlan plan, SegmentKind? kind = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return Choices(store, new LapHistoryContext { Game = plan.Game, TrackCourse = plan.Track, CarModel = plan.Car }, plan.Mode);
+        return Choices(store, new LapHistoryContext { Game = plan.Game, TrackCourse = plan.Track, CarModel = plan.Car }, plan.Mode, kind);
     }
 
     /// <summary>
     /// Every scope with laps behind it, in display order. A scope the corpus cannot fill is
-    /// omitted rather than shown empty.
+    /// omitted rather than shown empty. For a qualifying target (<paramref name="kind"/>) only
+    /// laps with their line count: the qualifying target drives the delta along the lap, and a lap
+    /// with only its time cannot (the driver's call, 2026-12-06). Null offers every lap (the race,
+    /// the practice card).
     /// </summary>
     public static PlanTargetChoices Choices(
         ILapHistoryStore store,
         LapHistoryContext context,
-        PlanMode mode)
+        PlanMode mode,
+        SegmentKind? kind = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(context);
@@ -185,6 +189,10 @@ public static class PlanTargetResolver
         List<LapHistorySession> sessions = store.LoadAll()
             .Where(session => SameContext(session.Context, context))
             .ToList();
+        if (kind == SegmentKind.Qualifying)
+        {
+            sessions = Narrowed(sessions, lap => lap.HasReferenceCurve);
+        }
 
         List<LapHistorySession> practice = OfKind(sessions, HistorySessionKind.Practice);
         List<PlanTargetScopeGroup> groups = new List<PlanTargetScopeGroup>();
@@ -226,18 +234,22 @@ public static class PlanTargetResolver
     }
 
     // Program tags sit on the lap, not the session, so a program scope is each session
-    // narrowed to its tagged laps. The narrowed sessions keep their identity and origin, which
-    // is what the resolved target records.
+    // narrowed to its tagged laps.
     private static List<LapHistorySession> OfProgram(
         IReadOnlyList<LapHistorySession> sessions,
-        string programType)
+        string programType) =>
+        Narrowed(sessions, lap => string.Equals(lap.ProgramType, programType, StringComparison.Ordinal));
+
+    // Each session narrowed to the laps that pass, a session with none left out. The narrowed
+    // sessions keep their identity and origin, which is what the resolved target records.
+    private static List<LapHistorySession> Narrowed(
+        IReadOnlyList<LapHistorySession> sessions,
+        Func<LapHistoryRecord, bool> keep)
     {
         List<LapHistorySession> narrowed = new List<LapHistorySession>();
         foreach (LapHistorySession session in sessions)
         {
-            List<LapHistoryRecord> laps = session.Laps
-                .Where(lap => string.Equals(lap.ProgramType, programType, StringComparison.Ordinal))
-                .ToList();
+            List<LapHistoryRecord> laps = session.Laps.Where(keep).ToList();
             if (laps.Count == 0)
             {
                 continue;

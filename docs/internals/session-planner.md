@@ -130,6 +130,10 @@ Two writers (the live recorder, the results importer), one reader. One JSON file
   `Fastest`, `Median`, `Slowest`, `Specific`.
 - `plan.setTarget` names the pick (scope, statistic, or a lap) and the host resolves it against the
   corpus again, so only a lap that was driven can be stored.
+- A qualifying target is offered only from laps with their line (`PlanTargetResolver.Choices` with a
+  kind; `plan.setTarget` resolves the same way): it drives the delta along the lap, and a lap with
+  only its time (an import) left the wheel's delta on "NO TARGET" until a session best existed. The
+  race keeps every lap.
 - `Specific` opens a scrollable list of every lap, never a dropdown. There is no typed lap-time entry:
   a lap time is something a car did. Stored `Manual` targets still deserialise.
 
@@ -195,12 +199,10 @@ setting changes on the next poll.
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
   `fuel_target` is a signed delta, never the burn itself — a target that follows the burn can never
-  be missed. In a race it is the litres to spare (or short) at the flag on the stops the game's
-  strategy still plans, a full tank each, at the usual burn (renderer `fuel_margin`): between stops
-  it holds steady while the pace does, where a per-lap figure over the laps left climbs whenever
-  the driver saves. A stop that puts in less than a full tank lowers it by the difference. LMU
-  publishes the number of stops but not what its strategy puts in at each. Elsewhere it is the last
-  lap against the plan's `target.fuelPerLapLiters`.
+  be missed: the last lap against `target.fuelPerLapLiters` (the plan's, or the engineer's), in a race
+  as anywhere ("+0.74 L/lap"). It was once the litres to spare at the flag over the stops LMU's
+  strategy plans, a full tank each; a race reporting dozens of stops showed thousands of litres, and
+  the driver reads a per-lap figure (2026-12-06).
 - **The usual burn weighs today with history.** `car.fuelPerLapEstimateLiters` is the session's
   clean laps weighed with the lap-history median for the car and track, which counts as up to five
   laps (`LapUsageTracker`); the refuel and the fuel target read it.

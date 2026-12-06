@@ -666,20 +666,22 @@ function segmentSummary(segment: PlanSegment): string {
 
 /**
  * The plan's target choices, read when the plan opens and again when it records a lap (a new
- * lap can be a new fastest). A focused host endpoint: they come from every lap-history file.
+ * lap can be a new fastest). A focused host endpoint: they come from every lap-history file. For
+ * a qualifying target (`kind`) only laps with their line: a lap with only its time cannot drive
+ * the delta along the lap.
  */
-function usePlanTargets(plan: SessionPlan): PlanTargetScopeGroup[] | null {
+function usePlanTargets(plan: SessionPlan, kind?: 'Qualifying'): PlanTargetScopeGroup[] | null {
   const [groups, setGroups] = useState<PlanTargetScopeGroup[] | null>(null)
   const { laps } = planLapStats(plan)
   useEffect(() => {
     let live = true
-    void bridge.planTargets(plan.id).then((loaded) => {
+    void bridge.planTargets(plan.id, kind).then((loaded) => {
       if (live) setGroups(loaded)
     })
     return () => {
       live = false
     }
-  }, [plan.id, laps])
+  }, [plan.id, laps, kind])
   return groups
 }
 
@@ -703,9 +705,12 @@ function PlanDetail({
   const warning = plan.warnings.length > 0 ? plan.warnings[plan.warnings.length - 1] : null
   const canArm = plan.status !== 'Armed' && plan.status !== 'Tracking'
   const groups = usePlanTargets(plan)
+  const qualifyingGroups = usePlanTargets(plan, 'Qualifying')
   const [picking, setPicking] = useState<SegmentKind | null>(null)
+  const pickingGroups = picking === 'Qualifying' ? qualifyingGroups : groups
   const next = nextSegment(plan)
   const canPick = groups !== null && groups.length > 0
+  const canPickQualifying = qualifyingGroups !== null && qualifyingGroups.length > 0
 
   return (
     <>
@@ -762,7 +767,7 @@ function PlanDetail({
 
       <div className="planner-sessions">
         <PracticeCard fuel={fuel} practice={groups === null ? undefined : practiceSummary(groups)} />
-        <SessionCard plan={plan} kind="Qualifying" canPick={canPick} onChange={() => setPicking('Qualifying')} />
+        <SessionCard plan={plan} kind="Qualifying" canPick={canPickQualifying} onChange={() => setPicking('Qualifying')} />
         <SessionCard plan={plan} kind="Race" fuel={fuel} canPick={canPick} onChange={() => setPicking('Race')} />
       </div>
 
@@ -775,10 +780,10 @@ function PlanDetail({
         </section>
       )}
 
-      {picking && groups && (
+      {picking && pickingGroups && (
         <TargetDialog
           kind={picking}
-          groups={groups}
+          groups={pickingGroups}
           current={targetsFor(plan, picking)?.lapTime ?? null}
           fromNextLap={plan.status === 'Tracking'}
           onPick={(option) => {
@@ -879,7 +884,7 @@ function SessionCard({
           <span className="muted">Target</span>
           <span className="planner-big tabular">{target ? formatLapTime(target.lapTimeSeconds) : '—'}</span>
           <span className="planner-sub" title={target ? targetTierNote(target) : undefined}>
-            {target ? targetSummary(target) : canPick ? 'No target yet' : 'Drive or import laps here to pick one'}
+            {target ? targetSummary(target) : canPick ? 'No target yet' : kind === 'Qualifying' ? 'Drive a lap here to pick one' : 'Drive or import laps here to pick one'}
           </span>
           {canPick && state !== 'done' && state !== 'skipped' && (
             <button type="button" className="button subtle planner-change" onClick={onChange}>

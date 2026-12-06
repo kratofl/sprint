@@ -938,7 +938,8 @@
     diagnosticsLogs: async () => null,
     // A plan's target choices, resolved over the payload's own lap history the way the host's
     // PlanTargetResolver does: per session kind, the fastest/median/slowest valid lap and every lap.
-    planTargets: async (planId) => {
+    // `forKind` 'Qualifying' offers only laps with their line, as the host does.
+    planTargets: async (planId, forKind) => {
       if (capture) return capture.planTargets?.[planId] ?? { scopes: [] }
       const plan = (state.plans ?? []).find((candidate) => candidate.id === planId)
       if (!plan) return { scopes: [] }
@@ -947,7 +948,7 @@
       const scopes = ['Qualifying', 'Practice'].flatMap((kind) => {
         const laps = sessions
           .filter((session) => session.kind === kind)
-          .flatMap((session) => (session.laps ?? []).filter((lap) => lap.isValid).map((lap) => ({ session, lap })))
+          .flatMap((session) => (session.laps ?? []).filter((lap) => lap.isValid && (forKind !== 'Qualifying' || lap.referenceCurve)).map((lap) => ({ session, lap })))
           .sort((a, b) => a.lap.lapTimeSeconds - b.lap.lapTimeSeconds)
         if (laps.length === 0) return []
         const option = ({ session, lap }, statistic) => ({

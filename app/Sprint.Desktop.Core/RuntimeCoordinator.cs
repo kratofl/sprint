@@ -2073,7 +2073,8 @@ public sealed class RuntimeCoordinator
         int? lapNumber = TryInt(command, "lapNumber", out int lap) ? lap : null;
         if (statistic == PlanTargetStatistic.Custom && (lapSessionId is null || lapNumber is null)) { error = "a specific lap needs lapSessionId and lapNumber"; return false; }
 
-        PlanTargetOption? option = PlanTargetResolver.ForPlan(this._lapHistory, plan).Find(scope, programType, statistic, lapSessionId, lapNumber);
+        // Resolved as the dialog offered it for this session: a qualifying target only from laps with their line.
+        PlanTargetOption? option = PlanTargetResolver.ForPlan(this._lapHistory, plan, kind).Find(scope, programType, statistic, lapSessionId, lapNumber);
         if (option is null) { error = "no such lap for this car and track"; return false; }
 
         this._planner.SetLapTimeTarget(plan, kind, option.ToTarget(DateTimeOffset.UtcNow));
