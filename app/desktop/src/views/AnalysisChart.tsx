@@ -497,6 +497,8 @@ export function LapTraceChartStack({
         dragged.current = false
         if (!onView || !zoomed || event.button !== 0 || onControls(event.target)) return
         drag.current = { pointerId: event.pointerId, startX: event.clientX, startView: view, moved: false }
+        // A selection made elsewhere on the page would be dragged as text instead.
+        window.getSelection()?.removeAllRanges()
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={(event) => {
