@@ -450,7 +450,7 @@ function ColoursGroup({ colours, units, send }: { colours: DashColours; units: D
       </SettingsList>
 
       <SettingsList footer="Turn it off if your wheel’s own lights show the shift.">
-        <ListRow id="settings-colours-gear-redline" label="Redline on the gear" detail="The gear turns red near the limit and blue at the shift point">
+        <ListRow id="settings-colours-gear-redline" label="Redline on the gear" detail="The gear turns red at the shift point">
           {(labels) => <Switch {...labels} checked={colours.gearRedline} onChange={(next) => void send({ type: 'settings.colours', gearRedline: next })} />}
         </ListRow>
       </SettingsList>

@@ -561,8 +561,8 @@ impl FlagKind {
     }
 }
 
-/// LMU's eight dent places (`Damage::dents`), clockwise from front left as the damage widget reads them.
-const DENT_PLACES: [&str; 8] = ["FRONT LEFT", "FRONT", "FRONT RIGHT", "RIGHT", "REAR RIGHT", "REAR", "REAR LEFT", "LEFT"];
+/// LMU's eight dent places (`Damage::dents`), clockwise from the front as the damage widget reads them.
+const DENT_PLACES: [&str; 8] = ["FRONT", "FRONT RIGHT", "RIGHT", "REAR RIGHT", "REAR", "REAR LEFT", "LEFT", "FRONT LEFT"];
 
 /// The four wheels in the frame's tyre order.
 const WHEEL_PLACES: [&str; 4] = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"];
@@ -1453,10 +1453,10 @@ mod tests {
             })
         };
         let mut tracker = DashAlertTracker::default();
-        tracker.evaluate(&l, &hit([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], false), &P, None, Units::Metric);
-        let light = popup(tracker.evaluate(&l, &hit([1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], false), &P, None, Units::Metric));
+        tracker.evaluate(&l, &hit([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], false), &P, None, Units::Metric);
+        let light = popup(tracker.evaluate(&l, &hit([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], false), &P, None, Units::Metric));
         assert_eq!((light.value.as_str(), light.detail.as_deref(), light.color), ("FRONT LEFT", Some("LIGHT"), P.warning));
-        let heavy = popup(tracker.evaluate(&l, &hit([1.0, 1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0], true), &P, None, Units::Metric));
+        let heavy = popup(tracker.evaluate(&l, &hit([1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0, 1.0], true), &P, None, Units::Metric));
         assert_eq!((heavy.value.as_str(), heavy.detail.as_deref(), heavy.color), ("REAR", Some("HEAVY · PART OFF"), P.critical));
         tracker.acknowledge();
         assert_eq!(tracker.evaluate(&l, &hit([0.0; 8], false), &P, None, Units::Metric), None, "a repaired car is no damage");

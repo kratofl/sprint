@@ -219,7 +219,7 @@ pub struct ValueWithUnit<'t> {
 const UNIT_SCALE: f64 = 0.36;
 const UNIT_GAP: f64 = 0.12;
 
-/// A value with a smaller trailing unit on one baseline ("13.5 laps", "P4 /38"), anchored at
+/// A value with a smaller trailing unit on one baseline ("13.5 laps", "4 /38"), anchored at
 /// `left` per `align`, centered on `top`, and clipped to `max_width` like a stable text.
 ///
 /// The DOM is a flex box `1.4 * size` tall (items centered) holding a baseline-aligned flex row:

@@ -25,7 +25,7 @@ pub struct LapSummary {
     pub total_laps: Option<f64>,
     /// The race position as the lap finished; `None` when the game reports none.
     pub position: Option<f64>,
-    /// The cars in the session, for "P4 /22"; `None` when the game reports none.
+    /// The cars in the session, for "4 /22"; `None` when the game reports none.
     pub total_positions: Option<f64>,
     pub lap_time: f64,
     /// False when the game flagged the lap invalid; it never counts as a best.

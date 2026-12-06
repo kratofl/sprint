@@ -214,7 +214,7 @@ export interface DashLapSummaryPopup {
   totalLaps: number | null
   /** The race position as the lap finished; null when the game reports none. */
   position: number | null
-  /** The cars in the session, for "P4 /22". */
+  /** The cars in the session, for "4 /22". */
   totalPositions: number | null
   lapTime: number
   /** False when the game flagged the lap invalid; it never counts as a best. */

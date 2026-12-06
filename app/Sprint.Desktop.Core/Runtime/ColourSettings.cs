@@ -15,8 +15,8 @@ public sealed record ColourSettings
     public ColourTheme Theme { get; init; } = ColourTheme.Sprint;
 
     /// <summary>
-    /// Whether the dash's gear turns red near the limit and blue at the shift point. On unless the
-    /// driver turns it off, for one who reads the shift from the wheel's own lights.
+    /// Whether the dash's gear, otherwise white, turns red at the shift point. On unless the driver
+    /// turns it off, for one who reads the shift from the wheel's own lights.
     /// </summary>
     [JsonPropertyName("gearRedline")]
     public bool GearRedline { get; init; } = true;
