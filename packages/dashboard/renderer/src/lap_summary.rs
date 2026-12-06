@@ -11,7 +11,7 @@
 
 use serde::Deserialize;
 
-use crate::model::{DashTargets, TelemetryFrame};
+use crate::model::{DashLayout, DashTargets, DashWidget, TelemetryFrame};
 use crate::widgets::{SectorState, sector_state, ve_laps, virtual_energy_percent};
 
 /// What one finished lap came to. A value is `None` when the game did not report it, and a delta
@@ -151,9 +151,59 @@ impl LapReviewField {
     pub fn parse(id: &str) -> Option<LapReviewField> {
         LapReviewField::ALL.into_iter().find(|field| field.id() == id)
     }
+
+    /// The field's title, as its cell labels it (`review_cell` in overlays.rs; a test checks they
+    /// agree); empty for the empty cell.
+    pub fn title(self) -> &'static str {
+        match self {
+            LapReviewField::Sector1 => "SECTOR 1",
+            LapReviewField::Sector2 => "SECTOR 2",
+            LapReviewField::Sector3 => "SECTOR 3",
+            LapReviewField::Sector1Delta => "SECTOR 1 Δ",
+            LapReviewField::Sector2Delta => "SECTOR 2 Δ",
+            LapReviewField::Sector3Delta => "SECTOR 3 Δ",
+            LapReviewField::Target => "TARGET Δ",
+            LapReviewField::BestLap => "BEST LAP",
+            LapReviewField::Validity => "VALIDITY",
+            LapReviewField::Position => "POSITION",
+            LapReviewField::GapAhead => "GAP AHEAD",
+            LapReviewField::Lap => "LAP",
+            LapReviewField::TopSpeed => "TOP SPEED",
+            LapReviewField::FuelUsed => "FUEL USED",
+            LapReviewField::FuelLeft => "FUEL LEFT",
+            LapReviewField::EnergyUsed => "VE USED",
+            LapReviewField::EnergyLeft => "VE LEFT",
+            LapReviewField::FuelEnergyUsed => "FUEL · VE USED",
+            LapReviewField::TyreWear => "TYRE WEAR",
+            LapReviewField::Empty => "",
+        }
+    }
 }
 
-/// What the lap review shows under its fixed top row: six cells, rows 2 and 3 left to right.
+/// One widget of a lap review laid out in the designer (`lapReview.widgets`): the lap time and
+/// the delta to the best, which a review without widgets draws as its fixed top row, or one of
+/// the fields its cells show. Its widget type is `review_` and the item's id (`review_lap_time`,
+/// `review_sector1`, …).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviewItem {
+    LapTime,
+    Delta,
+    Field(LapReviewField),
+}
+
+impl ReviewItem {
+    /// The item a widget type names, or `None` for any other type (and for the empty cell).
+    pub fn of(widget_type: &str) -> Option<ReviewItem> {
+        match widget_type.strip_prefix("review_")? {
+            "lap_time" => Some(ReviewItem::LapTime),
+            "delta" => Some(ReviewItem::Delta),
+            id => LapReviewField::parse(id).filter(|field| *field != LapReviewField::Empty).map(ReviewItem::Field),
+        }
+    }
+}
+
+/// What the lap review of a dash that did not lay it out shows under the lap time and the delta:
+/// six cells, rows 2 and 3 left to right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LapReview {
     pub cells: [LapReviewField; 6],
@@ -178,6 +228,82 @@ impl Default for LapReview {
     fn default() -> Self {
         LapReview::DEFAULT
     }
+}
+
+/// The share of the screen's height the default review gives the lap time and the delta; the six
+/// cells share the rest in two rows of three. `LAP_REVIEW_TOP_SHARE` in lapReview.ts (a test
+/// checks they match).
+const REVIEW_TOP_SHARE: f64 = 0.56;
+
+impl LapReview {
+    /// The review as widgets on `layout`'s grid, for a dash that did not lay it out: the lap time
+    /// over the delta in the top `REVIEW_TOP_SHARE`, the cells in thirds, two rows under them; an
+    /// empty cell places none. Each split is the grid line nearest it, so on a dash's own tracks
+    /// the review keeps its shape. A grid under 3 x 4 has room only for the lap time. The designer
+    /// starts its first edit from the same (`lapReviewWidgets` in lapReview.ts; tests on both sides
+    /// pin the same spans).
+    pub fn widgets(&self, layout: &DashLayout) -> Vec<DashWidget> {
+        let tracks = layout.tracks.as_ref();
+        let count = |n: f64| if n > 0.0 { n.round() as usize } else { 0 };
+        let (cols, rows) = match tracks {
+            Some(tracks) => (tracks.cols.len(), tracks.rows.len()),
+            None => (count(layout.grid_cols), count(layout.grid_rows)),
+        };
+        let widget = |id: String, kind: String, (col, row): (usize, usize), (col_span, row_span): (usize, usize)| DashWidget {
+            id,
+            widget_type: kind,
+            col: col as f64,
+            row: row as f64,
+            col_span: col_span as f64,
+            row_span: row_span as f64,
+            ..DashWidget::default()
+        };
+        if cols < 3 || rows < 4 {
+            return vec![widget("review-lap-time".to_owned(), "review_lap_time".to_owned(), (0, 0), (cols, rows))];
+        }
+        let across = grid_lines(cols, tracks.map(|tracks| tracks.cols.as_slice()));
+        let down = grid_lines(rows, tracks.map(|tracks| tracks.rows.as_slice()));
+        let top = nearest_line(&down, REVIEW_TOP_SHARE, 2, rows - 2);
+        let delta = nearest_line(&down, down[top] * 0.55, 1, top - 1);
+        let middle = nearest_line(&down, (down[top] + 1.0) / 2.0, top + 1, rows - 1);
+        let third = nearest_line(&across, 1.0 / 3.0, 1, cols - 2);
+        let col_lines = [0, third, nearest_line(&across, 2.0 / 3.0, third + 1, cols - 1), cols];
+        let row_lines = [top, middle, rows];
+        let mut widgets = vec![
+            widget("review-lap-time".to_owned(), "review_lap_time".to_owned(), (0, 0), (cols, delta)),
+            widget("review-delta".to_owned(), "review_delta".to_owned(), (0, delta), (cols, top - delta)),
+        ];
+        for (index, field) in self.cells.iter().enumerate().filter(|(_, field)| **field != LapReviewField::Empty) {
+            let (column, line) = (index % 3, index / 3);
+            let (col, row) = (col_lines[column], row_lines[line]);
+            let span = (col_lines[column + 1] - col, row_lines[line + 1] - row);
+            widgets.push(widget(format!("review-{}", index + 1), format!("review_{}", field.id()), (col, row), span));
+        }
+        widgets
+    }
+}
+
+/// Where a grid's `count` + 1 lines sit, 0 to 1 across it: after tracks of `sizes`, or even without them.
+fn grid_lines(count: usize, sizes: Option<&[f64]>) -> Vec<f64> {
+    let even = vec![1.0; count];
+    let tracks = sizes.unwrap_or(&even);
+    let total: f64 = tracks.iter().sum();
+    let mut lines = vec![0.0];
+    for size in tracks {
+        lines.push(lines[lines.len() - 1] + size / total);
+    }
+    lines
+}
+
+/// The line from `from` to `to` nearest `share` of the way across; on a tie, the first.
+fn nearest_line(lines: &[f64], share: f64, from: usize, to: usize) -> usize {
+    let mut best = from;
+    for line in from + 1..=to {
+        if (lines[line] - share).abs() < (lines[best] - share).abs() - 1e-9 {
+            best = line;
+        }
+    }
+    best
 }
 
 /// The game can publish a finished lap's time a few frames after the lap counter moves (see the
@@ -381,6 +507,34 @@ fn personal_bests(frame: &TelemetryFrame, times: [Option<f64>; 3]) -> [Option<f6
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_review_splits_at_the_share_the_designer_uses() {
+        let source = include_str!("../../src/lapReview.ts");
+        let start = "export const LAP_REVIEW_TOP_SHARE = ";
+        let from = source.find(start).expect("LAP_REVIEW_TOP_SHARE in lapReview.ts") + start.len();
+        let value: f64 = source[from..].lines().next().and_then(|line| line.trim().parse().ok()).expect("a number");
+        assert_eq!(value, REVIEW_TOP_SHARE);
+    }
+
+    // The designer's `lapReviewWidgets` test (lapReview.test.ts) pins the same spans.
+    #[test]
+    fn a_review_without_widgets_is_laid_out_on_the_grid_lines_nearest_its_shares() {
+        let spans = |layout: serde_json::Value| {
+            let scene = serde_json::json!({ "layout": layout, "width": 800, "height": 480 });
+            let layout = crate::model::parse_scene(scene.to_string().as_bytes()).expect("scene").layout;
+            LapReview::DEFAULT.widgets(&layout).iter().map(|w| [w.col, w.row, w.col_span, w.row_span]).collect::<Vec<_>>()
+        };
+        let at = |spans: &[[usize; 4]]| spans.iter().map(|span| span.map(|n| n as f64)).collect::<Vec<_>>();
+        // The presets' tracks at 800 x 480: the top block ends at 258 px (56 % is 269), the centre column is wider.
+        let tracks = serde_json::json!({ "id": "l", "name": "L", "pages": [], "gridCols": 12, "gridRows": 9,
+            "colSizes": [40, 68, 68, 68, 68, 88, 88, 68, 68, 68, 68, 40], "rowSizes": [36, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5] });
+        assert_eq!(spans(tracks), at(&[[0, 0, 12, 3], [0, 3, 12, 2], [0, 5, 4, 2], [4, 5, 4, 2], [8, 5, 4, 2], [0, 7, 4, 2], [4, 7, 4, 2], [8, 7, 4, 2]]));
+        let even = serde_json::json!({ "id": "l", "name": "L", "pages": [], "gridCols": 20, "gridRows": 12 });
+        assert_eq!(spans(even), at(&[[0, 0, 20, 4], [0, 4, 20, 3], [0, 7, 7, 2], [7, 7, 6, 2], [13, 7, 7, 2], [0, 9, 7, 3], [7, 9, 6, 3], [13, 9, 7, 3]]));
+        let small = serde_json::json!({ "id": "l", "name": "L", "pages": [], "gridCols": 2, "gridRows": 9 });
+        assert_eq!(spans(small), at(&[[0, 0, 2, 9]]), "too small for cells: the lap time alone");
+    }
 
     /// A frame on lap `current_lap` with the given last lap time and fuel load, changed further
     /// by `edit`.

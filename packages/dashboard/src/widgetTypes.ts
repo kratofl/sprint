@@ -118,6 +118,28 @@ export const dashboardWidgetTypes = [
   'penalty',
   'tyre_wear',
   'sector_time',
+  // Widgets of the lap review itself (lapReview.ts), offered only in the Lap review section of the designer.
+  'review_lap_time',
+  'review_delta',
+  'review_sector1',
+  'review_sector2',
+  'review_sector3',
+  'review_sector1_delta',
+  'review_sector2_delta',
+  'review_sector3_delta',
+  'review_target',
+  'review_best_lap',
+  'review_validity',
+  'review_position',
+  'review_gap_ahead',
+  'review_lap',
+  'review_top_speed',
+  'review_fuel_used',
+  'review_fuel_left',
+  'review_energy_used',
+  'review_energy_left',
+  'review_fuel_energy_used',
+  'review_tyre_wear',
 ] as const
 
 export type DashWidgetType = (typeof dashboardWidgetTypes)[number]

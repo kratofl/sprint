@@ -63,7 +63,8 @@ export interface DashAlert {
  * renderer ignores it. `colSizes`/`rowSizes`: the dash's own column widths and row heights, as
  * shares (one per `gridCols`/`gridRows`); absent on older dashes, whose grid is even and refits to
  * its screen. `chrome`: the flat style's look.
- * `lapReview`: the lap review's six cells (`lapReviewCells` reads them); absent shows the defaults.
+ * `lapReview`: the lap review's six cells (`lapReviewCells` reads them), or its own widgets once laid
+ * out in the designer (`lapReviewWidgets`); absent shows the default cells.
  * `pitLimiter`: the overlay shown while the pit limiter is on (`pitLimiterOf` reads it); absent
  * shows the default style with no widgets of its own.
  * `variants`: the dash's versions for a device, game, class or car (host `DashVariants`), each only
@@ -108,7 +109,10 @@ export {
   type DashAlertBanner, type DashLaunchWindow, type DashAlertType, type DashAlertSize, type DashAlertDisplayMode, type DashAlertSettings, type DashAlertPopup,
   type DashAlertPlacement, type DashLapSummaryPopup, type DashLapSector, type DashSectorRating,
 } from './alerts'
-export { dashLapReviewFields, isDashLapReviewField, lapReviewCells, DEFAULT_LAP_REVIEW_CELLS, LAP_REVIEW_TOP_SHARE, type DashLapReviewField, type DashLapReview } from './lapReview'
+export {
+  dashLapReviewFields, isDashLapReviewField, lapReviewCells, lapReviewWidgets, isLapReviewWidgetType, reviewWidgetType, DEFAULT_LAP_REVIEW_CELLS, LAP_REVIEW_TOP_SHARE,
+  type DashLapReviewField, type DashLapReview, type DashLapReviewWidgetType,
+} from './lapReview'
 export {
   dashPitLimiterStyles, isDashPitLimiterStyle, pitLimiterOf, pitLimiterStyle, pageGear, pitLimiterCovers, DEFAULT_PIT_LIMITER_STYLE,
   type DashPitLimiterStyle, type DashPitLimiter,
