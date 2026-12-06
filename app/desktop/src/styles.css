@@ -1087,8 +1087,10 @@ button.titlebar-path-crumb:hover {
   color: var(--on-brand);
 }
 
-.button.primary:disabled {
+.button.primary:disabled,
+.button.primary[aria-disabled='true'] {
   background: var(--subtle-selected);
+  box-shadow: none;
   color: var(--label-disabled);
 }
 

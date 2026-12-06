@@ -754,7 +754,9 @@ pub struct TelemetryFrame {
 }
 
 /// What has happened to the car's body: dent severity (0 none, 1 some, 2 more) at eight places in
-/// LMU's `mDentSeverity` order (assumed clockwise from front left, as the pit wall reads it).
+/// LMU's `mDentSeverity` order, as the pit wall reads it: clockwise from the front. A straight hit
+/// into a wall dents place 0 alone in every recording, a spin backwards into one place 4; which way
+/// round is still assumed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Damage {
     pub dents: [f64; 8],

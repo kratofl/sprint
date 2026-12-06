@@ -1229,10 +1229,14 @@ button.analysis-runs-dot:focus-visible::after {
   cursor: crosshair;
 }
 
-/* Zoomed, a drag moves along the lap: the hand shows while it does. */
+/* Zoomed, a drag moves along the lap: the hand shows while it does. No text selection from the
+   press on, or dragging selected text starts the browser's own drag and cancels the pan. */
+.analysis-chart-stack.zoomed {
+  user-select: none;
+}
+
 .analysis-chart-stack.panning {
   cursor: grabbing;
-  user-select: none;
 }
 
 .analysis-chart-panel {

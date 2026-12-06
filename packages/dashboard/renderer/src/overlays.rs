@@ -373,7 +373,7 @@ fn review_cell(field: LapReviewField, summary: &LapSummary, palette: &DashPalett
             None => ReviewCell::missing("BEST LAP", palette),
         },
         F::Position => match summary.position {
-            Some(position) => ReviewCell::new("POSITION", format!("P{}", js_number_string(position)), of(summary.total_positions), None),
+            Some(position) => ReviewCell::new("POSITION", js_number_string(position), of(summary.total_positions), None),
             None => ReviewCell::missing("POSITION", palette),
         },
         F::GapAhead => match summary.gap_ahead {
@@ -988,7 +988,7 @@ mod tests {
             ("SECTOR 1", "38.412", None),
             ("SECTOR 2", "44.187", None),
             ("SECTOR 3", "42.313", None),
-            ("POSITION", "P4", Some("/22")),
+            ("POSITION", "4", Some("/22")),
             ("FUEL USED", "2.41", Some("L")),
             ("TARGET Δ", "-0.088", None),
         ];
@@ -1056,7 +1056,7 @@ mod tests {
         assert_eq!(cell("sector3", &summary), shown("42.313", "", None, Some(P.race_control_yellow)));
         assert_eq!(cell("target", &summary), shown("-0.088", "", Some(P.good_on_target), None));
         assert_eq!(cell("best_lap", &summary), shown("2:04.912", "", Some(P.timing_personal_best), None), "this lap is the best");
-        assert_eq!(cell("position", &summary), shown("P4", "/22", None, None));
+        assert_eq!(cell("position", &summary), shown("4", "/22", None, None));
         assert_eq!(cell("lap", &summary), shown("12", "/24", None, None));
         assert_eq!(cell("gap_ahead", &summary), shown("1.384", "", None, None));
         assert_eq!(cell("fuel_used", &summary), shown("2.41", "L", Some(P.good_on_target), None));

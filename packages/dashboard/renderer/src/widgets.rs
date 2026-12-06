@@ -40,6 +40,9 @@ pub struct WidgetContext<'a> {
     pub form: usize,
 }
 
+/// Where the gear turns red: the revs' share of their maximum at the shift point.
+const SHIFT_POINT: f64 = 0.96;
+
 impl WidgetContext<'_> {
     /// What this dash prints speeds, temperatures, pressures and fuel in.
     fn units(&self) -> Units {
@@ -51,21 +54,13 @@ impl WidgetContext<'_> {
         self.settings.map_or_else(ColourLimits::default, |s| s.colours.limits)
     }
 
-    /// The gear's colour: the shift stage's (red near the limit, blue at the shift point) unless
-    /// the driver turned the redline off, then `plain` at any revs.
+    /// The gear's colour: `plain` (white), turning red only at the shift point, unless the driver
+    /// turned the redline off, then `plain` at any revs.
     fn gear_color(&self, plain: Rgba) -> Rgba {
         let car = &self.frame.car;
         let ratio = if car.max_rpm > 0.0 { car.rpm / car.max_rpm } else { 0.0 };
         let redline = self.settings.is_none_or(|s| s.colours.gear_redline);
-        if !redline {
-            plain
-        } else if ratio >= 0.96 {
-            self.palette.rpm_shift
-        } else if ratio >= 0.88 {
-            self.palette.rpm_near_limit
-        } else {
-            plain
-        }
+        if redline && ratio >= SHIFT_POINT { self.palette.rpm_near_limit } else { plain }
     }
 }
 
@@ -335,8 +330,8 @@ fn gear(b: &mut Builder, w: &WidgetContext) {
     draw_gear(b, w, GearParts::of(w.widget));
 }
 
-/// The gear: the digit in the bold value face like every other number, in the shift stage's
-/// colour unless the driver turned the gear redline off (`gear_color`). With `inputs`, thin lines
+/// The gear: the digit in the bold value face like every other number, white and red at the
+/// shift point unless the driver turned the gear redline off (`gear_color`). With `inputs`, thin lines
 /// down its sides (the driver's call, 2026-11-25): the throttle left, the brake right with the
 /// clutch in blue inside it, each with a cap cut off at either end (`INPUT_CAP`): the bottom one
 /// lights as soon as the pedal is touched, the top one only with it all the way in. With
@@ -1694,11 +1689,11 @@ fn class_place(f: &TelemetryFrame) -> (f64, f64) {
     (me.class_place, f.field.iter().filter(|car| car.car_class == me.car_class).count() as f64)
 }
 
-/// The place overall or in the class, `P4` with the cars it is of beside it.
+/// The place overall or in the class, `4` with the cars it is of beside it: just the number.
 fn position(b: &mut Builder, w: &WidgetContext) {
     let race = &w.frame.race;
     let (place, of) = if w.widget.widget_type == "class_position" { class_place(w.frame) } else { (race.position, race.total_positions) };
-    let value = if place > 0.0 { format!("P{}", js_number_string(place)) } else { "P--".to_owned() };
+    let value = if place > 0.0 { js_number_string(place) } else { "--".to_owned() };
     let unit = if of > 0.0 { format!("/{}", js_number_string(of)) } else { String::new() };
     let size = value_unit_size(w.height * 0.7, w.width, 3.0, 3.0);
     value_with_unit(b, value_unit(&value, &unit, w.width / 2.0, w.height / 2.0, size, w.palette, w.width));
@@ -1934,7 +1929,7 @@ fn relative(b: &mut Builder, w: &WidgetContext) {
             (false, -1) => p.muted,
             _ => p.foreground,
         };
-        let place = if row.car.place > 0.0 { format!("P{}", js_number_string(row.car.place)) } else { "--".to_owned() };
+        let place = if row.car.place > 0.0 { js_number_string(row.car.place) } else { "--".to_owned() };
         text_line(b, line(&place, (left, mid), size, color, TextAlign::Start, place_w, TextWeight::Value));
         // The name runs up to the gap, or to the PIT tag before it.
         let tag_left = width - gap_w - tag_w - 4.0 * s;
@@ -1981,9 +1976,8 @@ enum DentPart {
     Side { x: f64, top: f64, bottom: f64 },
 }
 
-/// The eight dent places in `Damage::dents` order, clockwise from front left (the app's `DENT_ZONES`).
+/// The eight dent places in `Damage::dents` order, clockwise from the front (the app's `DENT_ZONES`).
 const DENT_PARTS: [DentPart; 8] = [
-    DentPart::Arc(NOSE, 180.0, 123.0),
     DentPart::Arc(NOSE, 117.0, 63.0),
     DentPart::Arc(NOSE, 57.0, 0.0),
     DentPart::Side { x: 88.0, top: 92.0, bottom: 122.0 },
@@ -1991,6 +1985,7 @@ const DENT_PARTS: [DentPart; 8] = [
     DentPart::Arc(TAIL, 117.0, 63.0),
     DentPart::Arc(TAIL, 180.0, 123.0),
     DentPart::Side { x: 32.0, top: 92.0, bottom: 122.0 },
+    DentPart::Arc(NOSE, 180.0, 123.0),
 ];
 
 /// How far apart, in degrees, the dots that draw an arc sit: the Builder strokes no paths, so an
@@ -2714,11 +2709,11 @@ mod tests {
         frame.race.total_positions = 38.0;
         frame.race.gap_ahead = 2.41;
         frame.race.gap_to_leader = Some(83.46);
-        assert_eq!(text_of(&draw(&widget("position", json!({})), &frame, 160.0, 80.0)), ["P4", "/38"]);
-        assert_eq!(text_of(&draw(&widget("position", json!({})), &TelemetryFrame::default(), 160.0, 80.0)), ["P--"]);
+        assert_eq!(text_of(&draw(&widget("position", json!({})), &frame, 160.0, 80.0)), ["4", "/38"]);
+        assert_eq!(text_of(&draw(&widget("position", json!({})), &TelemetryFrame::default(), 160.0, 80.0)), ["--"]);
         let entry = |class: &str, place: f64, is_player: bool| FieldCar { car_class: class.to_owned(), class_place: place, is_player, ..FieldCar::default() };
         frame.field = vec![entry("LMP2", 2.0, true), entry("Hyper", 1.0, false), entry("LMP2", 1.0, false), entry("LMP2", 3.0, false)];
-        assert_eq!(text_of(&draw(&widget("class_position", json!({})), &frame, 160.0, 80.0)), ["P2", "/3"]);
+        assert_eq!(text_of(&draw(&widget("class_position", json!({})), &frame, 160.0, 80.0)), ["2", "/3"]);
 
         let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42) };
         let fuel_target = |targets, frame: &TelemetryFrame| {
@@ -2952,13 +2947,17 @@ mod tests {
     }
 
     #[test]
-    fn with_the_gear_redline_off_the_gear_stays_white_at_any_revs() {
+    fn the_gear_stays_white_until_the_shift_point_turns_it_red_or_white_throughout_with_the_redline_off() {
         let mut frame = TelemetryFrame::default();
-        (frame.car.gear, frame.car.rpm, frame.car.max_rpm) = (4.0, 9700.0, 10000.0);
+        (frame.car.gear, frame.car.rpm, frame.car.max_rpm) = (4.0, 9000.0, 10000.0);
         let off = DashSettings { colours: Colours { gear_redline: false, ..Colours::default() }, ..DashSettings::default() };
-        let gear = |t: &str, settings: Option<&DashSettings>| texts(&draw_with(&widget(t, json!({})), &frame, 200.0, 300.0, None, settings))[0].color;
-        assert_eq!(gear("gear", Some(&off)), P.foreground);
-        assert_eq!(gear("gear", Some(&DashSettings::default())), P.rpm_shift, "on by default");
+        let gear = |frame: &TelemetryFrame, settings: Option<&DashSettings>| {
+            texts(&draw_with(&widget("gear", json!({})), frame, 200.0, 300.0, None, settings))[0].color
+        };
+        assert_eq!(gear(&frame, Some(&DashSettings::default())), P.foreground, "white near the limit");
+        frame.car.rpm = 9700.0;
+        assert_eq!(gear(&frame, Some(&DashSettings::default())), P.rpm_near_limit, "red at the shift point, on by default");
+        assert_eq!(gear(&frame, Some(&off)), P.foreground);
         // The RPM bar keeps its shift lights either way.
         let lights = rects(&draw_with(&widget("rpm_bar", json!({})), &frame, 760.0, 40.0, None, Some(&off)));
         assert_eq!(lights[14].1, P.rpm_shift);
@@ -3351,7 +3350,7 @@ mod tests {
         assert!(!ovals(&blank).is_empty() && ovals(&blank).iter().all(|(_, color)| *color == P.muted));
 
         // Front heavy, right side and rear left light.
-        frame.damage = Some(Damage { dents: [0.0, 2.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0], overheating: true, detached_parts: false });
+        frame.damage = Some(Damage { dents: [2.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0], overheating: true, detached_parts: false });
         let ops = draw(&widget("damage", json!({})), &frame, 300.0, 120.0);
         assert_eq!(text_of(&ops), ["BODY HEAVY", "OVERHEAT"]);
         let (mid, scale) = (300.0 * 0.4 / 2.0, 120.0 / 196.0);

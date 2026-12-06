@@ -144,7 +144,7 @@ export interface DashColourLimits {
 
 /**
  * The app-wide Colours setting: what colours mean (the theme), where values change colour, and
- * whether the gear turns red near the limit and blue at the shift point (`gearRedline`).
+ * whether the gear, otherwise white, turns red at the shift point (`gearRedline`).
  */
 export interface DashColours {
   theme: ColourTheme

@@ -391,8 +391,8 @@ impl ColourLimits {
 }
 
 /// The app-wide colours a scene's settings carry (`colours`): the theme, the limits, and whether
-/// the gear turns red near the limit and blue at the shift point (`gear_redline`, on unless the
-/// driver turns it off: some read the shift from their wheel's own lights instead).
+/// the gear, otherwise white, turns red at the shift point (`gear_redline`, on unless the driver
+/// turns it off: some read the shift from their wheel's own lights instead).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colours {
     pub theme: ColourTheme,

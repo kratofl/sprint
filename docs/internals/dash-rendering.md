@@ -62,9 +62,10 @@ Conditions are modeled separately from the colors that render them:
   driver's call): fifteen segments, five green, five red, five blue, one generic pattern for
   now; copying the driven car's own lights is meant to come later, on unless the driver turns it
   off. The fuel bar measures against the tank's size when the game reports it.
-- The gear turns red near the limit and blue at the shift point unless the driver turns the
-  Colours setting's gear redline off (`gearRedline`): some read the shift from their wheel's
-  own lights and want the gear to stay white. The RPM bar keeps its colours either way.
+- The gear stays white and turns red only at the shift point (the driver's call, 2026-12-06: three
+  colours were too busy), unless the driver turns the Colours setting's gear redline off
+  (`gearRedline`): some read the shift from their wheel's own lights and want it white throughout.
+  The RPM bar keeps its colours either way. Positions read as the bare number ("4 /22"), no "P".
 - A dash can look like a modern web dashboard or like a motorsport wheel (the driver's idea,
   2026-11-25), so some values come both ways as separate widgets: the tyre and brake temperatures
   as labelled filled boxes, or as bare coloured numbers with no degree sign
