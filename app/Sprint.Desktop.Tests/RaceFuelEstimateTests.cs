@@ -82,6 +82,63 @@ public sealed class RaceFuelEstimateTests
     }
 
     [Fact]
+    public void ARacesTankLimitCutsTheStintsAndStandsInForAnUnknownTank()
+    {
+        SessionPlan plan = Plan(RaceLengthFormat.LapBased, 40, reserve: 1, fuelPerLap: 3.0);
+        plan.TankLimitLiters = 70;
+
+        // The car's 90 L held to the race's 70 L: 23 laps a stint, 41 laps of fuel in two.
+        RaceFuelEstimate held = RaceFuelEstimate.For(plan, FuelHistoryFigures.None, liveTankLiters: 90);
+        Assert.Equal(70, held.TankLiters);
+        Assert.Equal(23, held.Stints!.LapsPerStint);
+        Assert.Equal([69, 54], held.Stints.Liters.Select(liters => Math.Round(liters, 6)));
+
+        // A car not driven yet: the limit is what it carries.
+        Assert.Equal(70, RaceFuelEstimate.For(plan, FuelHistoryFigures.None).TankLiters);
+        // A limit above the car's own tank changes nothing.
+        plan.TankLimitLiters = 120;
+        Assert.Equal(90, RaceFuelEstimate.For(plan, FuelHistoryFigures.None, liveTankLiters: 90).TankLiters);
+    }
+
+    [Fact]
+    public void AStintEndsWhereTheVirtualEnergyRunsOutBeforeTheFuel()
+    {
+        SessionPlan plan = Plan(RaceLengthFormat.LapBased, 60, reserve: 0, fuelPerLap: 2.5);
+        // 4 % of a full charge a lap, the game's 0–1 share.
+        FuelHistoryFigures history = new(null, 0, null, 0, TankLiters: 100, EnergyPerLap: 0.04, EnergyLaps: 12);
+
+        // 40 laps on the fuel, 25 on the energy: the energy ends each stint.
+        RaceFuelEstimate full = RaceFuelEstimate.For(plan, history);
+        Assert.Equal(25, full.Stints!.LapsPerStint);
+        Assert.Equal(StintLimit.Energy, full.Stints.LimitedBy);
+        Assert.Equal(new EstimateFigure(0.04, EstimateSource.History, 12), full.EnergyPerLap);
+
+        // A race allowing 75 % of the charge: 18 laps a stint.
+        plan.VirtualEnergyPercent = 75;
+        Assert.Equal(18, RaceFuelEstimate.For(plan, history).Stints!.LapsPerStint);
+
+        // Without the energy the fuel decides, as before.
+        RaceFuelEstimate fuelOnly = RaceFuelEstimate.For(plan, history with { EnergyPerLap = null, EnergyLaps = 0 });
+        Assert.Equal((40, StintLimit.Fuel), (fuelOnly.Stints!.LapsPerStint, fuelOnly.Stints.LimitedBy));
+    }
+
+    [Fact]
+    public void TheEnergyALapUsesIsTheMedianOfTheLapsThatMeasuredIt()
+    {
+        LapHistoryRecord Energy(double used) => new() { IsValid = true, LapTimeSeconds = 128, FuelUsedLiters = 3, VirtualEnergyUsed = used };
+        LapHistorySession session = Session(HistorySessionKind.Race, tank: 90, Energy(0.04), Energy(0.05), Energy(0.06), Lap(128, fuel: 3));
+
+        FuelHistoryFigures figures = FuelHistoryFigures.From([session], Spa, onlyKind: null);
+
+        Assert.Equal(0.05, figures.EnergyPerLap!.Value, precision: 6);
+        Assert.Equal(3, figures.EnergyLaps);
+
+        // A source reporting percent (the demo's 3.2 a lap) reads on the same 0–1 scale.
+        LapHistorySession percent = Session(HistorySessionKind.Race, tank: 90, Energy(3.2), Energy(3.2));
+        Assert.Equal(0.032, FuelHistoryFigures.From([percent], Spa, onlyKind: null).EnergyPerLap!.Value, precision: 6);
+    }
+
+    [Fact]
     public void WithoutARecordedTankTheLiveCarsCutsTheStints()
     {
         SessionPlan plan = Plan(RaceLengthFormat.LapBased, 40, reserve: 1, fuelPerLap: 3.0);

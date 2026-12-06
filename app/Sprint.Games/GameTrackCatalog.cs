@@ -35,77 +35,78 @@ public static class GameTrackCatalog
 {
     private sealed record LayoutDefinition(string Label, IReadOnlyList<string> Aliases);
 
-    // Country is the ISO 3166-1 alpha-2 code of where the circuit is, for its flag.
-    private sealed record CircuitDefinition(string Id, string Name, string Country, IReadOnlyList<LayoutDefinition> Layouts);
+    // ShortName is the circuit as drivers call it ("Spa-Francorchamps", "Le Mans"), for tiles too narrow
+    // for its full name. Country is the ISO 3166-1 alpha-2 code of where the circuit is, for its flag.
+    private sealed record CircuitDefinition(string Id, string Name, string ShortName, string Country, IReadOnlyList<LayoutDefinition> Layouts);
 
     private static readonly IReadOnlyList<CircuitDefinition> LeMansUltimateCircuits =
     [
-        new("algarve", "Algarve International Circuit", "PT",
+        new("algarve", "Algarve International Circuit", "Portimão", "PT",
         [
             new("Grand Prix", ["Algarve International Circuit", "Portimao", "Portimão"]),
         ]),
-        new("bahrain", "Bahrain International Circuit", "BH",
+        new("bahrain", "Bahrain International Circuit", "Bahrain", "BH",
         [
             new("Grand Prix", ["Bahrain International Circuit", "Bahrain"]),
         ]),
-        new("barcelona", "Circuit de Barcelona-Catalunya", "ES",
+        new("barcelona", "Circuit de Barcelona-Catalunya", "Barcelona", "ES",
         [
             new("Grand Prix", ["Circuit de Barcelona", "Circuit de Barcelona-Catalunya", "Barcelona", "Catalunya"]),
         ]),
-        new("cota", "Circuit of the Americas", "US",
+        new("cota", "Circuit of the Americas", "COTA", "US",
         [
             new("Grand Prix", ["Circuit of the Americas", "COTA", "Austin"]),
         ]),
-        new("daytona", "Daytona International Speedway", "US",
+        new("daytona", "Daytona International Speedway", "Daytona", "US",
         [
             // "Daytonarc" is the road course's setup folder.
             new("Road Course", ["Daytona International Speedway Road Course", "Daytona International Speedway", "Daytona", "Daytonarc"]),
         ]),
-        new("fuji", "Fuji Speedway", "JP",
+        new("fuji", "Fuji Speedway", "Fuji", "JP",
         [
             new("Grand Prix", ["Fuji Speedway", "Fuji"]),
             new("Classic", ["Fuji Speedway Classic"]),
         ]),
-        new("imola", "Autodromo Enzo e Dino Ferrari", "IT",
+        new("imola", "Autodromo Enzo e Dino Ferrari", "Imola", "IT",
         [
             new("Grand Prix", ["Autodromo Enzo e Dino Ferrari", "Imola"]),
         ]),
-        new("interlagos", "Autódromo José Carlos Pace", "BR",
+        new("interlagos", "Autódromo José Carlos Pace", "Interlagos", "BR",
         [
             new("Grand Prix", ["Autódromo José Carlos Pace", "Interlagos"]),
         ]),
-        new("le-mans", "Circuit de la Sarthe", "FR",
+        new("le-mans", "Circuit de la Sarthe", "Le Mans", "FR",
         [
             new("24 Heures du Mans", ["Circuit de la Sarthe", "Circuit des 24 Heures du Mans", "Le Mans"]),
             new("Mulsanne", ["Circuit de la Sarthe Mulsanne"]),
         ]),
-        new("long-beach", "Long Beach Street Circuit", "US",
+        new("long-beach", "Long Beach Street Circuit", "Long Beach", "US",
         [
             new("Street Circuit", ["Long Beach Street Circuit", "Streets of Long Beach", "Long Beach"]),
         ]),
-        new("lusail", "Lusail International Circuit", "QA",
+        new("lusail", "Lusail International Circuit", "Lusail", "QA",
         [
             new("Grand Prix", ["Lusail International Circuit", "Losail International Circuit", "Lusail", "Qatar"]),
         ]),
-        new("monza", "Autodromo Nazionale Monza", "IT",
+        new("monza", "Autodromo Nazionale Monza", "Monza", "IT",
         [
             new("Grand Prix", ["Autodromo Nazionale Monza", "Monza"]),
             new("Curva Grande", ["Monza Curva Grande Circuit", "Monza Curva Grande"]),
         ]),
-        new("paul-ricard", "Circuit Paul Ricard", "FR",
+        new("paul-ricard", "Circuit Paul Ricard", "Paul Ricard", "FR",
         [
             new("Grand Prix", ["Circuit Paul Ricard", "Paul Ricard"]),
             new("ELMS", ["Paul Ricard - ELMS", "Circuit Paul Ricard - ELMS"]),
         ]),
-        new("road-atlanta", "Michelin Raceway Road Atlanta", "US",
+        new("road-atlanta", "Michelin Raceway Road Atlanta", "Road Atlanta", "US",
         [
             new("Grand Prix", ["Michelin Raceway Road Atlanta", "Road Atlanta"]),
         ]),
-        new("sebring", "Sebring International Raceway", "US",
+        new("sebring", "Sebring International Raceway", "Sebring", "US",
         [
             new("International", ["Sebring International Raceway", "Sebring"]),
         ]),
-        new("silverstone", "Silverstone Circuit", "GB",
+        new("silverstone", "Silverstone Circuit", "Silverstone", "GB",
         [
             new("Grand Prix", ["Silverstone Grand Prix Circuit", "Silverstone"]),
             new("Grand Prix · ELMS", ["Silverstone Grand Prix Circuit - ELMS"]),
@@ -113,7 +114,7 @@ public static class GameTrackCatalog
             new("National", ["Silverstone National"]),
             new("International", ["Silverstone International"]),
         ]),
-        new("spa", "Circuit de Spa-Francorchamps", "BE",
+        new("spa", "Circuit de Spa-Francorchamps", "Spa-Francorchamps", "BE",
         [
             new("Grand Prix", ["Circuit de Spa-Francorchamps", "Spa-Francorchamps", "Spa"]),
             new("Endurance", ["Circuit de Spa-Francorchamps Endurance", "Spa-Francorchamps Endurance"]),
@@ -160,6 +161,20 @@ public static class GameTrackCatalog
         ];
     }
 
+    /// <summary>
+    /// Every circuit and layout the catalog knows for <paramref name="game"/>, whether driven or not,
+    /// each layout under its first alias (the game's own spelling), in catalog order. The plan dialog
+    /// offers them so a plan can be made for a track not driven yet; a driven layout should be
+    /// offered under its recorded name instead, the one its laps are filed under.
+    /// </summary>
+    public static IReadOnlyList<GameCircuit> Offered(string? game) =>
+    [
+        .. KnownCircuits(game).Select(circuit => new GameCircuit(
+            circuit.Id,
+            circuit.Name,
+            [.. circuit.Layouts.Select(layout => new GameTrackLayout(layout.Aliases[0], layout.Label))])),
+    ];
+
     /// <summary>The circuit a track name belongs to, or an identity derived from the name.</summary>
     public static string CircuitId(string? game, string trackName)
     {
@@ -192,6 +207,16 @@ public static class GameTrackCatalog
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(trackName);
         return Find(game, trackName)?.Circuit.Country;
+    }
+
+    /// <summary>
+    /// The circuit as drivers call it ("Spa-Francorchamps", "Le Mans"), for a tile too narrow for its
+    /// full name, or null for a track the catalog does not know.
+    /// </summary>
+    public static string? ShortName(string? game, string trackName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(trackName);
+        return Find(game, trackName)?.Circuit.ShortName;
     }
 
     /// <summary>Whether the catalog recognises this track name for this game.</summary>

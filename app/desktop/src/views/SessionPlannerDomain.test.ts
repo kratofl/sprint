@@ -18,7 +18,16 @@ import {
   planLapStats,
   positiveOrNull,
   practiceSummary,
-  quickPlanInput,
+  carsInClass,
+  circuitTiles,
+  classGroups,
+  minutesLabel,
+  newPlanAnswers,
+  newPlanInput,
+  raceRulesLabel,
+  stintNote,
+  withDetectedLength,
+  withKind,
   EMPTY_FIGURE,
   figureNote,
   figureText,
@@ -38,8 +47,8 @@ import {
   stintsLabel,
   weekendTimeline,
 } from './SessionPlannerDomain'
-import type { PlanFigures, QuickPlanAnswers } from './SessionPlannerDomain'
-import type { PlanDetection, PlanTargetOption } from '../bridge'
+import type { PlanFigures } from './SessionPlannerDomain'
+import type { PlanPickerCar, PlanPickerTrack, PlanTargetOption } from '../bridge'
 import type { SessionPlan } from './SessionPlannerDomain'
 
 function plan(overrides: Record<string, unknown> = {}): SessionPlan {
@@ -185,12 +194,12 @@ const option = (statistic: PlanTargetOption['statistic'], lapTimeSeconds: number
   tierNote: 'time only',
 })
 
-test('practice reads best and median from the statistics and lists laps oldest first', () => {
+test('practice reads the fastest and the clean pace from the statistics and lists laps oldest first', () => {
   const laps = [option('Custom', 124.9, '2026-11-12', 6), option('Custom', 125.4, '2026-11-10', 2), option('Custom', 127.2, '2026-11-12', 1)]
   const summary = practiceSummary([
-    { scope: 'Practice', programType: null, label: 'Practice', sampleSize: 3, options: [option('Fastest', 124.9, '2026-11-12', 6), option('Median', 125.4, '2026-11-10', 2)], laps },
+    { scope: 'Practice', programType: null, label: 'Practice', sampleSize: 3, options: [option('Fastest', 124.9, '2026-11-12', 6), option('CleanPace', 125.4, '2026-11-10', 2)], laps },
   ])
-  assert.deepEqual(summary, { laps: 3, best: 124.9, median: 125.4, times: [125.4, 127.2, 124.9] })
+  assert.deepEqual(summary, { laps: 3, best: 124.9, pace: 125.4, times: [125.4, 127.2, 124.9] })
   assert.equal(practiceSummary([]), null)
 })
 
@@ -214,44 +223,86 @@ test('an unnamed plan is called after its track and car, as the host names it', 
   assert.equal(derivedPlanName('  ', ''), 'New Session Plan')
 })
 
-const detection = (overrides: Partial<PlanDetection> = {}): PlanDetection => ({
-  context: { game: 'Le Mans Ultimate', car: 'Hypercar Porsche', track: 'Spa' },
-  raceLength: { format: 'TimeBased', value: 60 },
-  hasFuelHistory: true,
-  missing: [],
-  ...overrides,
+const spa = { game: 'LeMansUltimate', car: 'Hypercar Porsche', track: 'Circuit de Spa-Francorchamps' }
+
+test('a new plan is the kind picked, its car and track, the length and rules set and only the figures the driver typed', () => {
+  const answers = {
+    ...newPlanAnswers('Daily', spa, 2),
+    tankLimit: '70',
+    energyPercent: 75,
+    lapTime: { typed: null, history: { kind: 'median', value: 125.4, laps: 11 } } as const,
+    fuelPerLap: { typed: '3.2', history: { kind: 'unknown' } } as const,
+  }
+  const daily = newPlanInput(answers)
+  // A daily race starts on 30 minutes and is a quick plan; the lap time is still the laps' (null).
+  assert.deepEqual(
+    [daily.kind, daily.mode, daily.car, daily.track, daily.raceLengthFormat, daily.raceLengthValue, daily.fuelReserveLaps, daily.avgLapTimeSeconds, daily.fuelPerLapLiters, daily.tankLimitLiters, daily.virtualEnergyPercent],
+    ['Daily', 'Quick', 'Hypercar Porsche', 'Circuit de Spa-Francorchamps', 'TimeBased', 30, 2, null, 3.2, 70, 75],
+  )
+
+  // No tank limit typed, the full charge: no rules sent.
+  const open = newPlanInput({ ...answers, tankLimit: '', energyPercent: null })
+  assert.deepEqual([open.tankLimitLiters, open.virtualEnergyPercent], [null, null])
+
+  // A length left blank stays unset rather than becoming a zero-minute race.
+  assert.equal(newPlanInput({ ...answers, raceLength: '' }).raceLengthFormat, 'Unknown')
 })
 
-const answers: QuickPlanAnswers = {
-  game: 'Typed game',
-  car: 'Typed car',
-  track: 'Typed track',
-  raceLengthFormat: 'LapBased',
-  raceLength: '24',
-  lapTime: { typed: null, history: { kind: 'median', value: 125.4, laps: 11 } },
-  fuelPerLap: { typed: '3.2', history: { kind: 'unknown' } },
-  historyFor: null,
-  fuelReserveLaps: 2,
-}
+test('picking a kind takes its usual length and keeps the car, track and figures; custom keeps the length', () => {
+  const typed = { ...newPlanAnswers('Daily', spa, 1), fuelPerLap: { typed: '3.1', history: { kind: 'unknown' } } as const }
 
-test('a quick plan takes what was detected, the answers it asked for and the figures the driver typed', () => {
-  // The lap time is still the pre-fill from the laps: saved as null, so the plan follows new laps.
-  const everything = quickPlanInput(detection(), answers)
+  const special = withKind(typed, 'Special')
+  assert.deepEqual([special.kind, special.raceLengthFormat, special.raceLength, special.car, special.fuelPerLap.typed], ['Special', 'TimeBased', '360', 'Hypercar Porsche', '3.1'])
+  assert.equal(newPlanInput(withKind(typed, 'Weekly')).mode, 'Planned')
+
+  const laps = { ...typed, raceLengthFormat: 'LapBased' as const, raceLength: '24' }
+  assert.deepEqual([withKind(laps, 'Custom').raceLengthFormat, withKind(laps, 'Custom').raceLength], ['LapBased', '24'])
+  assert.equal(newPlanAnswers('Custom', spa, 1).raceLength, '')
+})
+
+const car = (name: string, classTag: string | null, laps = 0): PlanPickerCar => ({ name, marks: { car: name, classTag, make: null, country: null }, laps })
+
+test('the class badges are the classes the cars are in, fastest first, with ELMS LMP2 under LMP2', () => {
+  const cars = [car('LMGT3 Porsche', 'LMGT3', 40), car('LMP2 ELMS', 'LMP2 ELMS', 12), car('Hypercar Ferrari', 'HYP'), car('Unknown car', null)]
+
+  assert.deepEqual(classGroups(cars), ['HYP', 'LMP2', 'LMGT3'])
+  assert.deepEqual(carsInClass(cars, 'LMP2').map((entry) => entry.name), ['LMP2 ELMS', 'Unknown car'])
+  assert.equal(carsInClass(cars, null).length, 4)
+})
+
+const track = (name: string, circuitId: string, layout: string, laps: number): PlanPickerTrack => ({ track: name, circuitId, circuit: circuitId, layout, country: null, laps })
+
+test('track layouts are one tile per circuit carrying all their laps, in the order they came', () => {
+  const tiles = circuitTiles([track('Spa', 'spa', 'Grand Prix', 10), track('Monza', 'monza', 'Grand Prix', 4), track('Spa Endurance', 'spa', 'Endurance', 2)])
+
   assert.deepEqual(
-    [everything.name, everything.mode, everything.game, everything.car, everything.track, everything.raceLengthFormat, everything.raceLengthValue, everything.fuelReserveLaps, everything.avgLapTimeSeconds, everything.fuelPerLapLiters],
-    ['', 'Quick', 'Le Mans Ultimate', 'Hypercar Porsche', 'Spa', 'TimeBased', 60, 2, null, 3.2],
+    tiles.map((tile) => [tile.circuitId, tile.laps, tile.layouts.map((layout) => layout.layout)]),
+    [
+      ['spa', 12, ['Grand Prix', 'Endurance']],
+      ['monza', 4, ['Grand Prix']],
+    ],
   )
+})
 
-  // Nothing detected and nothing typed: the typed context, the typed length, no figures.
-  const gaps = quickPlanInput(detection({ raceLength: null, hasFuelHistory: false, missing: ['Context', 'RaceLength', 'Fuel'] }), { ...answers, lapTime: EMPTY_FIGURE, fuelPerLap: { typed: '', history: { kind: 'unknown' } } })
-  assert.deepEqual(
-    [gaps.game, gaps.car, gaps.track, gaps.raceLengthFormat, gaps.raceLengthValue, gaps.avgLapTimeSeconds, gaps.fuelPerLapLiters],
-    ['Typed game', 'Typed car', 'Typed track', 'LapBased', 24, null, null],
-  )
+test('a race the driver is already in starts the dialog on its length; a lap count makes it custom', () => {
+  const daily = newPlanAnswers('Daily', spa, 1)
 
-  // A length left blank stays unset rather than becoming a zero-lap race.
-  const blank = quickPlanInput(detection({ raceLength: null, missing: ['RaceLength'] }), { ...answers, raceLength: '' })
-  assert.equal(blank.raceLengthFormat, 'Unknown')
+  assert.deepEqual([withDetectedLength(daily, { format: 'TimeBased', value: 20.2 }).kind, withDetectedLength(daily, { format: 'TimeBased', value: 20.2 }).raceLength], ['Daily', '20'])
+  const laps = withDetectedLength(daily, { format: 'LapBased', value: 25 })
+  assert.deepEqual([laps.kind, laps.raceLengthFormat, laps.raceLength], ['Custom', 'LapBased', '25'])
+  assert.equal(withDetectedLength(daily, null), daily)
+})
+
+test('a plan says its race rules on the race card, or nothing when the race sets none', () => {
+  assert.equal(raceRulesLabel({ tankLimitLiters: 70, virtualEnergyPercent: 75 }), '70 L tank · 75 % VE')
+  assert.equal(raceRulesLabel({ tankLimitLiters: null, virtualEnergyPercent: 70 }), '70 % VE')
+  assert.equal(raceRulesLabel({ tankLimitLiters: null, virtualEnergyPercent: null }), null)
+})
+
+test('race lengths and stints read as a driver says them', () => {
+  assert.deepEqual([15, 90, 360, 1440].map(minutesLabel), ['15 min', '1 h 30', '6 h', '24 h'])
+  assert.equal(stintNote({ lapsPerStint: 25, limitedBy: 'Fuel' }), '25 laps on a full tank')
+  assert.equal(stintNote({ lapsPerStint: 18, limitedBy: 'Energy' }), 'Energy runs out first · 18 laps a stint')
 })
 
 test('laps fill a figure until the driver types into it', () => {

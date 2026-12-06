@@ -1744,6 +1744,19 @@ public sealed class RuntimeCoordinator
             return false;
         }
 
+        PlanKind? kind = null;
+        if (TryStringField(command, "kind", out string kindText) && !string.IsNullOrWhiteSpace(kindText))
+        {
+            // One member's exact name: Enum.TryParse would also take a number or "A, B" flag syntax.
+            if (!Enum.GetNames<PlanKind>().Contains(kindText, StringComparer.Ordinal))
+            {
+                error = "kind must be Daily, Weekly, Special or Custom";
+                return false;
+            }
+
+            kind = Enum.Parse<PlanKind>(kindText);
+        }
+
         bool qualifyingIncluded = true;
         if (command.TryGetProperty("qualifyingIncluded", out _) && !TryBool(command, "qualifyingIncluded", out qualifyingIncluded))
         {
@@ -1763,8 +1776,11 @@ public sealed class RuntimeCoordinator
         if (!TryOptionalDouble(command, "fuelReserveLaps", out double? fuelReserveLaps, out error)) return false;
         if (!TryOptionalDouble(command, "avgLapTimeSeconds", out double? avgLapTimeSeconds, out error)) return false;
         if (!TryOptionalDouble(command, "fuelPerLapLiters", out double? fuelPerLapLiters, out error)) return false;
+        if (!TryOptionalDouble(command, "tankLimitLiters", out double? tankLimitLiters, out error)) return false;
+        if (!TryOptionalDouble(command, "virtualEnergyPercent", out double? virtualEnergyPercent, out error)) return false;
         if (!TryStringArray(command, "setupReferences", out List<string> setupReferences, out error)) return false;
         if (!TryPlanFigures(raceLengthFormat, raceLengthValue ?? 0, fuelReserveLaps, avgLapTimeSeconds, fuelPerLapLiters, out error)) return false;
+        if (!TryRaceRules(tankLimitLiters, virtualEnergyPercent, out error)) return false;
 
         CreatePlanRequest request = new()
         {
@@ -1773,6 +1789,7 @@ public sealed class RuntimeCoordinator
             Car = car,
             Track = track,
             Mode = mode,
+            Kind = kind,
             QualifyingIncluded = qualifyingIncluded,
             RaceLengthFormat = raceLengthFormat,
             RaceLengthValue = raceLengthValue ?? 0,
@@ -1780,6 +1797,8 @@ public sealed class RuntimeCoordinator
             FuelReserveLaps = fuelReserveLaps is { } reserve ? (int)reserve : this._runtime.Settings.SessionPlanner.FuelReserveLaps,
             AvgLapTimeSeconds = avgLapTimeSeconds,
             FuelPerLapLiters = fuelPerLapLiters,
+            TankLimitLiters = tankLimitLiters,
+            VirtualEnergyPercent = virtualEnergyPercent is { } percent ? (int)percent : null,
             Notes = notes,
             SetupReferences = setupReferences,
         };
@@ -1799,6 +1818,18 @@ public sealed class RuntimeCoordinator
             ?? (fuelReserveLaps is { } reserve ? PlanLimits.FuelReserveError(reserve) : null)
             ?? (avgLapTimeSeconds is { } lapTime ? PlanLimits.LapTimeError(lapTime) : null)
             ?? (fuelPerLapLiters is { } perLap ? PlanLimits.FuelPerLapError(perLap) : null)
+            ?? "";
+        return error.Length == 0;
+    }
+
+    /// <summary>
+    /// A race's own limits inside <see cref="PlanLimits"/>: a tank limit a car could hold and a whole
+    /// virtual energy percentage; a limit not sent (null) is not checked.
+    /// </summary>
+    private static bool TryRaceRules(double? tankLimitLiters, double? virtualEnergyPercent, out string error)
+    {
+        error = (tankLimitLiters is { } tank ? PlanLimits.TankLimitError(tank) : null)
+            ?? (virtualEnergyPercent is { } percent ? PlanLimits.VirtualEnergyPercentError(percent) : null)
             ?? "";
         return error.Length == 0;
     }
@@ -1894,6 +1925,12 @@ public sealed class RuntimeCoordinator
         bool avgLapTimeSent = command.TryGetProperty("avgLapTimeSeconds", out _);
         bool fuelPerLapSent = command.TryGetProperty("fuelPerLapLiters", out _);
         bool setupReferencesSent = command.TryGetProperty("setupReferences", out _);
+        // A rule sent as null clears it: the race no longer limits the tank or the energy.
+        bool tankLimitSent = command.TryGetProperty("tankLimitLiters", out _);
+        bool energyPercentSent = command.TryGetProperty("virtualEnergyPercent", out _);
+        if (!TryOptionalDouble(command, "tankLimitLiters", out double? tankLimitLiters, out error)) return false;
+        if (!TryOptionalDouble(command, "virtualEnergyPercent", out double? virtualEnergyPercent, out error)) return false;
+        if (!TryRaceRules(tankLimitLiters, virtualEnergyPercent, out error)) return false;
         if (!TryOptionalDouble(command, "raceLengthValue", out double? raceLengthValue, out error)) return false;
         if (!TryOptionalDouble(command, "fuelReserveLaps", out double? fuelReserveLaps, out error)) return false;
         if (!TryOptionalDouble(command, "avgLapTimeSeconds", out double? avgLapTimeSeconds, out error)) return false;
@@ -1944,6 +1981,18 @@ public sealed class RuntimeCoordinator
         if (setupReferencesSent)
         {
             plan.SetupReferences = setupReferences;
+            applied = true;
+        }
+
+        if (tankLimitSent)
+        {
+            plan.TankLimitLiters = tankLimitLiters;
+            applied = true;
+        }
+
+        if (energyPercentSent)
+        {
+            plan.VirtualEnergyPercent = virtualEnergyPercent is { } percent ? (int)percent : null;
             applied = true;
         }
 
@@ -2024,7 +2073,8 @@ public sealed class RuntimeCoordinator
         int? lapNumber = TryInt(command, "lapNumber", out int lap) ? lap : null;
         if (statistic == PlanTargetStatistic.Custom && (lapSessionId is null || lapNumber is null)) { error = "a specific lap needs lapSessionId and lapNumber"; return false; }
 
-        PlanTargetOption? option = PlanTargetResolver.ForPlan(this._lapHistory, plan).Find(scope, programType, statistic, lapSessionId, lapNumber);
+        // Resolved as the dialog offered it for this session: a qualifying target only from laps with their line.
+        PlanTargetOption? option = PlanTargetResolver.ForPlan(this._lapHistory, plan, kind).Find(scope, programType, statistic, lapSessionId, lapNumber);
         if (option is null) { error = "no such lap for this car and track"; return false; }
 
         this._planner.SetLapTimeTarget(plan, kind, option.ToTarget(DateTimeOffset.UtcNow));

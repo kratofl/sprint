@@ -22,14 +22,22 @@ capture. Code: `app/Sprint.Desktop.Core/Features/SessionPlanning/` and `Features
 - `PlanMode { Planned, Quick }` is persisted, not derived: a quick plan's inputs carry lower confidence
   and that must stay visible after creation. `Planned` is the first member so plan files written before
   modes existed keep their meaning.
-- Two ways in, two header actions: **Quick plan** (the list's one primary) for the session about to be
-  driven, **New plan…** (neutral) for the full three-step sheet. No mode switch inside a dialog.
-- Quick plan is quick enough for a daily race: what the host detected shows as summary rows, it asks
-  only for the context and race length it could not detect, and the rest is a fuel calculator — lap
-  time, fuel per lap and reserve in, the race's laps, litres and stints out, live (see Race fuel).
-  Detection (`SessionPlannerController.Detect`) runs on the host and rides on
-  `GET /api/planner/context`, taken once when the dialog opens so a field never vanishes mid-edit.
-  Practice programs are not offered as a quick plan's targets.
+- One way in: **New plan** (the list's one primary) asks the kind of race first (`PlanKind`: LMU's
+  daily race, its weekly race, a special event, or custom), then the car and track as tiles, the
+  length as the kind's usual lengths, the race's rules and the fuel — quick enough for a daily race.
+  The full three-step sheet only edits a plan. **Fuel calculator** (neutral) is the same calculator
+  saving nothing. A daily race is a `Quick` plan; practice programs are not offered as its targets.
+- Detection (`SessionPlannerController.Detect`) and the tiles (`PlanPicker`) ride on
+  `GET /api/planner/context`, taken once when the dialog opens so a tile never changes mid-edit; the
+  detected (else last) car and track start picked.
+- The tiles offer every car and track the game has, driven or not (`GameCarCatalog`,
+  `GameTrackCatalog.Offered`), not only what was recorded: planning a car not driven yet is normal.
+  A driven car or layout is offered under the name its laps are filed under, never the catalog's
+  spelling of it, or the plan would key a bucket its laps never join. The car catalog is hand-kept:
+  its makes must be spelled as the game's model names start, since a car's name is class + make.
+- The LMU schedule (racecontrol.gg) is not read: it lists only the daily races, by name, track, total
+  session time and start times — no classes, race length, tank or energy rules, weekly race or
+  special events ([lmu-schedule-feed.md](lmu-schedule-feed.md)).
 - Name is optional; the derived name (`Track – Car`, `SessionPlannerService.DerivedName`) is shown as
   the placeholder and is exactly what a plan created with a blank name gets.
 - Race length is detected only while the game is in a race: the lap count, else the total session
@@ -112,16 +120,25 @@ Two writers (the live recorder, the results importer), one reader. One JSON file
 
 ## Statistics and targets
 
-- The statistic is the **median**, never the mean — the corpus is full of traffic laps and offs. It is
-  always shown with its sample size.
+- A target is picked from three figures, never a list of hundreds (the list of every lap stays behind
+  them): **Clean pace**, the median of the clean laps — no more than 7 % slower than the fastest
+  (`PlanTargetResolver.CleanPaceMargin`), so pit, traffic and accident laps cannot drag it; the median
+  over every lap could, after a safety car or a stop each stint; **Best 5 average**, the clean lap
+  nearest the average of the five fastest; and **Fastest**. A race lists the clean pace first,
+  qualifying the fastest. The dialog says only what each is, the lap and the time.
 - Every preset resolves to a real, driven lap (the lower median on even counts). A synthetic time has
   no per-corner pace and so no curve.
 - Targets are stored per `SegmentKind` on the plan, not on `PlanSegment` (which holds actuals and does
   not exist at planning time). A target is (scope, statistic): scopes `Current Quali` (labelled with its
   session timestamp — no silent recency cutoff), `Quali`, `Practice`, `Practice program`; statistics
-  `Fastest`, `Median`, `Slowest`, `Specific`.
+  `Fastest`, `CleanPace`, `BestFiveAverage`, `Specific` (`Median` and `Slowest` only on targets
+  stored before; they still read).
 - `plan.setTarget` names the pick (scope, statistic, or a lap) and the host resolves it against the
   corpus again, so only a lap that was driven can be stored.
+- A qualifying target is offered only from laps with their line (`PlanTargetResolver.Choices` with a
+  kind; `plan.setTarget` resolves the same way): it drives the delta along the lap, and a lap with
+  only its time (an import) left the wheel's delta on "NO TARGET" until a session best existed. The
+  race keeps every lap.
 - `Specific` opens a scrollable list of every lap, never a dropdown. There is no typed lap-time entry:
   a lap time is something a car did. Stored `Manual` targets still deserialise.
 
@@ -144,17 +161,21 @@ setting changes on the next poll.
   Emptied or 0 is no typed value: the field is back on the laps (their median and note), so a form
   never looks empty while the plan uses the median. The history follows the dialog's car and track:
   the calculator answers it even when it refuses a figure, and a failed answer drops another car's.
-- Quick plan's calculator is `POST /api/planner/fuel-estimate` (`RaceFuelEstimate.ForInputs`), asked
+- The dialogs' calculator is `POST /api/planner/fuel-estimate` (`RaceFuelEstimate.ForInputs`), asked
   as its inputs change; the renderer never works a figure out. It sends what the plan would save, so
   it shows what the Race card will. Inputs are held to `PlanLimits` and a refused one answers with the
   reason. The live car's tank stands in only when the inputs name the car and track the game reports.
 - A timed race is its minutes over the lap time, the running lap driven out (ceiling). No lap time,
   no lap count — never a guess.
 - Litres per stint need the tank, the largest the recorder saw on the car, else the tank of the car in
-  the game, for the active plan only (another plan's car may hold a different tank). Without either
-  the card says so rather than inventing one. The reserve rides in the last stint.
-- Not modelled yet: virtual energy (a hypercar stint is energy-limited too) and the server's fuel
-  multiplier — laps from a ×2 session count as they were driven.
+  the game, for the active plan only (another plan's car may hold a different tank). A race's tank
+  limit (`TankLimitLiters`, "70 L tank") holds that tank down, and stands in for it while it is
+  unknown. Without any the card says so rather than inventing one. The reserve rides in the last stint.
+- A stint also ends where the virtual energy runs out: the median energy a lap used (the game's 0–1
+  share) against the share the race allows (`VirtualEnergyPercent`, else all of it). Whichever ends
+  first cuts the stints, and the card says when it is the energy. A car without energy laps is cut on
+  fuel only.
+- Not modelled yet: the server's fuel multiplier — laps from a ×2 session count as they were driven.
 - The race segment always records the format the game reports (`DetectedRaceFormat`), shown on the
   card; the mismatch warning on top of it honours `WarnOnRaceFormatMismatch`.
 
@@ -183,12 +204,10 @@ setting changes on the next poll.
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
   `fuel_target` is a signed delta, never the burn itself — a target that follows the burn can never
-  be missed. In a race it is the litres to spare (or short) at the flag on the stops the game's
-  strategy still plans, a full tank each, at the usual burn (renderer `fuel_margin`): between stops
-  it holds steady while the pace does, where a per-lap figure over the laps left climbs whenever
-  the driver saves. A stop that puts in less than a full tank lowers it by the difference. LMU
-  publishes the number of stops but not what its strategy puts in at each. Elsewhere it is the last
-  lap against the plan's `target.fuelPerLapLiters`.
+  be missed: the last lap against `target.fuelPerLapLiters` (the plan's, or the engineer's), in a race
+  as anywhere ("+0.74 L/lap"). It was once the litres to spare at the flag over the stops LMU's
+  strategy plans, a full tank each; a race reporting dozens of stops showed thousands of litres, and
+  the driver reads a per-lap figure (2026-12-06).
 - **The usual burn weighs today with history.** `car.fuelPerLapEstimateLiters` is the session's
   clean laps weighed with the lap-history median for the car and track, which counts as up to five
   laps (`LapUsageTracker`); the refuel and the fuel target read it.
@@ -256,8 +275,11 @@ unknown data.
 
 ## Deliberately open
 
-- Practice programs (`PACE`, `QUALI`) — only the corpus tags are settled.
+- Practice programs (`PACE`, `QUALI`) — only the corpus tags are settled. Which practice laps a plan's
+  targets draw on is settled per kind: every practice lap with the car at the track for a daily or
+  weekly race; for a special event or a custom race a choice between those and only the practice the
+  plan itself recorded (with programs as the preparation), not built yet.
 - Setup variant lineage — parent links, diff presentation, naming.
-- Online detection (#102), stint-lap targets, energy-limited stints.
+- Online detection (#102), stint-lap targets.
 - Declarative dash condition rules (#159) and a `lap_summary` alert.
 - LMU weekly schedule feed — see [lmu-schedule-feed.md](lmu-schedule-feed.md).

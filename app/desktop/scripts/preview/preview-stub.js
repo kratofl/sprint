@@ -291,6 +291,51 @@
   }
 
   const state = structuredClone(capture?.state ?? window.__SPRINT_PREVIEW_STATE__ ?? {})
+
+  // The New plan dialog's tiles (host: PlanPicker): a sample of the game's cars and tracks, the
+  // payload's own laps on them (driven first) and its last pairings; the live car and track too.
+  const previewPicker = (live) => {
+    const sessions = state.lapHistory ?? []
+    const lapsWhere = (match) => sessions.filter((session) => match(session.context ?? {})).reduce((sum, session) => sum + (session.laps ?? []).filter((lap) => lap.isValid && lap.lapTimeSeconds > 0).length, 0)
+    const sampleCars = [
+      ['Hypercar Porsche', 'Porsche 963', 'HYP', 'Porsche'], ['Hypercar Ferrari', 'Ferrari 499P', 'HYP', 'Ferrari'], ['Hypercar Toyota', 'Toyota GR010 Hybrid', 'HYP', 'Toyota'],
+      ['Hypercar Cadillac', 'Cadillac V-Series.R', 'HYP', 'Cadillac'], ['Hypercar BMW', 'BMW M Hybrid V8', 'HYP', 'BMW'], ['Hypercar Peugeot', 'Peugeot 9x8', 'HYP', 'Peugeot'],
+      ['Hypercar Alpine', 'Alpine A424', 'HYP', 'Alpine'], ['Hypercar Lamborghini', 'Lamborghini SC63', 'HYP', 'Lamborghini'], ['Hypercar Aston Martin', 'Aston Martin Valkyrie AMR-LMH', 'HYP', 'Aston Martin'],
+      ['LMP2 WEC', 'Oreca 07', 'LMP2', 'Oreca'], ['LMP2 ELMS', 'Oreca 07', 'LMP2 ELMS', 'Oreca'], ['LMP3 Ligier', 'Ligier JS P325', 'LMP3', 'Ligier'],
+      ['LMGT3 Porsche', 'Porsche 911 GT3 R LMGT3', 'LMGT3', 'Porsche'], ['LMGT3 Ferrari', 'Ferrari 296 LMGT3', 'LMGT3', 'Ferrari'], ['LMGT3 BMW', 'BMW M4 LMGT3', 'LMGT3', 'BMW'],
+      ['LMGT3 McLaren', 'McLaren 720S LMGT3 Evo', 'LMGT3', 'McLaren'], ['LMGTE Ferrari', 'Ferrari 488 GTE Evo', 'GTE', 'Ferrari'],
+    ]
+    const sampleTracks = [
+      ['Circuit de Spa-Francorchamps', 'spa', 'Spa-Francorchamps', 'Grand Prix', 'BE'], ['Circuit de Spa-Francorchamps Endurance', 'spa', 'Spa-Francorchamps', 'Endurance', 'BE'],
+      ['Fuji Speedway', 'fuji', 'Fuji', 'Grand Prix', 'JP'], ['Circuit de la Sarthe', 'le-mans', 'Le Mans', '24 Heures du Mans', 'FR'],
+      ['Autodromo Nazionale Monza', 'monza', 'Monza', 'Grand Prix', 'IT'], ['Autodromo Enzo e Dino Ferrari', 'imola', 'Imola', 'Grand Prix', 'IT'],
+      ['Bahrain International Circuit', 'bahrain', 'Bahrain', 'Grand Prix', 'BH'], ['Sebring International Raceway', 'sebring', 'Sebring', 'International', 'US'],
+      ['Algarve International Circuit', 'algarve', 'Portimão', 'Grand Prix', 'PT'], ['Autódromo José Carlos Pace', 'interlagos', 'Interlagos', 'Grand Prix', 'BR'],
+      ['Lusail International Circuit', 'lusail', 'Lusail', 'Grand Prix', 'QA'], ['Silverstone Grand Prix Circuit', 'silverstone', 'Silverstone', 'Grand Prix', 'GB'],
+      ['Circuit Paul Ricard', 'paul-ricard', 'Paul Ricard', 'Grand Prix', 'FR'], ['Circuit de Barcelona', 'barcelona', 'Barcelona', 'Grand Prix', 'ES'],
+      ['Michelin Raceway Road Atlanta', 'road-atlanta', 'Road Atlanta', 'Grand Prix', 'US'],
+    ]
+    // The sample payload files laps under the model ("Porsche 963"), as Sprint did before car names.
+    const nameOf = (carModel) => sampleCars.find(([name, car]) => carModel === name || carModel === car)?.[0] ?? carModel
+    const cars = sampleCars.map(([name, car, classTag, make]) => ({ name, marks: { car, classTag, make, country: null }, laps: lapsWhere((context) => nameOf(context.carModel) === name) }))
+    const liveCar = live.car ? nameOf(live.car) : ''
+    if (liveCar && !cars.some((entry) => entry.name === liveCar)) cars.push({ name: liveCar, marks: { car: liveCar, classTag: null, make: null, country: null }, laps: 0 })
+    const tracks = sampleTracks.map(([track, circuitId, circuit, layout, country]) => ({ track, circuitId, circuit, layout, country, laps: lapsWhere((context) => context.trackCourse === track) }))
+    if (live.track && !tracks.some((entry) => entry.track === live.track)) tracks.push({ track: live.track, circuitId: live.track, circuit: live.track, layout: live.track, country: null, laps: 0 })
+    const circuitLaps = (id) => tracks.filter((entry) => entry.circuitId === id).reduce((sum, entry) => sum + entry.laps, 0)
+    const recent = []
+    for (const session of [...sessions].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))) {
+      const pair = { car: session.context?.carModel && nameOf(session.context.carModel), track: session.context?.trackCourse }
+      if (pair.car && pair.track && !recent.some((entry) => entry.car === pair.car && entry.track === pair.track)) recent.push(pair)
+    }
+    previewPicker.nameOf = nameOf
+    return {
+      cars: [...cars].sort((a, b) => b.laps - a.laps),
+      tracks: [...tracks].sort((a, b) => circuitLaps(b.circuitId) - circuitLaps(a.circuitId)),
+      recent: recent.slice(0, 3),
+    }
+  }
+
   if (params.get('collapsed') === '1') state.settings = { ...state.settings, sidebarCollapsed: true }
   if (params.get('units') === 'Imperial') state.settings = { ...state.settings, units: 'Imperial' }
   // Settings › Appearance › Logo: Stable, Beta or Dev (default: none picked, the build's own).
@@ -552,11 +597,11 @@
   // or none yet ("Low drag" shows "+ Tag").
   const setupTags = { Hypercar: 'HYP', GT3: 'LMGT3', LMP2: 'LMP2', 'LMP2 ELMS': 'LMP2 ELMS' }
   const setupTracks = {
-    Spa: ['spa', 'Circuit de Spa-Francorchamps', 'Grand Prix', 'BE'],
-    Monza: ['monza', 'Autodromo Nazionale Monza', 'Grand Prix', 'IT'],
-    'Le Mans': ['le-mans', 'Circuit de la Sarthe', '24 Heures du Mans', 'FR'],
-    Silverstone: ['silverstone', 'Silverstone Circuit', 'Grand Prix', 'GB'],
-    'Silverstone National': ['silverstone', 'Silverstone Circuit', 'National', 'GB'],
+    Spa: ['spa', 'Spa-Francorchamps', 'Grand Prix', 'BE'],
+    Monza: ['monza', 'Monza', 'Grand Prix', 'IT'],
+    'Le Mans': ['le-mans', 'Le Mans', '24 Heures du Mans', 'FR'],
+    Silverstone: ['silverstone', 'Silverstone', 'Grand Prix', 'GB'],
+    'Silverstone National': ['silverstone', 'Silverstone', 'National', 'GB'],
   }
   const setup = (id, name, car, carClass, trackName, savedAt, session, style, version, versions = 1) => {
     const [circuitId, circuitName, layout, country] = setupTracks[trackName]
@@ -745,18 +790,18 @@
   // the circuit, the layout within it, its country and the class as racing tags it.
   if (!capture && state.analysis) {
     const circuits = {
-      'Circuit de Spa-Francorchamps': ['spa', 'Circuit de Spa-Francorchamps', 'Grand Prix', 'BE'],
-      'Circuit de Spa-Francorchamps Endurance': ['spa', 'Circuit de Spa-Francorchamps', 'Endurance', 'BE'],
-      'Circuit de la Sarthe': ['le-mans', 'Circuit de la Sarthe', '24 Heures du Mans', 'FR'],
-      'Circuit de la Sarthe Mulsanne': ['le-mans', 'Circuit de la Sarthe', 'Mulsanne', 'FR'],
-      'Autodromo Nazionale Monza': ['monza', 'Autodromo Nazionale Monza', 'Grand Prix', 'IT'],
-      'Monza Curva Grande Circuit': ['monza', 'Autodromo Nazionale Monza', 'Curva Grande', 'IT'],
-      'Fuji Speedway Classic': ['fuji', 'Fuji Speedway', 'Classic', 'JP'],
-      'Bahrain International Circuit': ['bahrain', 'Bahrain International Circuit', 'Grand Prix', 'BH'],
-      'Sebring International Raceway': ['sebring', 'Sebring International Raceway', 'International', 'US'],
-      'Algarve International Circuit': ['algarve', 'Algarve International Circuit', 'Grand Prix', 'PT'],
-      'Autodromo Enzo e Dino Ferrari': ['imola', 'Autodromo Enzo e Dino Ferrari', 'Grand Prix', 'IT'],
-      'Autódromo José Carlos Pace': ['interlagos', 'Autódromo José Carlos Pace', 'Grand Prix', 'BR'],
+      'Circuit de Spa-Francorchamps': ['spa', 'Spa-Francorchamps', 'Grand Prix', 'BE'],
+      'Circuit de Spa-Francorchamps Endurance': ['spa', 'Spa-Francorchamps', 'Endurance', 'BE'],
+      'Circuit de la Sarthe': ['le-mans', 'Le Mans', '24 Heures du Mans', 'FR'],
+      'Circuit de la Sarthe Mulsanne': ['le-mans', 'Le Mans', 'Mulsanne', 'FR'],
+      'Autodromo Nazionale Monza': ['monza', 'Monza', 'Grand Prix', 'IT'],
+      'Monza Curva Grande Circuit': ['monza', 'Monza', 'Curva Grande', 'IT'],
+      'Fuji Speedway Classic': ['fuji', 'Fuji', 'Classic', 'JP'],
+      'Bahrain International Circuit': ['bahrain', 'Bahrain', 'Grand Prix', 'BH'],
+      'Sebring International Raceway': ['sebring', 'Sebring', 'International', 'US'],
+      'Algarve International Circuit': ['algarve', 'Portimão', 'Grand Prix', 'PT'],
+      'Autodromo Enzo e Dino Ferrari': ['imola', 'Imola', 'Grand Prix', 'IT'],
+      'Autódromo José Carlos Pace': ['interlagos', 'Interlagos', 'Grand Prix', 'BR'],
     }
     const tags = { Hyper: 'HYP', Hypercar: 'HYP', LMP2_ELMS: 'LMP2 ELMS', LMP3: 'LMP3', GT3: 'LMGT3', GTE: 'GTE' }
     const tagOf = (carClass, carModel) => (carClass === 'LMP2' ? (/ELMS/.test(carModel) ? 'LMP2 ELMS' : 'LMP2') : (tags[carClass] ?? carClass ?? 'Other'))
@@ -893,7 +938,8 @@
     diagnosticsLogs: async () => null,
     // A plan's target choices, resolved over the payload's own lap history the way the host's
     // PlanTargetResolver does: per session kind, the fastest/median/slowest valid lap and every lap.
-    planTargets: async (planId) => {
+    // `forKind` 'Qualifying' offers only laps with their line, as the host does.
+    planTargets: async (planId, forKind) => {
       if (capture) return capture.planTargets?.[planId] ?? { scopes: [] }
       const plan = (state.plans ?? []).find((candidate) => candidate.id === planId)
       if (!plan) return { scopes: [] }
@@ -902,17 +948,24 @@
       const scopes = ['Qualifying', 'Practice'].flatMap((kind) => {
         const laps = sessions
           .filter((session) => session.kind === kind)
-          .flatMap((session) => (session.laps ?? []).filter((lap) => lap.isValid).map((lap) => ({ session, lap })))
+          .flatMap((session) => (session.laps ?? []).filter((lap) => lap.isValid && (forKind !== 'Qualifying' || lap.referenceCurve)).map((lap) => ({ session, lap })))
           .sort((a, b) => a.lap.lapTimeSeconds - b.lap.lapTimeSeconds)
         if (laps.length === 0) return []
         const option = ({ session, lap }, statistic) => ({
           scope: scopeOf[kind], programType: null, statistic, lapTimeSeconds: lap.lapTimeSeconds, sampleSize: laps.length,
           lapSessionId: session.id, lapNumber: lap.lapNumber, lapSessionStartedAt: session.startedAt, tierNote: 'time only',
         })
-        const median = laps[Math.floor((laps.length - 1) / 2)]
+        // As the host: the clean laps are within 7 % of the fastest; their lower median is the pace,
+        // the clean lap nearest the average of the five fastest the best-5 figure.
+        const clean = laps.filter((entry) => entry.lap.lapTimeSeconds <= laps[0].lap.lapTimeSeconds * 1.07)
+        const pace = clean[Math.floor((clean.length - 1) / 2)]
+        const average = clean.slice(0, 5).reduce((sum, entry) => sum + entry.lap.lapTimeSeconds, 0) / Math.min(5, clean.length)
+        const best5 = clean.reduce((best, entry) => (Math.abs(entry.lap.lapTimeSeconds - average) < Math.abs(best.lap.lapTimeSeconds - average) ? entry : best))
+        const fastest = option(laps[0], 'Fastest')
+        const options = forKind === 'Qualifying' ? [fastest, option(best5, 'BestFiveAverage'), option(pace, 'CleanPace')] : [option(pace, 'CleanPace'), option(best5, 'BestFiveAverage'), fastest]
         return [{
           scope: scopeOf[kind], programType: null, label: kind, sampleSize: laps.length,
-          options: [option(laps[0], 'Fastest'), option(median, 'Median'), option(laps[laps.length - 1], 'Slowest')],
+          options,
           laps: laps.map((entry) => option(entry, 'Custom')),
         }]
       })
@@ -929,6 +982,9 @@
       const session = state.telemetry?.frame?.session ?? {}
       const detect = params.get('detect')
       const context = detect === 'none' ? { game: '', car: '', track: '' } : { game: session.game ?? '', car: session.car ?? '', track: session.track ?? '' }
+      const picker = previewPicker(context)
+      // The host names the live car as its laps are filed (CarNames); the sample names its model.
+      if (context.car) context.car = previewPicker.nameOf(context.car)
       const timed = session.maxLaps > 0 ? ['LapBased', session.maxLaps] : session.totalSessionTime > 0 ? ['TimeBased', session.totalSessionTime / 60] : ['Unknown', 0]
       const [raceLengthFormat, raceLengthValue] = detect ? ['Unknown', 0] : timed
       const hasFuelHistory = !detect
@@ -947,6 +1003,7 @@
           const own = contexts.filter((context) => context.game === game)
           return { game, tracks: distinct(own.map((context) => context.trackCourse)), cars: distinct(own.map((context) => context.carModel)) }
         }),
+        picker,
       }
     },
     // The plan dialogs' fuel calculator (POST /api/planner/fuel-estimate) over the payload's own lap
@@ -960,7 +1017,7 @@
       }
       const sessions = params.get('detect') === 'partial'
         ? []
-        : (state.lapHistory ?? []).filter((session) => session.context?.trackCourse === request.track && session.context?.carModel === request.car)
+        : (state.lapHistory ?? []).filter((session) => session.context?.trackCourse === request.track && (previewPicker.nameOf ?? ((name) => name))(session.context?.carModel) === request.car)
       const laps = sessions.flatMap((session) => (session.laps ?? []).filter((lap) => lap.isValid && lap.lapTimeSeconds > 0))
       const times = laps.map((lap) => lap.lapTimeSeconds)
       const used = laps.map((lap) => lap.fuelUsedLiters).filter((liters) => typeof liters === 'number' && liters > 0)
@@ -978,14 +1035,17 @@
       const raceLaps = request.raceLengthFormat === 'LapBased' && length > 0 ? Math.round(length)
         : request.raceLengthFormat === 'TimeBased' && length > 0 && lapTime ? Math.ceil((length * 60) / lapTime.value) : null
       const totalLiters = raceLaps !== null && fuelPerLap ? (raceLaps + reserveLaps) * fuelPerLap.value : null
+      // The race's tank limit holds the car's tank (or stands in for it); the energy is not modelled here.
+      const limit = request.tankLimitLiters > 0 ? request.tankLimitLiters : null
+      const tankLiters = history.tankLiters !== null && limit !== null ? Math.min(history.tankLiters, limit) : history.tankLiters ?? limit
       let stints = null
-      if (totalLiters !== null && history.tankLiters !== null) {
-        const perStint = Math.max(1, Math.floor(history.tankLiters / fuelPerLap.value))
+      if (totalLiters !== null && tankLiters !== null) {
+        const perStint = Math.max(1, Math.floor(tankLiters / fuelPerLap.value))
         const liters = []
         for (let left = raceLaps + reserveLaps; left > 0; left -= perStint) liters.push(Math.min(perStint, left) * fuelPerLap.value)
-        stints = { lapsPerStint: perStint, liters }
+        stints = { lapsPerStint: perStint, liters, limitedBy: 'Fuel' }
       }
-      return { outcome: 'Ready', history, estimate: { laps: raceLaps, lapTime, fuelPerLap, reserveLaps, totalLiters, tankLiters: history.tankLiters, stints } }
+      return { outcome: 'Ready', history, estimate: { laps: raceLaps, lapTime, fuelPerLap, reserveLaps, totalLiters, tankLiters, stints, energyPerLap: null } }
     },
     resultsImportScan: async (includeDeclined) =>
       (params.get('import') === 'offer' || firstRun !== null) && !includeDeclined

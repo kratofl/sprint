@@ -1,4 +1,4 @@
-import type { EstimateFigure, FuelHistory, PlanContextChoices, PlanDetection, PlanFuelRequest, PlanTargetOption, PlanTargetScope, PlanTargetScopeGroup, PlanTargetStatistic, RaceFuelEstimate, SprintCommand } from '../bridge'
+import type { EstimateFigure, FuelHistory, PlanContextChoices, PlanDetection, PlanFuelRequest, PlanPickerCar, PlanPickerTrack, PlanTargetOption, PlanTargetScope, PlanTargetScopeGroup, PlanTargetStatistic, RaceFuelEstimate, SprintCommand } from '../bridge'
 import type { StatusTone } from '../shell/Status'
 
 /**
@@ -22,10 +22,14 @@ const numberOrNull = (value: unknown): number | null => (typeof value === 'numbe
 export type PlanStatus = 'Draft' | 'Armed' | 'Tracking' | 'Completed' | 'Abandoned'
 export type SegmentKind = 'Qualifying' | 'Race'
 export type PlanMode = 'Planned' | 'Quick'
+/** What kind of race a plan is for, as LMU's schedule sorts them (host: `PlanKind`); a plan made before kinds has none. */
+export type PlanKind = 'Daily' | 'Weekly' | 'Special' | 'Custom'
 export type RaceLengthFormat = 'Unknown' | 'TimeBased' | 'LapBased'
 export type SegmentSource = 'Planned' | 'Manual' | 'Detected'
 export type DetectionConfidence = 'None' | 'Low' | 'Medium' | 'High'
 export type { PlanTargetScope, PlanTargetStatistic }
+
+const PLAN_TARGET_STATISTICS: readonly PlanTargetStatistic[] = ['Fastest', 'CleanPace', 'BestFiveAverage', 'Median', 'Slowest', 'Custom']
 
 /** A plan status's dot colour, the same on every page: tracking = live, armed = ready, abandoned = interrupted. */
 export const PLAN_STATUS_TONE: Record<PlanStatus, StatusTone> = {
@@ -100,12 +104,17 @@ export type SessionPlan = {
   track: string
   status: PlanStatus
   mode: PlanMode
+  kind: PlanKind | null
   qualifyingIncluded: boolean
   raceLengthFormat: RaceLengthFormat
   raceLengthValue: number
   fuelReserveLaps: number
   avgLapTimeSeconds: number | null
   fuelPerLapLiters: number | null
+  /** The race's tank limit in litres; null when the car fills its own tank. */
+  tankLimitLiters: number | null
+  /** The share of virtual energy the race allows a stint, in percent; null for the full 100 %. */
+  virtualEnergyPercent: number | null
   setupReferences: string[]
   notes: string
   createdAt: string
@@ -157,8 +166,7 @@ function parsePlanTarget(value: unknown): PlanTarget | null {
     value.scope === 'CurrentQualifying' || value.scope === 'Qualifying' || value.scope === 'Practice' || value.scope === 'PracticeProgram'
       ? value.scope
       : 'Manual'
-  const statistic: PlanTargetStatistic | null =
-    value.statistic === 'Fastest' || value.statistic === 'Median' || value.statistic === 'Slowest' || value.statistic === 'Custom' ? value.statistic : null
+  const statistic: PlanTargetStatistic | null = PLAN_TARGET_STATISTICS.find((candidate) => candidate === value.statistic) ?? null
   return {
     scope,
     statistic,
@@ -184,6 +192,10 @@ function parseWarning(value: unknown): PlanWarning | null {
   return { kind: typeof value.kind === 'string' ? value.kind : '', message: value.message, createdAt: typeof value.createdAt === 'string' ? value.createdAt : '' }
 }
 
+export const PLAN_KINDS: readonly PlanKind[] = ['Daily', 'Weekly', 'Special', 'Custom']
+
+const isPlanKind = (value: unknown): value is PlanKind => PLAN_KINDS.some((kind) => kind === value)
+
 /** Parses one raw `plans[]` row. Returns `null` for a row with no id — never a fabricated plan. */
 export function parsePlan(row: Record<string, unknown>): SessionPlan | null {
   if (typeof row.id !== 'string' || row.id.length === 0) return null
@@ -196,12 +208,15 @@ export function parsePlan(row: Record<string, unknown>): SessionPlan | null {
     track: typeof row.track === 'string' ? row.track : '',
     status: isPlanStatus(row.status) ? row.status : 'Draft',
     mode: isPlanMode(row.mode) ? row.mode : 'Planned',
+    kind: isPlanKind(row.kind) ? row.kind : null,
     qualifyingIncluded: row.qualifyingIncluded !== false,
     raceLengthFormat: isRaceLengthFormat(row.raceLengthFormat) ? row.raceLengthFormat : 'Unknown',
     raceLengthValue: typeof row.raceLengthValue === 'number' ? row.raceLengthValue : 0,
     fuelReserveLaps: typeof row.fuelReserveLaps === 'number' ? row.fuelReserveLaps : 1,
     avgLapTimeSeconds: numberOrNull(row.avgLapTimeSeconds),
     fuelPerLapLiters: numberOrNull(row.fuelPerLapLiters),
+    tankLimitLiters: numberOrNull(row.tankLimitLiters),
+    virtualEnergyPercent: numberOrNull(row.virtualEnergyPercent),
     setupReferences: Array.isArray(row.setupReferences) ? row.setupReferences.filter((item): item is string => typeof item === 'string') : [],
     notes: typeof row.notes === 'string' ? row.notes : '',
     createdAt: typeof row.createdAt === 'string' ? row.createdAt : '',
@@ -447,7 +462,7 @@ export function prefillFigures<T extends PlanFigures>(current: T, context: PlanC
 /** Whether a calculator answer was for this plan's car and track, so its history may fill this plan's fields. */
 export const sameContext = (a: PlanContextNames, b: PlanContextNames): boolean => a.game === b.game && a.car === b.car && a.track === b.track
 
-/** What the race fuel still needs before it can be worked out, as Quick plan says it under the dash; null once it has a figure. */
+/** What the race fuel still needs before it can be worked out, as the plan dialogs say it under the dash; null once it has a figure. */
 export function fuelGap(plan: CreatePlanInput, estimate: RaceFuelEstimate): string | null {
   if (estimate.totalLiters !== null) return null
   if (plan.raceLengthFormat === 'Unknown') return 'Needs the race length'
@@ -465,6 +480,8 @@ export const planFuelRequest = (plan: CreatePlanInput): PlanFuelRequest => ({
   fuelReserveLaps: plan.fuelReserveLaps,
   avgLapTimeSeconds: plan.avgLapTimeSeconds,
   fuelPerLapLiters: plan.fuelPerLapLiters,
+  tankLimitLiters: plan.tankLimitLiters,
+  virtualEnergyPercent: plan.virtualEnergyPercent,
 })
 
 /** The calculator asked only for the history of a car at a track: a plan dialog filling its figures. */
@@ -475,18 +492,90 @@ export const historyRequest = (context: PlanContextNames): PlanFuelRequest => ({
   fuelReserveLaps: 0,
   avgLapTimeSeconds: null,
   fuelPerLapLiters: null,
+  tankLimitLiters: null,
+  virtualEnergyPercent: null,
 })
 
+// ── The New plan dialog (race type, car and track tiles, length, rules, fuel) ──
+
+/** The race lengths each kind offers as one click, in minutes; Custom asks for any length, by time or laps. */
+export const KIND_LENGTHS: Readonly<Record<Exclude<PlanKind, 'Custom'>, readonly number[]>> = {
+  Daily: [15, 20, 30, 40, 60],
+  Weekly: [60, 90, 120],
+  Special: [240, 360, 480, 600, 1440],
+}
+
+/** What each kind starts on: LMU's typical length for it (Custom starts empty). */
+export const KIND_DEFAULT_LENGTH: Readonly<Record<PlanKind, number | null>> = { Daily: 30, Weekly: 90, Special: 360, Custom: null }
+
+/** "30 min", "1 h 30", "6 h": a race length in minutes as the length chips say it. */
+export function minutesLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`
+}
+
+/** The shares of virtual energy LMU's races allow, as one click (null is the full 100 %). */
+export const ENERGY_SHARES: readonly (number | null)[] = [null, 75, 70]
+
 /**
- * What Quick plan asks for: the context and race length where they were not detected, and always
- * the lap time, fuel per lap (pre-filled from the driver's laps here) and the reserve.
+ * The class a tile filter groups a car under: its tag, with ELMS's LMP2 under LMP2 (one car in two
+ * championships). Null for a car whose class is not known: it is offered under every class.
  */
-export type QuickPlanAnswers = {
+export const classGroup = (tag: string | null): string | null => (tag === 'LMP2 ELMS' ? 'LMP2' : tag)
+
+/** The class filters the tiles offer, in the order the cars arrive (driven first): the classes the game's cars are in. */
+export function classGroups(cars: readonly PlanPickerCar[]): string[] {
+  const groups: string[] = []
+  for (const car of cars) {
+    const group = classGroup(car.marks.classTag)
+    if (group !== null && group !== 'Other' && !groups.includes(group)) groups.push(group)
+  }
+  return CLASS_ORDER.filter((group) => groups.includes(group)).concat(groups.filter((group) => !CLASS_ORDER.includes(group)))
+}
+
+/** Fastest class first, as the field runs. */
+const CLASS_ORDER: readonly string[] = ['HYP', 'LMP2', 'LMP3', 'LMGT3', 'GTE']
+
+/** The cars a class filter shows; a car whose class is not known shows under every class. */
+export const carsInClass = (cars: readonly PlanPickerCar[], group: string | null): PlanPickerCar[] =>
+  cars.filter((car) => group === null || classGroup(car.marks.classTag) === group || car.marks.classTag === null || car.marks.classTag === 'Other')
+
+/** One circuit tile: the circuit, its layouts (picked after it when there are several) and the laps on all of them. */
+export type CircuitTile = { circuitId: string; circuit: string; country: string | null; laps: number; layouts: PlanPickerTrack[] }
+
+/** The tracks as circuit tiles, in the order the host sent them (most driven first). */
+export function circuitTiles(tracks: readonly PlanPickerTrack[]): CircuitTile[] {
+  const tiles: CircuitTile[] = []
+  for (const track of tracks) {
+    const tile = tiles.find((candidate) => candidate.circuitId === track.circuitId)
+    if (tile) {
+      tile.layouts.push(track)
+      tile.laps += track.laps
+    } else {
+      tiles.push({ circuitId: track.circuitId, circuit: track.circuit, country: track.country, laps: track.laps, layouts: [track] })
+    }
+  }
+  return tiles
+}
+
+/**
+ * What the New plan dialog asks: the kind of race, the car and track (as their tiles name them), the
+ * race length, the race's rules (a tank limit, the share of virtual energy), and the lap time, fuel
+ * per lap (pre-filled from the driver's laps here) and reserve.
+ */
+export type NewPlanAnswers = {
+  kind: PlanKind
   game: string
   car: string
   track: string
   raceLengthFormat: 'TimeBased' | 'LapBased'
   raceLength: string
+  /** The race's tank limit as typed, empty for none. */
+  tankLimit: string
+  /** The share of virtual energy allowed, null for the full 100 %. */
+  energyPercent: number | null
   lapTime: FigureField
   fuelPerLap: FigureField
   /** The car and track whose laps the figures show (PlanFigures). */
@@ -494,27 +583,65 @@ export type QuickPlanAnswers = {
   fuelReserveLaps: number
 }
 
+/** The answers a New plan dialog opens on: the kind's usual length, the detected car and track, nothing typed. */
+export function newPlanAnswers(kind: PlanKind, context: PlanContextNames, reserve: number): NewPlanAnswers {
+  const length = KIND_DEFAULT_LENGTH[kind]
+  return {
+    kind,
+    ...context,
+    raceLengthFormat: 'TimeBased',
+    raceLength: length === null ? '' : String(length),
+    tankLimit: '',
+    energyPercent: null,
+    lapTime: EMPTY_FIGURE,
+    fuelPerLap: EMPTY_FIGURE,
+    historyFor: null,
+    fuelReserveLaps: reserve,
+  }
+}
+
 /**
- * The plan Quick plan creates: what was detected, and the driver's answers only where it was not.
- * Named by the host (blank name), qualifying included as in every new plan, the reserve, and the lap
- * time and fuel per lap only where the driver typed them (`savedFigure`): an empty or pre-filled
- * figure leaves the estimate to the lap history.
+ * The answers with the race length the game reports, when the driver is already in the race (the
+ * host's detection): minutes keep the kind, a lap count makes it a custom race, since the kinds'
+ * lengths are minutes. Without a reported length the answers stay as they are.
  */
-export function quickPlanInput(detection: PlanDetection, answers: QuickPlanAnswers): CreatePlanInput {
-  const asked = (field: PlanDetection['missing'][number]) => detection.missing.includes(field)
-  const context = asked('Context') ? { game: answers.game.trim(), car: answers.car.trim(), track: answers.track.trim() } : detection.context
-  const typedLength = positiveOrNull(answers.raceLength)
-  const length = detection.raceLength ?? (typedLength !== null ? { format: answers.raceLengthFormat, value: typedLength } : null)
+export function withDetectedLength(answers: NewPlanAnswers, length: PlanDetection['raceLength']): NewPlanAnswers {
+  if (length === null) return answers
+  return length.format === 'LapBased'
+    ? { ...answers, kind: 'Custom', raceLengthFormat: 'LapBased', raceLength: String(length.value) }
+    : { ...answers, raceLengthFormat: 'TimeBased', raceLength: String(Math.round(length.value)) }
+}
+
+/** A new kind keeps the car, track and figures, and takes the kind's usual length unless it is Custom. */
+export function withKind(answers: NewPlanAnswers, kind: PlanKind): NewPlanAnswers {
+  const length = KIND_DEFAULT_LENGTH[kind]
+  return length === null ? { ...answers, kind } : { ...answers, kind, raceLengthFormat: 'TimeBased', raceLength: String(length) }
+}
+
+/**
+ * The plan the New plan dialog creates. Named by the host (blank name: "Track – Car"), qualifying
+ * included as in every new plan, a daily race marked quick (planned in a minute; no practice program
+ * offered as its target), the race's rules only where it sets them, and the lap time and fuel per lap
+ * only where the driver typed them (`savedFigure`): an empty or pre-filled figure leaves the estimate
+ * to the lap history.
+ */
+export function newPlanInput(answers: NewPlanAnswers): CreatePlanInput {
+  const length = positiveOrNull(answers.raceLength)
   return {
     name: '',
-    ...context,
-    mode: 'Quick',
+    game: answers.game.trim(),
+    car: answers.car.trim(),
+    track: answers.track.trim(),
+    mode: answers.kind === 'Daily' ? 'Quick' : 'Planned',
+    kind: answers.kind,
     qualifyingIncluded: true,
-    raceLengthFormat: length?.format ?? 'Unknown',
-    raceLengthValue: length?.value ?? 0,
+    raceLengthFormat: length === null ? 'Unknown' : answers.raceLengthFormat,
+    raceLengthValue: length ?? 0,
     fuelReserveLaps: answers.fuelReserveLaps,
     avgLapTimeSeconds: savedFigure(answers.lapTime),
     fuelPerLapLiters: savedFigure(answers.fuelPerLap),
+    tankLimitLiters: positiveOrNull(answers.tankLimit),
+    virtualEnergyPercent: answers.energyPercent,
     notes: '',
   }
 }
@@ -540,6 +667,7 @@ export const PLAN_LIMITS = {
   minLapTimeSeconds: 10,
   maxLapTimeSeconds: 30 * 60,
   maxFuelPerLapLiters: 100,
+  maxTankLimitLiters: 300,
 } as const
 
 /** The longest race a length input takes in `format`'s unit. */
@@ -581,6 +709,7 @@ export const parseRaceFuelEstimate = (value: unknown): RaceFuelEstimate | null =
   const stints = isRecord(value.stints) ? value.stints : null
   const lapsPerStint = stints ? finiteOrNull(stints.lapsPerStint) : null
   const liters = stints && Array.isArray(stints.liters) ? stints.liters.filter((item): item is number => typeof item === 'number' && Number.isFinite(item)) : []
+  const limitedBy = stints?.limitedBy === 'Energy' ? 'Energy' : 'Fuel'
   return {
     laps: finiteOrNull(value.laps),
     lapTime: parseEstimateFigure(value.lapTime),
@@ -588,7 +717,8 @@ export const parseRaceFuelEstimate = (value: unknown): RaceFuelEstimate | null =
     reserveLaps: finiteOrNull(value.reserveLaps) ?? 0,
     totalLiters: finiteOrNull(value.totalLiters),
     tankLiters: finiteOrNull(value.tankLiters),
-    stints: lapsPerStint !== null && liters.length > 0 ? { lapsPerStint, liters } : null,
+    stints: lapsPerStint !== null && liters.length > 0 ? { lapsPerStint, liters, limitedBy } : null,
+    energyPerLap: parseEstimateFigure(value.energyPerLap),
   }
 }
 
@@ -611,6 +741,17 @@ export function stintsLabel(liters: readonly number[]): string {
   return runs.map((run) => (run.count > 1 ? `${run.count} × ${run.liters} L` : `${run.liters} L`)).join(', then ')
 }
 
+/** A plan's race rules as the Race card says them ("70 L tank · 75 % VE"), or null for a race that sets none. */
+export function raceRulesLabel(plan: Pick<SessionPlan, 'tankLimitLiters' | 'virtualEnergyPercent'>): string | null {
+  const rules = [plan.tankLimitLiters !== null ? `${plan.tankLimitLiters} L tank` : null, plan.virtualEnergyPercent !== null ? `${plan.virtualEnergyPercent} % VE` : null]
+  const set = rules.filter((rule): rule is string => rule !== null)
+  return set.length > 0 ? set.join(' · ') : null
+}
+
+/** Under a race's stints, what ends each: "25 laps on a full tank", or "Energy runs out first · 18 laps a stint". */
+export const stintNote = (stints: { lapsPerStint: number; limitedBy: 'Fuel' | 'Energy' }): string =>
+  stints.limitedBy === 'Energy' ? `Energy runs out first · ${stints.lapsPerStint} laps a stint` : `${stints.lapsPerStint} laps on a full tank`
+
 /** "By laps", "By time": the race format the game reported, as the race card says it. */
 export const detectedFormatLabel = (format: RaceLengthFormat): string | null =>
   format === 'LapBased' ? 'By laps' : format === 'TimeBased' ? 'By time' : null
@@ -629,12 +770,18 @@ export type CreatePlanInput = {
   car: string
   track: string
   mode: PlanMode
+  /** What kind of race it is for; null from the full sheet, which does not ask. */
+  kind: PlanKind | null
   qualifyingIncluded: boolean
   raceLengthFormat: RaceLengthFormat
   raceLengthValue: number
   fuelReserveLaps: number
   avgLapTimeSeconds: number | null
   fuelPerLapLiters: number | null
+  /** The race's tank limit in litres; null when it sets none. */
+  tankLimitLiters: number | null
+  /** The share of virtual energy the race allows, in percent; null for the full 100 %. */
+  virtualEnergyPercent: number | null
   notes: string
 }
 
@@ -645,7 +792,9 @@ export const buildPlanCreate = (input: CreatePlanInput): SprintCommand => ({ typ
  * — unlike `plan.create` — does not accept game/car/track either: those are create-only meaning
  * (see its doc comment), so this omits `mode`, `game`, `car`, and `track` from the create shape.
  */
-export type UpdatePlanInput = Partial<Pick<CreatePlanInput, 'name' | 'qualifyingIncluded' | 'raceLengthFormat' | 'raceLengthValue' | 'fuelReserveLaps' | 'avgLapTimeSeconds' | 'fuelPerLapLiters' | 'notes'>>
+export type UpdatePlanInput = Partial<
+  Pick<CreatePlanInput, 'name' | 'qualifyingIncluded' | 'raceLengthFormat' | 'raceLengthValue' | 'fuelReserveLaps' | 'avgLapTimeSeconds' | 'fuelPerLapLiters' | 'tankLimitLiters' | 'virtualEnergyPercent' | 'notes'>
+>
 
 export const buildPlanUpdate = (planId: string, patch: UpdatePlanInput): SprintCommand => ({ type: 'plan.update', planId, ...patch })
 
@@ -709,7 +858,8 @@ export function formatRaceLength(format: RaceLengthFormat, value: number): strin
 export const raceLengthShort = (plan: SessionPlan): string => formatRaceLength(plan.raceLengthFormat, plan.raceLengthValue)
 
 /** The practice driven at the plan's car and track: count, best, median, and the lap times oldest first. */
-export type PracticeSummary = { laps: number; best: number; median: number; times: number[] }
+/** The practice card: how many laps, the fastest, the clean pace (pit and accident laps left out) and the lap times oldest first. */
+export type PracticeSummary = { laps: number; best: number; pace: number; times: number[] }
 
 export function practiceSummary(groups: readonly PlanTargetScopeGroup[]): PracticeSummary | null {
   const practice = groups.find((group) => group.scope === 'Practice')
@@ -719,7 +869,7 @@ export function practiceSummary(groups: readonly PlanTargetScopeGroup[]): Practi
     (a, b) => (a.lapSessionStartedAt ?? '').localeCompare(b.lapSessionStartedAt ?? '') || a.lapNumber - b.lapNumber,
   )
   const times = chronological.map((lap) => lap.lapTimeSeconds)
-  return { laps: practice.sampleSize || times.length, best: pick('Fastest') ?? Math.min(...times), median: pick('Median') ?? times[0], times }
+  return { laps: practice.sampleSize || times.length, best: pick('Fastest') ?? Math.min(...times), pace: pick('CleanPace') ?? times[0], times }
 }
 
 /** What the plan does next, as a list row says it. */
@@ -816,9 +966,22 @@ export const isPickedTarget = (target: PlanTarget | null, option: PlanTargetOpti
   (target.programType ?? null) === option.programType &&
   (option.statistic !== 'Custom' || (target.lapSessionId === option.lapSessionId && target.lapNumber === option.lapNumber))
 
-/** Where a stored target came from, in a driver's words: "Fastest of 9 practice laps", "Lap 4 of qualifying". */
+/** How a target lap was picked, as the target dialog and the session cards name it. */
+export const STATISTIC_LABELS: Readonly<Record<PlanTargetStatistic, string>> = {
+  Fastest: 'Fastest',
+  CleanPace: 'Clean pace',
+  BestFiveAverage: 'Best 5 average',
+  Median: 'Median',
+  Slowest: 'Slowest',
+  Custom: 'A lap',
+}
+
+/** The clean pace's one-line reason, for its tooltip: the dialog itself stays short. */
+export const CLEAN_PACE_NOTE = 'Your middle lap, leaving out laps more than 7 % slower than your fastest (pit stops, traffic, accidents)'
+
+/** Where a stored target came from, in a driver's words: "Clean pace · practice", "Lap 4 · qualifying". */
 export function targetSummary(target: PlanTarget): string {
   const scope = (target.scope === 'PracticeProgram' && target.programType ? `${target.programType} practice` : TARGET_SCOPE_LABELS[target.scope]).toLowerCase()
-  if (target.statistic === 'Custom' || target.statistic === null) return target.lapNumber !== null ? `Lap ${target.lapNumber} of ${scope}` : `A ${scope} lap`
-  return `${target.statistic} of ${target.sampleSize} ${scope} ${target.sampleSize === 1 ? 'lap' : 'laps'}`
+  if (target.statistic === 'Custom' || target.statistic === null) return target.lapNumber !== null ? `Lap ${target.lapNumber} · ${scope}` : `A ${scope} lap`
+  return `${STATISTIC_LABELS[target.statistic]} · ${scope}`
 }

@@ -61,6 +61,16 @@ public enum PlanTargetStatistic
 
     /// <summary>One specific lap the driver picked out of the fastest-to-slowest list.</summary>
     Custom,
+
+    /// <summary>
+    /// The race pace: the median lap of the clean laps, those no more than
+    /// <see cref="PlanTargetResolver.CleanPaceMargin"/> slower than the fastest, so pit, traffic and
+    /// accident laps cannot drag it. A real lap, as every statistic is.
+    /// </summary>
+    CleanPace,
+
+    /// <summary>The clean lap nearest the average of the five fastest: a pace the driver has shown more than once.</summary>
+    BestFiveAverage,
 }
 
 /// <summary>

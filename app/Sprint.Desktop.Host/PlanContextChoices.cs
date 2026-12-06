@@ -15,8 +15,9 @@ public sealed record PlanGameChoices(string Game, IReadOnlyList<string> Tracks, 
 /// fall back to the unnarrowed lists when there is none — the same fallback <c>For</c> applies.
 /// </para>
 /// <para>
-/// <see cref="Detection"/> is what Quick plan shows read-only and what it still has to ask for
-/// (<see cref="SessionPlannerController.Detect"/>), taken when the dialog opens.
+/// <see cref="Detection"/> is what the New plan dialog starts on and what it still has to ask for
+/// (<see cref="SessionPlannerController.Detect"/>), taken when the dialog opens; <see cref="Picker"/>
+/// the cars and tracks it offers as tiles.
 /// </para>
 /// </summary>
 public sealed record PlanContextChoices(
@@ -25,13 +26,15 @@ public sealed record PlanContextChoices(
     IReadOnlyList<string> Tracks,
     IReadOnlyList<string> Cars,
     IReadOnlyList<PlanGameChoices> ByGame,
-    PlanDetection Detection)
+    PlanDetection Detection,
+    PlanPicker Picker)
 {
-    public static PlanContextChoices From(PlanContext prefill, PlanContextOptions options, PlanDetection detection)
+    public static PlanContextChoices From(PlanContext prefill, PlanContextOptions options, PlanDetection detection, PlanPicker picker)
     {
         ArgumentNullException.ThrowIfNull(prefill);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(detection);
+        ArgumentNullException.ThrowIfNull(picker);
 
         return new PlanContextChoices(
             prefill,
@@ -43,6 +46,7 @@ public sealed record PlanContextChoices(
                 PlanContextOptions narrowed = options.For(game);
                 return new PlanGameChoices(game, narrowed.Tracks, narrowed.Cars);
             })],
-            detection);
+            detection,
+            picker);
     }
 }

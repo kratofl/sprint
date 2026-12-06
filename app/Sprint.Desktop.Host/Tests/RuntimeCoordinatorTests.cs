@@ -1506,6 +1506,29 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
+    public void PlanCreate_KeepsTheRaceKindAndItsRulesAndAnUpdateCanLiftThem()
+    {
+        RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
+        try
+        {
+            Assert.True(
+                coordinator.Execute(Command("""{"type":"plan.create","track":"Fuji","kind":"Daily","tankLimitLiters":70,"virtualEnergyPercent":75}"""), out string error),
+                error);
+            SessionPlan plan = Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll());
+            Assert.Equal((PlanKind.Daily, 70.0, 75), (plan.Kind, plan.TankLimitLiters, plan.VirtualEnergyPercent));
+
+            // Sent as null, a rule is lifted; one not sent stays.
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.update","planId":"{{plan.Id}}","tankLimitLiters":null}"""), out error), error);
+            SessionPlan updated = Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll());
+            Assert.Equal(((double?)null, 75), (updated.TankLimitLiters, updated.VirtualEnergyPercent));
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
     public void PlanCreate_WithoutAReserve_TakesThePlannersDefault()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
@@ -1587,6 +1610,12 @@ public sealed class RuntimeCoordinatorTests
     [InlineData("""{"type":"plan.create","avgLapTimeSeconds":100000}""", "avgLapTimeSeconds")]
     [InlineData("""{"type":"plan.create","fuelPerLapLiters":0}""", "fuelPerLapLiters")]
     [InlineData("""{"type":"plan.create","fuelPerLapLiters":5000}""", "fuelPerLapLiters")]
+    [InlineData("""{"type":"plan.create","tankLimitLiters":0}""", "tankLimitLiters")]
+    [InlineData("""{"type":"plan.create","tankLimitLiters":1000}""", "tankLimitLiters")]
+    [InlineData("""{"type":"plan.create","virtualEnergyPercent":0}""", "virtualEnergyPercent")]
+    [InlineData("""{"type":"plan.create","virtualEnergyPercent":75.5}""", "virtualEnergyPercent")]
+    [InlineData("""{"type":"plan.create","kind":"daily"}""", "kind must be")]
+    [InlineData("""{"type":"plan.create","kind":"1"}""", "kind must be")]
     public void PlanCreate_RefusesFiguresNoRaceCouldHave(string json, string expected)
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
@@ -1730,8 +1759,9 @@ public sealed class RuntimeCoordinatorTests
                 Context = new LapHistoryContext { Game = "LMU", TrackCourse = "Spa", CarModel = "963" },
                 Laps =
                 [
-                    new LapHistoryRecord { LapNumber = 1, IsValid = true, LapTimeSeconds = 126.0 },
-                    new LapHistoryRecord { LapNumber = 2, IsValid = true, LapTimeSeconds = 124.9 },
+                    // Lap 2, the fastest, carries its line; a qualifying target can only be a lap with one.
+                    new LapHistoryRecord { LapNumber = 1, IsValid = true, LapTimeSeconds = 124.0 },
+                    new LapHistoryRecord { LapNumber = 2, IsValid = true, LapTimeSeconds = 124.9, ReferenceCurve = new LapReferenceCurve { PositionStep = 0.5, TimesSeconds = [0, 62, 124.9] } },
                     new LapHistoryRecord { LapNumber = 3, IsValid = true, LapTimeSeconds = 125.4 },
                 ],
             });
@@ -1743,6 +1773,8 @@ public sealed class RuntimeCoordinatorTests
             Assert.True(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Race","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":3}"""), out error), error);
             Assert.False(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Race","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":9}"""), out error));
             Assert.Equal("no such lap for this car and track", error);
+            // Lap 1 is faster but has only its time: no qualifying target, though the race may have it.
+            Assert.False(coordinator.Execute(Command($$"""{"type":"plan.setTarget","planId":"{{planId}}","kind":"Qualifying","scope":"Practice","statistic":"Custom","lapSessionId":"practice-1","lapNumber":1}"""), out error));
 
             SessionPlan stored = Assert.Single(probe.Store.LoadAll());
             Assert.Equal(124.9, stored.TargetsFor(SegmentKind.Qualifying)?.LapTime?.LapTimeSeconds);
