@@ -137,6 +137,9 @@ public sealed class LapHistoryImportService
     /// imported sessions deliberately use different ids, so their shared facts are the only
     /// safe bridge: context, kind, time window, and lap time. Lap numbers are intentionally
     /// excluded because LMU's live and archived counters can differ at the crossing boundary.
+    /// The recorded session only has to have been running during the archive's: with Sprint
+    /// open all day, a later session with the same car, track and kind is filed into the one
+    /// that began hours earlier.
     /// </summary>
     internal static bool MatchesRecordedSession(
         ImportedSession imported,
@@ -159,8 +162,7 @@ public sealed class LapHistoryImportService
                 || !Same(recorded.Context.Game, imported.Game)
                 || !SameTrack(imported.Game, recorded.Context.TrackCourse, imported.TrackCourse)
                 || !SameCar(imported.Game, recorded.Context.CarModel, CarNameOf(imported))
-                || recorded.StartedAt < archiveStart - clockTolerance
-                || recorded.StartedAt > archiveEnd + clockTolerance)
+                || !RanDuring(recorded, archiveStart - clockTolerance, archiveEnd + clockTolerance))
             {
                 continue;
             }
@@ -206,7 +208,7 @@ public sealed class LapHistoryImportService
                 || !Same(recorded.Context.Game, imported.Context.Game)
                 || !SameTrack(imported.Context.Game, recorded.Context.TrackCourse, imported.Context.TrackCourse)
                 || !SameCar(imported.Context.Game, recorded.Context.CarModel, imported.Context.CarModel)
-                || Math.Abs((recorded.StartedAt - imported.StartedAt).TotalMinutes) > sessionTolerance.TotalMinutes)
+                || !RanDuring(recorded, imported.StartedAt - sessionTolerance, imported.StartedAt + sessionTolerance))
             {
                 continue;
             }
@@ -247,11 +249,18 @@ public sealed class LapHistoryImportService
             && Same(imported.Context.Game, recorded.Context.Game)
             && SameTrack(recorded.Context.Game, imported.Context.TrackCourse, recorded.Context.TrackCourse)
             && SameCar(recorded.Context.Game, imported.Context.CarModel, recorded.Context.CarModel)
-            && Math.Abs((imported.StartedAt - recorded.StartedAt).TotalMinutes) <= sessionTolerance.TotalMinutes
+            && RanDuring(recorded, imported.StartedAt - sessionTolerance, imported.StartedAt + sessionTolerance)
             && imported.Laps.Any(importedLap =>
                 importedLap.LapTimeSeconds > 0
                 && Math.Abs(importedLap.LapTimeSeconds - recordedLap.LapTimeSeconds) <= 0.01));
     }
+
+    /// <summary>
+    /// Whether a recorded session was running at some point from <paramref name="from"/> to
+    /// <paramref name="to"/>. One still open (or never closed, when the host was killed) runs on.
+    /// </summary>
+    private static bool RanDuring(LapHistorySession recorded, DateTimeOffset from, DateTimeOffset to) =>
+        recorded.StartedAt <= to && (recorded.EndedAt ?? DateTimeOffset.MaxValue) >= from;
 
     private static bool Same(string left, string right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
