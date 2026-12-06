@@ -213,9 +213,16 @@ are not.
   that are up stack, one per type, newest on top, so one held until Ack is never lost under a
   passing one. A held alert never makes the picture time dependent: whoever calls `acknowledge`
   renders again. A flag shows as its popup only; nothing stays across the top once it is down.
-- **The lap review draws only what the lap left behind.** The `lap_summary` alert's six cells
-  are the layout's `lapReview.cells` (`LapReview` in `lap_summary.rs`; a missing or unknown cell
-  is the default's in its place). `LapSummaryWatcher` captures every value a cell can show as the
+- **The lap review is laid out like a page, with the cells as its fallback.** A dash whose
+  `lapReview` has `widgets` (`review_*` types, placed in the designer's Lap review section on the
+  dash's grid) draws each where it was put. One without them draws the widgets its six
+  `lapReview.cells` make (a missing or unknown cell is the default's in its place), split on the
+  grid lines nearest the old shares. That placement exists twice, `LapReview::widgets` in
+  `lap_summary.rs` for the wheel and `lapReviewWidgets` in `src/lapReview.ts` for the designer's
+  first edit; tests on both sides pin the same spans, so the review never changes under the
+  driver. The designer writes the cells back unchanged with every edit, so a Sprint from before
+  the widgets still shows a review.
+- **The lap review draws only what the lap left behind.** `LapSummaryWatcher` captures every value a cell can show as the
   lap finishes (the sectors and best with the lap time, the rest on the frame the lap counter
   moves), and the screen draws from that capture, never from the live frame, so a review held
   for 15 s still shows the lap it is about. A lap time counts for the lap just finished only if it changed after the

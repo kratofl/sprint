@@ -165,6 +165,17 @@ test("a dash's lap review boxes survive parsing; a malformed one is left unset",
   assert.equal(parseDashLayout(row)?.lapReview, undefined)
 })
 
+test("a laid-out lap review keeps its whole widgets and groups through parsing, in the dash and in a version", () => {
+  const row = { id: 'd', gridCols: 12, gridRows: 9, pages: [], alerts: [] }
+  const time = { id: 't', type: 'review_lap_time', col: 0, row: 0, colSpan: 12, rowSpan: 4 }
+  const group = { id: 'g', name: 'Sectors', mode: 'together' }
+  const lapReview = { cells: ['lap'], widgets: [time, { id: 'x' }], groups: [group] }
+  const expected = { cells: ['lap'], widgets: [time], groups: [group] }
+  assert.deepEqual(parseDashLayout({ ...row, lapReview })?.lapReview, expected)
+  const variants = [{ scope: { car: 'c' }, changes: { lapReview } }]
+  assert.deepEqual(parseDashLayout({ ...row, variants })?.variants?.[0]?.changes.lapReview, expected)
+})
+
 test("a dash's pit limiter survives parsing with its whole widgets; an unknown style is the default", () => {
   const row = { id: 'd', gridCols: 11, gridRows: 9, pages: [], alerts: [] }
   const speed = { id: 's', type: 'speed', col: 5, row: 4, colSpan: 1, rowSpan: 1 }

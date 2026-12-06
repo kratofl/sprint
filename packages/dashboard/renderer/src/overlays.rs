@@ -11,12 +11,13 @@
 // out from the box's full width anyway; that offset is reproduced, not corrected.
 
 use crate::alerts::{AlertPlacement, AlertSize, DashAlertBanner, DashAlertPopup, DashRadioBanner};
-use crate::chrome::{ChromeContext, WidgetFrame, widget_frame};
+use crate::chrome::{ChromeContext, Look, WidgetFrame, widget_frame};
 use crate::draw::{Builder, Radii};
 use crate::format::{Units, format_delta, format_lap, format_speed, js_number_string, to_fixed};
-use crate::grid::{AlertSpan, PixelRect, alert_panel_rect, race_logic_panel_bounds};
-use crate::lap_summary::{LapReview, LapReviewField, LapSummary};
-use crate::model::TelemetryFrame;
+use crate::grid::{AlertSpan, GridSpan, PixelRect, alert_panel_rect, layout_rect, race_logic_panel_bounds};
+use crate::groups::drawn_widgets;
+use crate::lap_summary::{LapReviewField, LapSummary, ReviewItem};
+use crate::model::{DashLayout, DashPage, TelemetryFrame};
 use crate::multi_dial::DashMultiDialPopup;
 use crate::palette::{CssForm, DashPaletteColors, Rgba};
 use crate::primitives::{TextAlign, TextLine, TextSizing, ValueWithUnit, dot, text_line, value_size, value_with_unit};
@@ -57,7 +58,7 @@ pub fn strip_fits(height: f64) -> bool {
 pub fn alert_banner(
     b: &mut Builder,
     banner: &DashAlertBanner,
-    review: &LapReview,
+    layout: &DashLayout,
     palette: &DashPaletteColors,
     chrome: ChromeContext,
     units: Units,
@@ -65,7 +66,7 @@ pub fn alert_banner(
     height: f64,
 ) {
     match banner {
-        DashAlertBanner::LapSummary(summary) => lap_review_screen(b, summary, review, palette, chrome, units, width, height),
+        DashAlertBanner::LapSummary(summary) => lap_review_screen(b, summary, layout, palette, chrome, units, width, height),
         DashAlertBanner::Alert(popup) => {
             let text = PopupText { title: &popup.title, value: &popup.value, detail: popup.detail.as_deref() };
             // The alert's colour lettered in the background colour; inverted, dark lettered and
@@ -289,11 +290,6 @@ fn full_screen_popup(b: &mut Builder, text: &PopupText, look: PopupLook, width: 
     b.translated(border, border, |b| popup_lines(b, text, look.ink, width, height, pad, &FULL_TYPE));
 }
 
-/// The share of the screen's height the lap review's top row takes (the lap time and the delta to
-/// the best); the six cells share the rest in two rows of three. The designer lays its boxes over
-/// the cells by `LAP_REVIEW_TOP_SHARE` in lapReview.ts; a test checks the two match.
-const REVIEW_TOP_SHARE: f64 = 0.56;
-
 /// The widest value a review cell shows ("2:04.912", a best lap): every cell's value is sized from
 /// it, so the six read as one table.
 const REVIEW_CELL_TEMPLATE: &str = "0:00.000";
@@ -436,17 +432,118 @@ fn fuel_color(summary: &LapSummary, palette: &DashPaletteColors) -> Option<Rgba>
     summary.fuel_delta.map(|delta| if delta > 0.0 { palette.warning } else { palette.good_on_target })
 }
 
-/// The lap review, shown for a few seconds after each timed lap. The top row is fixed: the lap
-/// time big, and under it the delta to the best valid lap before it (green when it is a new
-/// best); an invalid lap's time and the "INVALID" standing in for its delta go the quiet grey the
-/// timing widgets give invalid laps, since it never counts as a best. Below, two rows of three cells show the
-/// layout's `review` fields, framed in the dash's own style so the review looks like the dash; an
-/// empty cell draws nothing, and a cell with two values splits in halves.
+/// The lap time as the review shows it, in the quiet grey for a lap that did not count.
+fn lap_time_text(summary: &LapSummary, p: &DashPaletteColors) -> (String, Rgba) {
+    (format_lap(summary.lap_time), if summary.valid { p.foreground } else { p.muted })
+}
+
+/// The delta to the best valid lap before it, the word after it and its colour: green and NEW BEST
+/// under the best; an invalid lap says INVALID in the grey, since it never counts as a best.
+fn delta_text(summary: &LapSummary, p: &DashPaletteColors) -> (String, &'static str, Rgba) {
+    match summary.lap_delta {
+        _ if !summary.valid => ("INVALID".to_owned(), "", p.muted),
+        Some(delta) if delta < 0.0 => (format_delta(delta, 3), "NEW BEST", p.timing_personal_best),
+        Some(delta) => (format_delta(delta, 3), "VS BEST", p.foreground),
+        None => ("--".to_owned(), "VS BEST", p.muted),
+    }
+}
+
+/// The lap time centred in a `w` x `h` box, as tall as the box lets it be.
+fn draw_lap_time(b: &mut Builder, summary: &LapSummary, p: &DashPaletteColors, w: f64, h: f64) {
+    let (time, color) = lap_time_text(summary, p);
+    let line = TextLine {
+        text: &time,
+        left: w / 2.0,
+        top: h / 2.0,
+        size: value_size(REVIEW_CELL_TEMPLATE, w, h, 1.0),
+        color,
+        align: TextAlign::Center,
+        max_width: Some(w),
+        weight: TextWeight::Value,
+        sizing: TextSizing::Stable,
+    };
+    text_line(b, line);
+}
+
+/// The delta to the best with its word, centred in a `w` x `h` box.
+fn draw_delta(b: &mut Builder, summary: &LapSummary, p: &DashPaletteColors, w: f64, h: f64) {
+    let (value, unit, color) = delta_text(summary, p);
+    let line = ValueWithUnit {
+        value: &value,
+        unit,
+        left: w / 2.0,
+        top: h / 2.0,
+        size: value_size("+0.000 VS", w, h, 0.6),
+        color,
+        unit_color: p.secondary,
+        align: TextAlign::Center,
+        max_width: w,
+    };
+    value_with_unit(b, line);
+}
+
+/// One review cell in `rect`, framed in the dash's style with its title: its value with the unit
+/// after it, or two side by side in halves.
+fn draw_review_cell(b: &mut Builder, cell: &ReviewCell, rect: PixelRect, palette: &DashPaletteColors, chrome: ChromeContext) {
+    let frame = WidgetFrame { ctx: chrome, rect, title: Some(cell.title), accent: None, fill: cell.fill, palette: *palette };
+    widget_frame(b, frame, |b, w, h, p| {
+        let size = value_size(REVIEW_CELL_TEMPLATE, w, h, 0.62);
+        // One value with its unit, centred at `centre` in a box `max_width` wide.
+        let draw = |b: &mut Builder, (value, unit, color): (&str, &str, Option<Rgba>), centre: f64, size: f64, max_width: f64| {
+            let color = color.unwrap_or(p.foreground);
+            let line = ValueWithUnit { value, unit, left: centre, top: h / 2.0, size, color, unit_color: p.secondary, align: TextAlign::Center, max_width };
+            value_with_unit(b, line);
+        };
+        let first = (cell.value.as_str(), cell.unit.as_str(), cell.color);
+        match &cell.beside {
+            None => draw(b, first, w / 2.0, size, w),
+            // Two halves, each sized for "0.00 gal".
+            Some((value, unit, color)) => {
+                let half = w / 2.0;
+                let size = value_unit_size(size, half - 6.0, 4.0, 3.0);
+                draw(b, first, half / 2.0, size, half - 6.0);
+                draw(b, (value, unit, *color), half * 1.5, size, half - 6.0);
+            }
+        }
+    });
+}
+
+/// One widget of the lap review in `rect`: the lap time or the delta in an untitled frame, or a
+/// field's cell.
+#[allow(clippy::too_many_arguments)]
+fn draw_review_item(
+    b: &mut Builder,
+    item: ReviewItem,
+    summary: &LapSummary,
+    palette: &DashPaletteColors,
+    chrome: ChromeContext,
+    units: Units,
+    rect: PixelRect,
+) {
+    let untitled = WidgetFrame { ctx: chrome, rect, title: None, accent: None, fill: None, palette: *palette };
+    match item {
+        ReviewItem::LapTime => widget_frame(b, untitled, |b, w, h, p| draw_lap_time(b, summary, p, w, h)),
+        ReviewItem::Delta => widget_frame(b, untitled, |b, w, h, p| draw_delta(b, summary, p, w, h)),
+        ReviewItem::Field(field) => {
+            if let Some(cell) = review_cell(field, summary, palette, units) {
+                draw_review_cell(b, &cell, rect, palette, chrome);
+            }
+        }
+    }
+}
+
+/// The lap review, shown for a few seconds after each timed lap: the lap time big, the delta to
+/// the best valid lap before it (green when it is a new best; an invalid lap's time and the
+/// "INVALID" standing in for its delta go the quiet grey the timing widgets give invalid laps,
+/// since it never counts as a best), and the fields the dash picked, framed in the dash's own style
+/// so the review looks like the dash. Each widget draws where it sits on the dash's grid, framed
+/// and labelled as set: the ones laid out in the designer (`lap_review_page`), else the default
+/// review its six cells make (`LapReview::widgets`). A cell with two values splits in halves.
 #[allow(clippy::too_many_arguments)]
 fn lap_review_screen(
     b: &mut Builder,
     summary: &LapSummary,
-    review: &LapReview,
+    layout: &DashLayout,
     palette: &DashPaletteColors,
     chrome: ChromeContext,
     units: Units,
@@ -454,72 +551,19 @@ fn lap_review_screen(
     height: f64,
 ) {
     b.rect(PixelRect::new(0.0, 0.0, width, height), Radii::ZERO, palette.background);
-    let top_height = height * REVIEW_TOP_SHARE;
-    let frame =
-        |rect: PixelRect, title: Option<&'static str>, fill: Option<Rgba>| WidgetFrame { ctx: chrome, rect, title, accent: None, fill, palette: *palette };
-
-    widget_frame(b, frame(PixelRect::new(0.0, 0.0, width, top_height), None, None), |b, w, h, p| {
-        let time = format_lap(summary.lap_time);
-        let size = value_size(REVIEW_CELL_TEMPLATE, w, h, 0.56);
-        let time_top = h * 0.38;
-        let line = TextLine {
-            text: &time,
-            left: w / 2.0,
-            top: time_top,
-            size,
-            color: if summary.valid { p.foreground } else { p.muted },
-            align: TextAlign::Center,
-            max_width: Some(w),
-            weight: TextWeight::Value,
-            sizing: TextSizing::Stable,
-        };
-        text_line(b, line);
-        let (value, unit, color) = match summary.lap_delta {
-            _ if !summary.valid => ("INVALID".to_owned(), "", p.muted),
-            Some(delta) if delta < 0.0 => (format_delta(delta, 3), "NEW BEST", p.timing_personal_best),
-            Some(delta) => (format_delta(delta, 3), "VS BEST", p.foreground),
-            None => ("--".to_owned(), "VS BEST", p.muted),
-        };
-        value_with_unit(
-            b,
-            ValueWithUnit {
-                value: &value,
-                unit,
-                left: w / 2.0,
-                top: h * 0.82,
-                size: value_size("+0.000 VS", w, h, 0.24),
-                color,
-                unit_color: p.secondary,
-                align: TextAlign::Center,
-                max_width: w,
-            },
-        );
-    });
-
-    let (cell_width, cell_height) = (width / 3.0, (height - top_height) / 2.0);
-    for (i, field) in review.cells.iter().enumerate() {
-        let Some(cell) = review_cell(*field, summary, palette, units) else { continue };
-        let rect = PixelRect::new((i % 3) as f64 * cell_width, top_height + (i / 3) as f64 * cell_height, cell_width, cell_height);
-        widget_frame(b, frame(rect, Some(cell.title), cell.fill), |b, w, h, p| {
-            let size = value_size(REVIEW_CELL_TEMPLATE, w, h, 0.62);
-            // One value with its unit, centred at `centre` in a box `max_width` wide.
-            let draw = |b: &mut Builder, (value, unit, color): (&str, &str, Option<Rgba>), centre: f64, size: f64, max_width: f64| {
-                let color = color.unwrap_or(p.foreground);
-                let line = ValueWithUnit { value, unit, left: centre, top: h / 2.0, size, color, unit_color: p.secondary, align: TextAlign::Center, max_width };
-                value_with_unit(b, line);
-            };
-            let first = (cell.value.as_str(), cell.unit.as_str(), cell.color);
-            match &cell.beside {
-                None => draw(b, first, w / 2.0, size, w),
-                // Two halves, each sized for "0.00 gal".
-                Some((value, unit, color)) => {
-                    let half = w / 2.0;
-                    let size = value_unit_size(size, half - 6.0, 4.0, 3.0);
-                    draw(b, first, half / 2.0, size, half - 6.0);
-                    draw(b, (value, unit, *color), half * 1.5, size, half - 6.0);
-                }
-            }
-        });
+    let default;
+    let page = match &layout.lap_review_page {
+        Some(page) => page,
+        None => {
+            default = DashPage { widgets: layout.lap_review.widgets(layout), ..DashPage::default() };
+            &default
+        }
+    };
+    for widget in drawn_widgets(page) {
+        let Some(item) = ReviewItem::of(&widget.widget_type) else { continue };
+        let rect = layout_rect(layout, width, height, GridSpan::from(widget));
+        let look = Look { framed: !widget.frame_off, labelled: !widget.label_off, ..chrome.look };
+        draw_review_item(b, item, summary, palette, ChromeContext { look, ..chrome }, units, rect);
     }
 }
 
@@ -642,15 +686,6 @@ mod tests {
     use serde_json::json;
 
     const P: DashPaletteColors = DEFAULT_DASH_PALETTE;
-
-    #[test]
-    fn the_designer_lays_its_lap_review_boxes_where_the_cells_are() {
-        let source = include_str!("../../src/lapReview.ts");
-        let start = "export const LAP_REVIEW_TOP_SHARE = ";
-        let from = source.find(start).expect("LAP_REVIEW_TOP_SHARE in lapReview.ts") + start.len();
-        let value: f64 = source[from..].lines().next().and_then(|line| line.trim().parse().ok()).expect("a number");
-        assert_eq!(value, REVIEW_TOP_SHARE);
-    }
 
     fn scene(layout_id: &str) -> Scene {
         let layout = json!({ "id": layout_id, "name": "L", "gridCols": 20, "gridRows": 12, "pages": [{ "id": "p", "name": "P", "widgets": [] }] });
@@ -907,14 +942,48 @@ mod tests {
     }
 
     #[test]
-    fn the_lap_review_shows_the_lap_time_and_its_delta_over_two_rows_of_three_framed_cells() {
+    fn a_lap_review_laid_out_in_the_designer_draws_each_widget_where_it_was_put() {
+        let banner = parse_banner(sample_lap().to_string().as_bytes()).expect("banner");
+        // A 20 x 12 grid on 800 x 480: a column is 40 px, a row 40 px.
+        let widgets = json!([
+            { "id": "t", "type": "review_lap_time", "col": 10, "row": 0, "colSpan": 10, "rowSpan": 4 },
+            { "id": "s", "type": "review_sector2", "col": 0, "row": 8, "colSpan": 5, "rowSpan": 4 },
+            { "id": "h", "type": "review_position", "col": 0, "row": 0, "colSpan": 5, "rowSpan": 4, "hidden": true },
+            { "id": "x", "type": "speed", "col": 5, "row": 4, "colSpan": 5, "rowSpan": 4 },
+        ]);
+        let layout = json!({ "id": "l", "name": "L", "gridCols": 20, "gridRows": 12, "pages": [{ "id": "p", "name": "P", "widgets": [] }],
+                             "lapReview": { "cells": ["sector1"], "widgets": widgets } });
+        let scene = parse_scene(json!({ "layout": layout, "width": 800, "height": 480 }).to_string().as_bytes()).expect("scene");
+        let ops = draw(&scene, &TelemetryFrame::default(), Overlays { banner: Some(&banner), ..Overlays::default() });
+
+        let time = run(&ops, "2:04.912");
+        assert!(time.x > 400.0 && time.baseline < 160.0, "the lap time in the top right, where it was put");
+        let (title, sector) = (run(&ops, "SECTOR 2"), run(&ops, "44.187"));
+        assert!(sector.x < 200.0 && title.baseline > 320.0, "sector 2 at the bottom left");
+        // Only what was placed: no fixed top row's delta, no default cell, nothing hidden or foreign.
+        assert!(runs(&ops).iter().all(|r| !["-0.214", "SECTOR 1", "POSITION", "KM/H"].contains(&r.text.as_str())));
+    }
+
+    #[test]
+    fn a_review_widget_is_titled_as_its_cell_is() {
+        let summary: LapSummary = serde_json::from_value(sample_lap()).expect("summary");
+        for field in LapReviewField::ALL {
+            if let Some(cell) = review_cell(field, &summary, &P, Units::Metric) {
+                assert_eq!(cell.title, field.title(), "{field:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_lap_review_shows_the_lap_time_over_its_delta_and_two_rows_of_three_framed_cells() {
         let ops = review_ops(sample_lap(), None);
         assert_eq!(ops[1], DrawOp::Rect { rect: PixelRect::new(0.0, 0.0, 800.0, 480.0), radii: Radii::ZERO, color: P.background });
         let (time, delta) = (run(&ops, "2:04.912"), run(&ops, "-0.214"));
         assert_eq!((time.color, delta.color, run(&ops, "NEW BEST").color), (P.foreground, P.timing_personal_best, P.secondary));
         assert!(time.size > delta.size * 2.0 && time.baseline < delta.baseline, "the lap time big, the delta under it");
-        // The top row is 56% of the height; the cells split the rest, a third of the width each.
-        let (row2, row3) = (480.0 * 0.56, 480.0 * 0.56 + 480.0 * 0.44 / 2.0);
+        // On the 20 x 12 grid (40 px tracks): the top block ends at row 7, the cells sit in thirds on
+        // the nearest columns, their rows split at row 9.
+        let (cols, rows) = ([0.0, 280.0, 520.0, 800.0], [280.0, 360.0, 480.0]);
         let cells = [
             ("SECTOR 1", "38.412", None),
             ("SECTOR 2", "44.187", None),
@@ -926,23 +995,23 @@ mod tests {
         for (i, (title, value, unit)) in cells.into_iter().enumerate() {
             let (title, value) = (run(&ops, title), run(&ops, value));
             let end = unit.map_or(value.x + value.width(&Fonts::new()), |unit| run(&ops, unit).x + run(&ops, unit).width(&Fonts::new()));
-            let (left, top) = ((i % 3) as f64 * 800.0 / 3.0, if i < 3 { row2 } else { row3 });
-            assert!(((value.x + end) / 2.0 - (left + 800.0 / 6.0)).abs() < 1.0, "{} centred in its cell", value.text);
-            assert!(title.baseline > top && title.baseline < value.baseline && value.baseline < top + 480.0 * 0.22, "{} in its row", value.text);
+            let (column, line) = (i % 3, i / 3);
+            assert!(((value.x + end) / 2.0 - (cols[column] + cols[column + 1]) / 2.0).abs() < 1.0, "{} centred in its cell", value.text);
+            assert!(title.baseline > rows[line] && title.baseline < value.baseline && value.baseline < rows[line + 1], "{} in its row", value.text);
         }
         // The sectors fill like a timing screen and carry their times in ink.
         assert_eq!(rounded_fills(&ops), [P.timing_personal_best, P.timing_fastest_overall, P.race_control_yellow]);
         assert_eq!(run(&ops, "44.187").color, P.background);
         assert_eq!((run(&ops, "2.41").color, run(&ops, "-0.088").color), (P.good_on_target, P.good_on_target), "fuel and target met");
         assert_eq!((run(&ops, "/22").color, run(&ops, "L").color), (P.secondary, P.secondary));
-        assert_eq!(ops.iter().filter(|op| matches!(op, DrawOp::Border { .. })).count(), 7, "the top row and six cells");
+        assert_eq!(ops.iter().filter(|op| matches!(op, DrawOp::Border { .. })).count(), 8, "the lap time, the delta and six cells");
     }
 
     #[test]
     fn an_empty_cell_draws_nothing_and_a_custom_cell_shows_its_field() {
         let cells = json!(["none", "energy_used", "lap", "best_lap", "gap_ahead", "tyre_wear"]);
         let ops = review_ops(sample_lap(), Some(cells));
-        assert_eq!(ops.iter().filter(|op| matches!(op, DrawOp::Border { .. })).count(), 6, "no frame for the empty cell");
+        assert_eq!(ops.iter().filter(|op| matches!(op, DrawOp::Border { .. })).count(), 7, "no frame for the empty cell");
         for text in ["VE USED", "4.2", "%", "LAP", "12", "/24", "BEST LAP", "GAP AHEAD", "1.384", "TYRE WEAR", "81"] {
             run(&ops, text);
         }
@@ -956,7 +1025,8 @@ mod tests {
     fn fuel_and_energy_used_share_one_cell_side_by_side() {
         let ops = review_ops(sample_lap(), Some(json!(["fuel_energy_used", "none", "none", "none", "none", "none"])));
         let (fuel, energy) = (run(&ops, "2.41"), run(&ops, "4.2"));
-        let cell = 800.0 / 3.0;
+        // The first third of the 20 x 12 grid: 7 columns of 40 px.
+        let cell = 280.0;
         assert!(centre(fuel) < cell / 2.0 && centre(energy) > cell / 2.0 && centre(energy) < cell, "fuel left of the middle, energy right");
         assert_eq!(fuel.baseline, energy.baseline);
         assert!(run(&ops, "%").x + run(&ops, "%").width(&Fonts::new()) < cell, "inside its cell");

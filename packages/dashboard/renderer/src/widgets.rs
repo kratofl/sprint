@@ -16,6 +16,7 @@ use crate::format::{
     format_lap, format_pressure, format_setting, format_speed, js_number_string, to_fixed,
 };
 use crate::grid::PixelRect;
+use crate::lap_summary::ReviewItem;
 use crate::model::{CarState, DashSettings, DashTargets, DashWidget, FieldCar, LapState, TelemetryFrame, TireState};
 use crate::palette::{ColourLimits, DashPaletteColors, Rgba, brake_heat, class_color, dash_bar_colors, dash_color, dim_color, resolve_tyre_color};
 use crate::primitives::{TextAlign, TextLine, TextSizing, VALUE_SHARE, ValueWithUnit, big_value, dot, h_bar, text_line, value_size, value_with_unit};
@@ -199,6 +200,12 @@ pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &Dash
         "sector_time" => framed("SECTOR"),
         "tyre_temp_numbers" | "brake_temp_numbers" | "tyre_brake_temp_numbers" => WidgetChrome::Edged,
         kind if bar_kind(kind).is_some() => WidgetChrome::Edged,
+        // The lap review's own widgets (lapReview.widgets): a field's cell titled as the review
+        // titles it; the lap time and the delta stand untitled, as in the review's top row.
+        kind if let Some(item) = ReviewItem::of(kind) => match item {
+            ReviewItem::Field(field) => framed(field.title()),
+            ReviewItem::LapTime | ReviewItem::Delta => WidgetChrome::Edged,
+        },
         _ => WidgetChrome::Bare,
     }
 }
@@ -2102,6 +2109,12 @@ fn text(b: &mut Builder, w: &WidgetContext) {
     text_line(b, line(display, (w.width / 2.0, w.height / 2.0), w.height * 0.45, w.palette.foreground, TextAlign::Center, w.width * 0.94, TextWeight::Value));
 }
 
+/// A lap review widget outside the review (the overlays draw it there, with the lap): the quiet
+/// "--" a value shows before it is known.
+fn review_preview(b: &mut Builder, w: &WidgetContext) {
+    big_value(b, "--", "0:00.000", w.width, w.height, w.palette.muted, VALUE_SHARE);
+}
+
 /// The muted type name an unknown widget shows (`UnknownWidget`).
 fn placeholder(b: &mut Builder, w: &WidgetContext) {
     let text = w.widget.widget_type.to_uppercase();
@@ -2149,6 +2162,7 @@ pub fn widget_content(b: &mut Builder, w: &WidgetContext) {
         "air_temp" | "track_temp" => conditions(b, w),
         "rain" => rain(b, w),
         "sector_time" => sector_time(b, w),
+        kind if ReviewItem::of(kind).is_some() => review_preview(b, w),
         "fuel" | "fuel_percent" | "fuel_laps" | "range" | "fuel_last_lap" | "fuel_this_lap" | "fuel_avg" | "fuel_stint_avg" | "fuel_time" | "refuel" => {
             fuel(b, w)
         }
@@ -3140,6 +3154,10 @@ mod tests {
         let offered = quoted_between(include_str!("../../src/widgetTypes.ts"), '\'', "export const dashboardWidgetTypes = [", "] as const");
         let mut drawn = quoted_between(include_str!("widgets.rs"), '"', "pub fn widget_content(", "_ => placeholder(b, w)");
         drawn.extend(quoted_between(include_str!("widgets.rs"), '"', "fn bar_kind(", "_ => return None"));
+        // The lap review's own, through `ReviewItem::of`.
+        let fields = crate::lap_summary::LapReviewField::ALL.into_iter().map(|field| format!("review_{}", field.id()));
+        let review: Vec<String> = ["review_lap_time".to_owned(), "review_delta".to_owned()].into_iter().chain(fields).collect();
+        drawn.extend(review.iter().map(String::as_str).filter(|kind| ReviewItem::of(kind).is_some()));
         assert!(drawn.remove("flag") && drawn.remove("racelogic_lap_timer"), "the flag display's and the lap timer's (DevicePurposeLayouts.cs)");
         assert_eq!(offered, drawn);
     }

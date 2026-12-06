@@ -59,7 +59,14 @@ function stackHint(target: Extract<AddTarget, { kind: 'stack' }>): string {
  * Pit limiter section): the picture under them, what sits above the stage, the panel while nothing
  * is selected (in place of the page's), and the spots the overlay covers. There is no page picker.
  */
-export type OverlayStage = { backdrop: (width: number, height: number) => ReactNode; aboveStage: ReactNode; panel: ReactNode; covered: readonly GridSpan[] }
+export type OverlayStage = {
+  backdrop: (width: number, height: number) => ReactNode
+  aboveStage: ReactNode
+  panel: ReactNode
+  covered: readonly GridSpan[]
+  /** The library offers the lap review's own widgets (the Lap review section) instead of a page's. */
+  lapReview?: boolean
+}
 
 /** What the window knows of the picked scope's version (DashDesigner.tsx); absent for the dash itself. */
 export type VersionInfo = {
@@ -445,6 +452,7 @@ export function LayoutSection({
           onAdd={(type) => addAndSelect(type, null)}
           onDrop={onDrop}
           hint={target.kind === 'stack' ? stackHint(target) : undefined}
+          lapReview={overlay?.lapReview}
           head={!overlay && <PagePicker layout={layout} pageId={page.id} onSelectPage={selectPage} apply={apply} modes={modes.modes} />}
         />
       )}

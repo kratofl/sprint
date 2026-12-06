@@ -103,8 +103,11 @@ pub struct DashLayout {
     pub idle_page: Option<DashPage>,
     pub alerts: Vec<DashAlert>,
     pub theme: Option<DashTheme>,
-    /// What the lap review (`lap_summary`) shows in its six cells.
+    /// What the lap review (`lap_summary`) shows in its six cells, under its fixed top row.
     pub lap_review: LapReview,
+    /// The lap review's own widgets on the dash's grid (`lapReview.widgets`), placed and sized in
+    /// the designer like a page's; `None` for a dash that sets none, which draws `lap_review`.
+    pub lap_review_page: Option<DashPage>,
     /// What the dash shows over its page while the pit limiter is on (`pit_limiter.rs`).
     pub pit_limiter: PitLimiter,
     /// The dash's own track sizes; `None` is an even `grid_cols` x `grid_rows` grid (older dashes).
@@ -254,6 +257,7 @@ fn parse_layout(raw: &Map<String, Value>) -> Result<DashLayout, String> {
             .and_then(Value::as_object)
             .map(|theme| theme.iter().filter_map(|(key, value)| value.as_str().map(|v| (key.clone(), v.to_owned()))).collect()),
         lap_review: parse_lap_review(raw.get("lapReview")),
+        lap_review_page: parse_lap_review_page(raw.get("lapReview")),
         pit_limiter: parse_pit_limiter(raw.get("pitLimiter")),
         tracks: parse_tracks(raw),
     })
@@ -337,6 +341,20 @@ fn parse_lap_review(value: Option<&Value>) -> LapReview {
         }
     }
     review
+}
+
+/// The lap review's own widgets as a page, when the layout has a `widgets` list (an empty one is a
+/// review with nothing placed); `None` without one.
+fn parse_lap_review_page(value: Option<&Value>) -> Option<DashPage> {
+    let raw = value?.as_object()?;
+    let widgets = raw.get("widgets")?.as_array()?;
+    let groups = raw.get("groups").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    Some(DashPage {
+        id: "lap-review".to_owned(),
+        name: "Lap review".to_owned(),
+        widgets: widgets.iter().filter_map(parse_widget).collect(),
+        groups: groups.iter().filter_map(parse_group).collect(),
+    })
 }
 
 /// The layout's `pitLimiter: { style, widgets, groups? }`. Never an error: an unknown style is the
