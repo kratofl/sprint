@@ -379,12 +379,21 @@ pub struct LapSummaryWatcher {
     /// sector is done, so a live read would compare a lap's sectors with themselves.
     sector_bests: [Option<f64>; 3],
     pending: Option<PendingLap>,
+    /// The track, car and session type the bests belong to: another one starts the watch over,
+    /// so a lap is never compared with a best from another car or session.
+    context: Option<(String, String, String)>,
 }
 
 impl LapSummaryWatcher {
     /// Feeds one frame (`now` in ms; only differences are read) with the plan's targets in force;
     /// returns a summary on the frame the finished lap's time is known.
     pub fn observe(&mut self, frame: &TelemetryFrame, now: f64, targets: Option<&DashTargets>) -> Option<LapSummary> {
+        let session = &frame.session;
+        let context = (session.track.clone(), session.car.clone(), session.session_type.clone());
+        if self.context.as_ref() != Some(&context) {
+            self.reset();
+            self.context = Some(context);
+        }
         let lap = &frame.lap;
         let seen = SeenLap { current_lap: lap.current_lap, is_valid: lap.is_valid, is_out_lap: lap.is_out_lap, targets: targets.copied() };
         let prev = self.prev.replace(seen);
@@ -724,6 +733,25 @@ pub(crate) mod tests {
         for field in LapReviewField::ALL {
             assert_eq!(LapReviewField::parse(field.id()), Some(field));
         }
+    }
+
+    #[test]
+    fn another_car_is_never_compared_with_the_best_of_the_car_before() {
+        let mut watcher = LapSummaryWatcher::default();
+        let lmp2 = |f: &mut TelemetryFrame| f.session.car = "Oreca 07".to_owned();
+        watcher.observe(&at(2.0, 0.0, 60.0, lmp2), 0.0, None);
+        watcher.observe(&at(3.0, 0.0, 56.0, lmp2), 100.0, None);
+        assert!(watcher.observe(&at(3.0, 100.0, 56.0, lmp2), 200.0, None).is_some());
+
+        // A GT3 now, in the same session: its first lap has no best before it, its second the first.
+        let gt3 = |f: &mut TelemetryFrame| f.session.car = "Porsche 911 GT3 R".to_owned();
+        watcher.observe(&at(1.0, 0.0, 60.0, gt3), 300.0, None);
+        watcher.observe(&at(2.0, 0.0, 56.0, gt3), 400.0, None);
+        let first = watcher.observe(&at(2.0, 120.0, 56.0, gt3), 500.0, None);
+        assert_eq!(first.and_then(|s| s.lap_delta), None, "not +20 s against the LMP2");
+        watcher.observe(&at(3.0, 120.0, 52.0, gt3), 600.0, None);
+        let second = watcher.observe(&at(3.0, 119.0, 52.0, gt3), 700.0, None);
+        assert!(close(second.and_then(|s| s.lap_delta), -1.0));
     }
 
     #[test]
