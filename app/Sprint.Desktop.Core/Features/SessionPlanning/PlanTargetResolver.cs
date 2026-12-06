@@ -196,15 +196,16 @@ public static class PlanTargetResolver
 
         List<LapHistorySession> practice = OfKind(sessions, HistorySessionKind.Practice);
         List<PlanTargetScopeGroup> groups = new List<PlanTargetScopeGroup>();
-        Add(groups, CurrentQualifying(sessions), context, PlanTargetScope.CurrentQualifying);
-        Add(groups, OfKind(sessions, HistorySessionKind.Qualifying), context, PlanTargetScope.Qualifying);
-        Add(groups, practice, context, PlanTargetScope.Practice);
+        bool qualifying = kind == SegmentKind.Qualifying;
+        Add(groups, CurrentQualifying(sessions), context, PlanTargetScope.CurrentQualifying, qualifying);
+        Add(groups, OfKind(sessions, HistorySessionKind.Qualifying), context, PlanTargetScope.Qualifying, qualifying);
+        Add(groups, practice, context, PlanTargetScope.Practice, qualifying);
 
         // Quick mode is the minute before joining a server: it asks only for what it cannot
         // work out, so the deliberate per-program choice stays out of it.
         if (mode != PlanMode.Quick)
         {
-            AddPrograms(groups, practice, context);
+            AddPrograms(groups, practice, context, qualifying);
         }
 
         return new PlanTargetChoices(groups);
@@ -217,7 +218,8 @@ public static class PlanTargetResolver
     private static void AddPrograms(
         List<PlanTargetScopeGroup> groups,
         IReadOnlyList<LapHistorySession> practice,
-        LapHistoryContext context)
+        LapHistoryContext context,
+        bool qualifying)
     {
         IOrderedEnumerable<string> programTypes = practice
             .SelectMany(session => session.Laps)
@@ -229,7 +231,7 @@ public static class PlanTargetResolver
 
         foreach (string programType in programTypes)
         {
-            Add(groups, OfProgram(practice, programType), context, PlanTargetScope.PracticeProgram, programType);
+            Add(groups, OfProgram(practice, programType), context, PlanTargetScope.PracticeProgram, qualifying, programType);
         }
     }
 
@@ -272,11 +274,23 @@ public static class PlanTargetResolver
         return narrowed;
     }
 
+    /// <summary>
+    /// How much slower than the fastest a lap may be and still count as clean for the race pace:
+    /// motorsport's 107 %. A pit, traffic or accident lap is well past it.
+    /// </summary>
+    public const double CleanPaceMargin = 1.07;
+
+    /// <summary>How many of the fastest clean laps <see cref="PlanTargetStatistic.BestFiveAverage"/> averages.</summary>
+    private const int BestOf = 5;
+
+    // The three figures a target is picked from (the driver's call, 2026-12-06: not a list of
+    // hundreds): the race pace first for a race, the fastest first for qualifying.
     private static void Add(
         List<PlanTargetScopeGroup> groups,
         IReadOnlyList<LapHistorySession> sessions,
         LapHistoryContext context,
         PlanTargetScope scope,
+        bool qualifying,
         string? programType = null)
     {
         if (sessions.Count == 0)
@@ -291,12 +305,19 @@ public static class PlanTargetResolver
         }
 
         string label = ScopeLabel(scope, programType, sessions);
-        List<PlanTargetOption> options = new List<PlanTargetOption>
-        {
-            Option(scope, programType, PlanTargetStatistic.Fastest, statistics.Fastest, statistics.SampleSize),
-            Option(scope, programType, PlanTargetStatistic.Median, statistics.Median, statistics.SampleSize),
-            Option(scope, programType, PlanTargetStatistic.Slowest, statistics.Slowest, statistics.SampleSize),
-        };
+        // Candidates run fastest first, so the clean laps are a prefix of them.
+        List<LapHistoryStatistic> clean = statistics.Candidates
+            .TakeWhile(candidate => candidate.Lap.LapTimeSeconds <= statistics.Fastest.Lap.LapTimeSeconds * CleanPaceMargin)
+            .ToList();
+        // Lower median, as every statistic here: a lap actually driven, never an interpolated time.
+        LapHistoryStatistic cleanPace = clean[(clean.Count - 1) / 2];
+        double bestAverage = clean.Take(BestOf).Average(candidate => candidate.Lap.LapTimeSeconds);
+        LapHistoryStatistic bestFive = clean.MinBy(candidate => Math.Abs(candidate.Lap.LapTimeSeconds - bestAverage))!;
+
+        PlanTargetOption fastest = Option(scope, programType, PlanTargetStatistic.Fastest, statistics.Fastest, statistics.SampleSize);
+        PlanTargetOption pace = Option(scope, programType, PlanTargetStatistic.CleanPace, cleanPace, clean.Count);
+        PlanTargetOption average = Option(scope, programType, PlanTargetStatistic.BestFiveAverage, bestFive, Math.Min(BestOf, clean.Count));
+        List<PlanTargetOption> options = qualifying ? [fastest, average, pace] : [pace, average, fastest];
 
         // Already ordered fastest to slowest by #184, which is the order the driver picks from.
         List<PlanTargetOption> laps = statistics.Candidates
@@ -396,6 +417,8 @@ public static class PlanTargetResolver
         PlanTargetStatistic.Fastest => "Fastest",
         PlanTargetStatistic.Median => "Median",
         PlanTargetStatistic.Slowest => "Slowest",
+        PlanTargetStatistic.CleanPace => "Clean pace",
+        PlanTargetStatistic.BestFiveAverage => "Best 5 average",
         _ => "Custom",
     };
 
@@ -404,6 +427,8 @@ public static class PlanTargetResolver
         PlanTargetStatistic.Fastest => "fastest",
         PlanTargetStatistic.Median => "median",
         PlanTargetStatistic.Slowest => "slowest",
+        PlanTargetStatistic.CleanPace => "clean pace",
+        PlanTargetStatistic.BestFiveAverage => "best 5 average",
         _ => "picked",
     };
 

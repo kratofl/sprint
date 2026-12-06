@@ -158,7 +158,8 @@ export type PlanFuelPreview =
   | { outcome: 'failed' }
 
 export type PlanTargetScope = 'CurrentQualifying' | 'Qualifying' | 'Practice' | 'PracticeProgram' | 'Manual'
-export type PlanTargetStatistic = 'Fastest' | 'Median' | 'Slowest' | 'Custom'
+/** How a target lap was picked (host: `PlanTargetStatistic`); Median and Slowest only on targets stored before the clean pace. */
+export type PlanTargetStatistic = 'Fastest' | 'CleanPace' | 'BestFiveAverage' | 'Median' | 'Slowest' | 'Custom'
 
 /** One lap a plan target can be (host: `PlanTargetOption`): always a lap that was driven. */
 export type PlanTargetOption = {
@@ -997,7 +998,7 @@ const parsePlanContext = (value: unknown): PlanContextChoices => {
 }
 
 const PLAN_TARGET_SCOPES: readonly PlanTargetScope[] = ['CurrentQualifying', 'Qualifying', 'Practice', 'PracticeProgram', 'Manual']
-const PLAN_TARGET_STATISTICS: readonly PlanTargetStatistic[] = ['Fastest', 'Median', 'Slowest', 'Custom']
+const PLAN_TARGET_STATISTICS: readonly PlanTargetStatistic[] = ['Fastest', 'CleanPace', 'BestFiveAverage', 'Median', 'Slowest', 'Custom']
 const planTargetScope = (value: unknown): PlanTargetScope | null => PLAN_TARGET_SCOPES.find((scope) => scope === value) ?? null
 const planTargetStatistic = (value: unknown): PlanTargetStatistic | null => PLAN_TARGET_STATISTICS.find((statistic) => statistic === value) ?? null
 

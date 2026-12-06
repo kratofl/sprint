@@ -120,14 +120,19 @@ Two writers (the live recorder, the results importer), one reader. One JSON file
 
 ## Statistics and targets
 
-- The statistic is the **median**, never the mean — the corpus is full of traffic laps and offs. It is
-  always shown with its sample size.
+- A target is picked from three figures, never a list of hundreds (the list of every lap stays behind
+  them): **Clean pace**, the median of the clean laps — no more than 7 % slower than the fastest
+  (`PlanTargetResolver.CleanPaceMargin`), so pit, traffic and accident laps cannot drag it; the median
+  over every lap could, after a safety car or a stop each stint; **Best 5 average**, the clean lap
+  nearest the average of the five fastest; and **Fastest**. A race lists the clean pace first,
+  qualifying the fastest. The dialog says only what each is, the lap and the time.
 - Every preset resolves to a real, driven lap (the lower median on even counts). A synthetic time has
   no per-corner pace and so no curve.
 - Targets are stored per `SegmentKind` on the plan, not on `PlanSegment` (which holds actuals and does
   not exist at planning time). A target is (scope, statistic): scopes `Current Quali` (labelled with its
   session timestamp — no silent recency cutoff), `Quali`, `Practice`, `Practice program`; statistics
-  `Fastest`, `Median`, `Slowest`, `Specific`.
+  `Fastest`, `CleanPace`, `BestFiveAverage`, `Specific` (`Median` and `Slowest` only on targets
+  stored before; they still read).
 - `plan.setTarget` names the pick (scope, statistic, or a lap) and the host resolves it against the
   corpus again, so only a lap that was driven can be stored.
 - A qualifying target is offered only from laps with their line (`PlanTargetResolver.Choices` with a

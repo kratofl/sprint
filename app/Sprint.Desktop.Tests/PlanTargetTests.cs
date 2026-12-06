@@ -39,7 +39,7 @@ public sealed class PlanTargetTests
                     choices.Scope(PlanTargetScope.CurrentQualifying)!.Option(PlanTargetStatistic.Fastest)!);
                 controller.SetTarget(
                     SegmentKind.Race,
-                    choices.Scope(PlanTargetScope.Practice)!.Option(PlanTargetStatistic.Median)!);
+                    choices.Scope(PlanTargetScope.Practice)!.Option(PlanTargetStatistic.CleanPace)!);
             });
 
             // A brand-new service over the same files: targets are plain persisted plan data,
@@ -51,10 +51,10 @@ public sealed class PlanTargetTests
             PlanTarget? race = reloaded.TargetsFor(SegmentKind.Race)?.LapTime;
             Assert.Equal(131, qualifying?.LapTimeSeconds);
             Assert.Equal(PlanTargetScope.CurrentQualifying, qualifying?.Scope);
-            // Hand-worked: practice laps sorted [136, 140, 145, 150] have no single middle
-            // lap, and the lower median (140) is the one actually driven.
+            // Hand-worked: practice laps [136, 140, 145, 150]; 150 is more than 7 % off 136 and left
+            // out, and the lower median of [136, 140, 145] (140) is a lap actually driven.
             Assert.Equal(140, race?.LapTimeSeconds);
-            Assert.Equal(PlanTargetStatistic.Median, race?.Statistic);
+            Assert.Equal(PlanTargetStatistic.CleanPace, race?.Statistic);
         }
         finally
         {
@@ -112,7 +112,7 @@ public sealed class PlanTargetTests
             // is faster than 136.
             Assert.Equal(4, practice.SampleSize);
             Assert.Equal(136, practice.Option(PlanTargetStatistic.Fastest)!.LapTimeSeconds);
-            Assert.Equal(150, practice.Option(PlanTargetStatistic.Slowest)!.LapTimeSeconds);
+            Assert.Equal(140, practice.Option(PlanTargetStatistic.CleanPace)!.LapTimeSeconds);
         });
     }
 
@@ -123,13 +123,36 @@ public sealed class PlanTargetTests
         {
             PlanTargetScopeGroup current = choices.Scope(PlanTargetScope.CurrentQualifying)!;
 
-            // Hand-worked over [131, 133, 138]: the middle lap is 133 and it is a lap that was
-            // driven, never an interpolated 134.
+            // Hand-worked over [131, 133, 138], all within 7 % of 131: the middle lap is 133 and it is
+            // a lap that was driven, never an interpolated 134; the average of the best (134) is
+            // nearest 133 too.
             Assert.Equal(131, current.Option(PlanTargetStatistic.Fastest)!.LapTimeSeconds);
-            Assert.Equal(133, current.Option(PlanTargetStatistic.Median)!.LapTimeSeconds);
-            Assert.Equal(138, current.Option(PlanTargetStatistic.Slowest)!.LapTimeSeconds);
-            Assert.Equal(2, current.Option(PlanTargetStatistic.Median)!.LapNumber);
+            Assert.Equal(133, current.Option(PlanTargetStatistic.CleanPace)!.LapTimeSeconds);
+            Assert.Equal(2, current.Option(PlanTargetStatistic.CleanPace)!.LapNumber);
+            Assert.Equal(133, current.Option(PlanTargetStatistic.BestFiveAverage)!.LapTimeSeconds);
+            // Neither the median of every lap nor the slowest is offered any more.
+            Assert.Null(current.Option(PlanTargetStatistic.Median));
+            Assert.Null(current.Option(PlanTargetStatistic.Slowest));
         });
+    }
+
+    [Fact]
+    public void APitLapOrASpinNeverDragsTheRacePaceAndTheRaceOffersItFirst()
+    {
+        // 106.0–107.2 on track, a pit lap (131) and a spin (166): both more than 7 % off the fastest.
+        FakeLapHistoryStore store = new([Session("hs-practice", HistorySessionKind.Practice, PracticeAt, 106.0, 106.5, 131, 107.0, 166, 107.2)]);
+        SessionPlan plan = new() { Game = "Le Mans Ultimate", Track = "Spa-Francorchamps", Car = "Porsche 963", Mode = PlanMode.Planned };
+
+        PlanTargetScopeGroup race = PlanTargetResolver.ForPlan(store, plan, SegmentKind.Race).Scope(PlanTargetScope.Practice)!;
+        Assert.Equal(PlanTargetStatistic.CleanPace, race.Options[0].Statistic);
+        Assert.Equal((106.5, 4), (race.Option(PlanTargetStatistic.CleanPace)!.LapTimeSeconds, race.Option(PlanTargetStatistic.CleanPace)!.SampleSize));
+        // The average of the four clean laps (106.675) is nearest 106.5.
+        Assert.Equal(106.5, race.Option(PlanTargetStatistic.BestFiveAverage)!.LapTimeSeconds);
+        // Every lap still sits in the list behind them.
+        Assert.Equal(6, race.Laps.Count);
+
+        PlanTargetScopeGroup qualifying = PlanTargetResolver.ForPlan(store, plan, SegmentKind.Qualifying).Scope(PlanTargetScope.Practice)!;
+        Assert.Equal(PlanTargetStatistic.Fastest, qualifying.Options[0].Statistic);
     }
 
     [Fact]
@@ -142,8 +165,8 @@ public sealed class PlanTargetTests
             // 133 s = 2:13.0. A statistic is never shown without the sample size behind it,
             // because a median of three laps and a median of forty-seven read the same
             // otherwise.
-            Assert.Equal("2:13.0", current.Option(PlanTargetStatistic.Median)!.TimeText);
-            Assert.Equal("2:13.0 · median of 3 laps", current.Option(PlanTargetStatistic.Median)!.Detail);
+            Assert.Equal("2:13.0", current.Option(PlanTargetStatistic.CleanPace)!.TimeText);
+            Assert.Equal("2:13.0 · clean pace of 3 laps", current.Option(PlanTargetStatistic.CleanPace)!.Detail);
             Assert.Equal("2:11.0 · fastest of 3 laps", current.Option(PlanTargetStatistic.Fastest)!.Detail);
         });
     }
@@ -460,7 +483,7 @@ public sealed class PlanTargetTests
                     choices.Scope(PlanTargetScope.CurrentQualifying)!.Option(PlanTargetStatistic.Fastest)!);
                 controller.SetTarget(
                     SegmentKind.Race,
-                    choices.Scope(PlanTargetScope.Practice)!.Option(PlanTargetStatistic.Slowest)!);
+                    choices.Scope(PlanTargetScope.Practice)!.Option(PlanTargetStatistic.Fastest)!);
 
                 // Nothing has been armed or tracked: there is no segment to hang a target on,
                 // which is exactly why they live on the plan.
@@ -468,18 +491,19 @@ public sealed class PlanTargetTests
                 Assert.Empty(plan.Segments);
 
                 // Changing the qualifying target replaces it rather than accumulating, and
-                // leaves the race target (150 s, practice slowest) alone.
+                // leaves the race target (136 s, practice fastest) alone. Qualifying laps
+                // [129, 130, 131, 133, 138] are all within 7 % of 129: the clean pace is 131.
                 controller.SetTarget(
                     SegmentKind.Qualifying,
-                    choices.Scope(PlanTargetScope.Qualifying)!.Option(PlanTargetStatistic.Median)!);
+                    choices.Scope(PlanTargetScope.Qualifying)!.Option(PlanTargetStatistic.CleanPace)!);
 
                 Assert.Equal(2, plan.Targets.Count);
                 Assert.Equal(131, controller.TargetFor(SegmentKind.Qualifying)!.LapTimeSeconds);
-                Assert.Equal(150, controller.TargetFor(SegmentKind.Race)!.LapTimeSeconds);
+                Assert.Equal(136, controller.TargetFor(SegmentKind.Race)!.LapTimeSeconds);
 
                 controller.ClearTarget(SegmentKind.Qualifying);
                 Assert.Null(controller.TargetFor(SegmentKind.Qualifying));
-                Assert.Equal(150, controller.TargetFor(SegmentKind.Race)!.LapTimeSeconds);
+                Assert.Equal(136, controller.TargetFor(SegmentKind.Race)!.LapTimeSeconds);
             });
         }
         finally

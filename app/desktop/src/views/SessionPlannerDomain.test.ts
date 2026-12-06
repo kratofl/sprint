@@ -194,12 +194,12 @@ const option = (statistic: PlanTargetOption['statistic'], lapTimeSeconds: number
   tierNote: 'time only',
 })
 
-test('practice reads best and median from the statistics and lists laps oldest first', () => {
+test('practice reads the fastest and the clean pace from the statistics and lists laps oldest first', () => {
   const laps = [option('Custom', 124.9, '2026-11-12', 6), option('Custom', 125.4, '2026-11-10', 2), option('Custom', 127.2, '2026-11-12', 1)]
   const summary = practiceSummary([
-    { scope: 'Practice', programType: null, label: 'Practice', sampleSize: 3, options: [option('Fastest', 124.9, '2026-11-12', 6), option('Median', 125.4, '2026-11-10', 2)], laps },
+    { scope: 'Practice', programType: null, label: 'Practice', sampleSize: 3, options: [option('Fastest', 124.9, '2026-11-12', 6), option('CleanPace', 125.4, '2026-11-10', 2)], laps },
   ])
-  assert.deepEqual(summary, { laps: 3, best: 124.9, median: 125.4, times: [125.4, 127.2, 124.9] })
+  assert.deepEqual(summary, { laps: 3, best: 124.9, pace: 125.4, times: [125.4, 127.2, 124.9] })
   assert.equal(practiceSummary([]), null)
 })
 

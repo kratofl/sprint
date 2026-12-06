@@ -87,6 +87,8 @@ import {
   startingRaceSkipsQualifying,
   stintNote,
   stintsLabel,
+  STATISTIC_LABELS,
+  CLEAN_PACE_NOTE,
   targetSummary,
   targetTierNote,
   targetsFor,
@@ -824,7 +826,9 @@ function PracticeCard({ fuel, practice }: { fuel: RaceFuelEstimate | null; pract
           <div className="planner-session-figure">
             <span className="muted">Best</span>
             <span className="planner-big tabular">{formatLapTime(practice.best)}</span>
-            <span className="planner-sub">Median {formatLapTime(practice.median)}</span>
+            <span className="planner-sub" title={CLEAN_PACE_NOTE}>
+              Clean pace {formatLapTime(practice.pace)}
+            </span>
           </div>
           <LapStrip times={practice.times.slice(-24)} bar={10} height={28} />
         </>
@@ -986,9 +990,8 @@ function TargetDialog({
   const [specific, setSpecific] = useState(current?.statistic === 'Custom')
   const group = groups[scopeIndex] ?? groups[0]
 
-  const lapSub = (option: PlanTargetOption) =>
-    [option.lapSessionStartedAt ? formatDay(option.lapSessionStartedAt) : null, option.tierNote].filter((part) => part !== null).join(' · ')
-  const row = (option: PlanTargetOption, label: string, sub: string) => {
+  // Short on purpose (the driver's call, 2026-12-06): what it is, which lap, the time.
+  const row = (option: PlanTargetOption, label: string, sub: string | null) => {
     const picked = isPickedTarget(current, option)
     return (
       <button
@@ -996,11 +999,12 @@ function TargetDialog({
         type="button"
         className={picked ? 'planner-pick picked' : 'planner-pick'}
         aria-pressed={picked}
+        title={option.statistic === 'CleanPace' ? CLEAN_PACE_NOTE : undefined}
         onClick={() => onPick(option)}
       >
         <span className="planner-pick-text">
           <span>{label}</span>
-          <span className="planner-sub">{sub}</span>
+          {sub && <span className="planner-sub">{sub}</span>}
         </span>
         <span className="tabular planner-pick-time">{formatLapTime(option.lapTimeSeconds)}</span>
       </button>
@@ -1049,9 +1053,9 @@ function TargetDialog({
         <div className="planner-picks">
           {group.options
             .filter((option) => option.statistic !== 'Custom')
-            .map((option) => row(option, option.statistic, `Lap ${option.lapNumber} · ${lapSub(option)}`))}
+            .map((option) => row(option, STATISTIC_LABELS[option.statistic], `Lap ${option.lapNumber}`))}
           {specific ? (
-            <div className="planner-picks-laps">{group.laps.map((option) => row(option, `Lap ${option.lapNumber}`, lapSub(option)))}</div>
+            <div className="planner-picks-laps">{group.laps.map((option) => row(option, `Lap ${option.lapNumber}`, null))}</div>
           ) : (
             <button type="button" className="planner-pick" onClick={() => setSpecific(true)}>
               <span className="planner-pick-text">

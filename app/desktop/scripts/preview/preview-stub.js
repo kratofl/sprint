@@ -955,10 +955,17 @@
           scope: scopeOf[kind], programType: null, statistic, lapTimeSeconds: lap.lapTimeSeconds, sampleSize: laps.length,
           lapSessionId: session.id, lapNumber: lap.lapNumber, lapSessionStartedAt: session.startedAt, tierNote: 'time only',
         })
-        const median = laps[Math.floor((laps.length - 1) / 2)]
+        // As the host: the clean laps are within 7 % of the fastest; their lower median is the pace,
+        // the clean lap nearest the average of the five fastest the best-5 figure.
+        const clean = laps.filter((entry) => entry.lap.lapTimeSeconds <= laps[0].lap.lapTimeSeconds * 1.07)
+        const pace = clean[Math.floor((clean.length - 1) / 2)]
+        const average = clean.slice(0, 5).reduce((sum, entry) => sum + entry.lap.lapTimeSeconds, 0) / Math.min(5, clean.length)
+        const best5 = clean.reduce((best, entry) => (Math.abs(entry.lap.lapTimeSeconds - average) < Math.abs(best.lap.lapTimeSeconds - average) ? entry : best))
+        const fastest = option(laps[0], 'Fastest')
+        const options = forKind === 'Qualifying' ? [fastest, option(best5, 'BestFiveAverage'), option(pace, 'CleanPace')] : [option(pace, 'CleanPace'), option(best5, 'BestFiveAverage'), fastest]
         return [{
           scope: scopeOf[kind], programType: null, label: kind, sampleSize: laps.length,
-          options: [option(laps[0], 'Fastest'), option(median, 'Median'), option(laps[laps.length - 1], 'Slowest')],
+          options,
           laps: laps.map((entry) => option(entry, 'Custom')),
         }]
       })

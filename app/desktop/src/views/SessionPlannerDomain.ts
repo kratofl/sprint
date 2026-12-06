@@ -29,6 +29,8 @@ export type SegmentSource = 'Planned' | 'Manual' | 'Detected'
 export type DetectionConfidence = 'None' | 'Low' | 'Medium' | 'High'
 export type { PlanTargetScope, PlanTargetStatistic }
 
+const PLAN_TARGET_STATISTICS: readonly PlanTargetStatistic[] = ['Fastest', 'CleanPace', 'BestFiveAverage', 'Median', 'Slowest', 'Custom']
+
 /** A plan status's dot colour, the same on every page: tracking = live, armed = ready, abandoned = interrupted. */
 export const PLAN_STATUS_TONE: Record<PlanStatus, StatusTone> = {
   Draft: 'neutral',
@@ -164,8 +166,7 @@ function parsePlanTarget(value: unknown): PlanTarget | null {
     value.scope === 'CurrentQualifying' || value.scope === 'Qualifying' || value.scope === 'Practice' || value.scope === 'PracticeProgram'
       ? value.scope
       : 'Manual'
-  const statistic: PlanTargetStatistic | null =
-    value.statistic === 'Fastest' || value.statistic === 'Median' || value.statistic === 'Slowest' || value.statistic === 'Custom' ? value.statistic : null
+  const statistic: PlanTargetStatistic | null = PLAN_TARGET_STATISTICS.find((candidate) => candidate === value.statistic) ?? null
   return {
     scope,
     statistic,
@@ -857,7 +858,8 @@ export function formatRaceLength(format: RaceLengthFormat, value: number): strin
 export const raceLengthShort = (plan: SessionPlan): string => formatRaceLength(plan.raceLengthFormat, plan.raceLengthValue)
 
 /** The practice driven at the plan's car and track: count, best, median, and the lap times oldest first. */
-export type PracticeSummary = { laps: number; best: number; median: number; times: number[] }
+/** The practice card: how many laps, the fastest, the clean pace (pit and accident laps left out) and the lap times oldest first. */
+export type PracticeSummary = { laps: number; best: number; pace: number; times: number[] }
 
 export function practiceSummary(groups: readonly PlanTargetScopeGroup[]): PracticeSummary | null {
   const practice = groups.find((group) => group.scope === 'Practice')
@@ -867,7 +869,7 @@ export function practiceSummary(groups: readonly PlanTargetScopeGroup[]): Practi
     (a, b) => (a.lapSessionStartedAt ?? '').localeCompare(b.lapSessionStartedAt ?? '') || a.lapNumber - b.lapNumber,
   )
   const times = chronological.map((lap) => lap.lapTimeSeconds)
-  return { laps: practice.sampleSize || times.length, best: pick('Fastest') ?? Math.min(...times), median: pick('Median') ?? times[0], times }
+  return { laps: practice.sampleSize || times.length, best: pick('Fastest') ?? Math.min(...times), pace: pick('CleanPace') ?? times[0], times }
 }
 
 /** What the plan does next, as a list row says it. */
@@ -964,9 +966,22 @@ export const isPickedTarget = (target: PlanTarget | null, option: PlanTargetOpti
   (target.programType ?? null) === option.programType &&
   (option.statistic !== 'Custom' || (target.lapSessionId === option.lapSessionId && target.lapNumber === option.lapNumber))
 
-/** Where a stored target came from, in a driver's words: "Fastest of 9 practice laps", "Lap 4 of qualifying". */
+/** How a target lap was picked, as the target dialog and the session cards name it. */
+export const STATISTIC_LABELS: Readonly<Record<PlanTargetStatistic, string>> = {
+  Fastest: 'Fastest',
+  CleanPace: 'Clean pace',
+  BestFiveAverage: 'Best 5 average',
+  Median: 'Median',
+  Slowest: 'Slowest',
+  Custom: 'A lap',
+}
+
+/** The clean pace's one-line reason, for its tooltip: the dialog itself stays short. */
+export const CLEAN_PACE_NOTE = 'Your middle lap, leaving out laps more than 7 % slower than your fastest (pit stops, traffic, accidents)'
+
+/** Where a stored target came from, in a driver's words: "Clean pace · practice", "Lap 4 · qualifying". */
 export function targetSummary(target: PlanTarget): string {
   const scope = (target.scope === 'PracticeProgram' && target.programType ? `${target.programType} practice` : TARGET_SCOPE_LABELS[target.scope]).toLowerCase()
-  if (target.statistic === 'Custom' || target.statistic === null) return target.lapNumber !== null ? `Lap ${target.lapNumber} of ${scope}` : `A ${scope} lap`
-  return `${target.statistic} of ${target.sampleSize} ${scope} ${target.sampleSize === 1 ? 'lap' : 'laps'}`
+  if (target.statistic === 'Custom' || target.statistic === null) return target.lapNumber !== null ? `Lap ${target.lapNumber} · ${scope}` : `A ${scope} lap`
+  return `${STATISTIC_LABELS[target.statistic]} · ${scope}`
 }
