@@ -10,7 +10,7 @@ import { Explorer, ExplorerGroup, ExplorerRow } from '../shell/Explorer'
 import { PageHeader } from '../shell/PageHeader'
 import { SkeletonBar, SkeletonBox, SkeletonPage } from '../shell/Skeleton'
 import { platform } from '../platform'
-import { ProgressRing, RingGauge } from '../shell/ProgressRing'
+import { ProgressRing } from '../shell/ProgressRing'
 import { Status, type StatusTone } from '../shell/Status'
 import type { RuntimeState } from '../shell/runtime'
 import { colourThemes } from '@sprint/dashboard'
@@ -51,11 +51,13 @@ export function SettingsView({
   send,
   onSetUpCloud,
   updateStatus,
+  onCheckUpdates,
 }: {
   runtime: RuntimeState
   send: Send
   onSetUpCloud: () => void
   updateStatus: UpdateStatus
+  onCheckUpdates: () => void
 }) {
   const [section, setSection] = useState<SettingsSection>('driver')
 
@@ -113,7 +115,7 @@ export function SettingsView({
       )}
       {shown.id === 'colours' && <ColoursGroup colours={settings.colours} units={settings.units} send={send} />}
       {shown.id === 'appearance' && <AppearanceGroup settings={settings} build={build} send={send} />}
-      {shown.id === 'updates' && <UpdatesGroup info={updatesInfo} channel={settings.updateChannel} status={updateStatus} send={send} />}
+      {shown.id === 'updates' && <UpdatesGroup info={updatesInfo} channel={settings.updateChannel} status={updateStatus} send={send} onCheck={onCheckUpdates} />}
       {shown.id === 'storage' && storageInfo && <StorageGroup info={storageInfo} send={send} />}
       {shown.id === 'web' && <CloudGroup account={account} cloud={runtime.sprint.cloud} send={send} onSetUp={onSetUpCloud} />}
       <SettingsExplorer sections={sections} shown={shown.id} value={value} onOpen={setSection} />
@@ -660,7 +662,7 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
 
 // ── Updates ──────────────────────────────────────────────────────────────
 
-/** The status word beside "Check now"; idle (not checked yet) shows none. */
+/** The status word beside "Check for updates"; idle (not checked yet) shows none. */
 const CHECK_STATUS: Record<'idle' | 'checking' | 'up-to-date' | 'failed', { label: string; tone: StatusTone } | null> = {
   idle: null,
   checking: { label: 'Checking…', tone: 'neutral' },
@@ -672,11 +674,10 @@ const CHECK_STATUS: Record<'idle' | 'checking' | 'up-to-date' | 'failed', { labe
  * The running version as a row that turns into the update itself once one is out: "Sprint 0.3.0
  * is out" carries Update, the page's one primary, which downloads it and restarts Sprint into it
  * (the toolbar's update button does the same), then shows the download as a filling ring.
- * Otherwise a check-for-updates icon button with the last result beside it; while it checks, its
- * icon turns once and the download's ring stands empty around it. A dev build cannot
- * update and says so.
+ * Otherwise a Check for updates button with the last result beside it; the check answers with a
+ * toast whatever it finds (`onCheck`). A dev build cannot update and says so.
  */
-function UpdatesGroup({ info, channel, status, send }: { info: UpdatesInfo | null; channel: UpdateChannel; status: UpdateStatus; send: Send }) {
+function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesInfo | null; channel: UpdateChannel; status: UpdateStatus; send: Send; onCheck: () => void }) {
   const [confirmPreRelease, setConfirmPreRelease] = useState(false)
 
   const channelLabel = CHANNELS.find((option) => option.id === channel)?.label ?? 'Stable'
@@ -737,20 +738,10 @@ function UpdatesGroup({ info, channel, status, send }: { info: UpdatesInfo | nul
                     {shown.label}
                   </Status>
                 )}
-                <span className={status.kind === 'checking' ? 'settings-check checking' : 'settings-check'}>
-                  <RingGauge size={24} percent={null} />
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={checkLabel}
-                    title={checkLabel}
-                    aria-describedby={labels['aria-describedby']}
-                    onClick={() => void bridge.checkUpdates()}
-                    disabled={status.kind === 'checking'}
-                  >
-                    <RefreshCw size={16} />
-                  </button>
-                </span>
+                <button type="button" className="button" aria-describedby={labels['aria-describedby']} onClick={onCheck} disabled={status.kind === 'checking'}>
+                  <RefreshCw />
+                  {checkLabel}
+                </button>
               </>
             )}
           </ListRow>
