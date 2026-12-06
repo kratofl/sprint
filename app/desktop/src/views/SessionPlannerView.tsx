@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Check, ChevronRight, CircleDot, CircleOff, Download, Flag, ListChecks, NotebookPen, Pencil, Play, Plus, Route, Settings, Square, Timer, Trash2, Zap } from 'lucide-react'
+import { Calculator, CalendarDays, Check, ChevronRight, CircleDot, CircleOff, Download, Flag, ListChecks, NotebookPen, Pencil, Play, Plus, Route, Settings, SlidersHorizontal, Square, Timer, Trash2, Trophy, Zap, type LucideIcon } from 'lucide-react'
 import { bridge } from '../bridge'
 import { parseCarMarks, type CarMarks } from '../carMarks'
 import type { EstimateFigure, PlanContextChoices, PlanDetection, PlanFuelPreview, PlanFuelRequest, PlanTargetOption, PlanTargetScopeGroup, RaceFuelEstimate, SprintCommand } from '../bridge'
@@ -68,7 +68,13 @@ import {
   formatRaceLength,
   maxRaceLength,
   PLAN_LIMITS,
-  quickPlanInput,
+  ENERGY_SHARES,
+  KIND_LENGTHS,
+  minutesLabel,
+  newPlanAnswers,
+  newPlanInput,
+  positiveOrNull,
+  raceRulesLabel,
   RESERVE_CHOICES,
   raceLengthShort,
   raceLengthUnit,
@@ -79,15 +85,19 @@ import {
   sessionState,
   sortPlans,
   startingRaceSkipsQualifying,
+  stintNote,
   stintsLabel,
   targetSummary,
   targetTierNote,
   targetsFor,
   togglePlanFilter,
   weekendTimeline,
+  withDetectedLength,
+  withKind,
 } from './SessionPlannerDomain'
-import type { CreatePlanInput, FigureField, FuelHistoryChoice, PlanContextNames, PlanFigures, PlanFilterKey, PlanFilters, PlanSegment, PlanSort, PlanStatus, PlanTarget, PlannerSettings, PracticeSummary, QuickPlanAnswers, RaceLengthFormat, SegmentKind, SessionPlan } from './SessionPlannerDomain'
+import type { CreatePlanInput, FigureField, FuelHistoryChoice, PlanContextNames, PlanFigures, PlanFilterKey, PlanFilters, PlanSegment, PlanSort, PlanStatus, PlanTarget, NewPlanAnswers, PlanKind, PlannerSettings, PracticeSummary, RaceLengthFormat, SegmentKind, SessionPlan } from './SessionPlannerDomain'
 import { presetChoices } from './choices'
+import { PlanPicker } from './PlanPicker'
 import { commandErrorMessage } from './DevicesDomain'
 import './SessionPlannerView.css'
 
@@ -221,11 +231,11 @@ export function SessionPlannerView({
           />
         ) : (
           <>
-            <button type="button" className="button primary" onClick={() => setForm({ kind: 'quick' })}>
-              <Zap /> Quick plan
+            <button type="button" className="button primary" onClick={() => setForm({ kind: 'create' })}>
+              <Plus /> New plan
             </button>
-            <button type="button" className="button" onClick={() => setForm({ kind: 'create' })}>
-              <Plus /> New plan…
+            <button type="button" className="button" onClick={() => setForm({ kind: 'calculator' })}>
+              <Calculator /> Fuel calculator
             </button>
             {onImportResults && (
               <button type="button" className="button subtle" onClick={onImportResults}>
@@ -280,7 +290,7 @@ export function SessionPlannerView({
         />
       )}
 
-      {(form?.kind === 'create' || form?.kind === 'quick') && (
+      {(form?.kind === 'create' || form?.kind === 'calculator') && (
         <NewPlanDialog
           kind={form.kind}
           reserve={settings.fuelReserveLaps}
@@ -307,6 +317,8 @@ export function SessionPlannerView({
                 fuelReserveLaps: input.fuelReserveLaps,
                 avgLapTimeSeconds: input.avgLapTimeSeconds,
                 fuelPerLapLiters: input.fuelPerLapLiters,
+                tankLimitLiters: input.tankLimitLiters,
+                virtualEnergyPercent: input.virtualEnergyPercent,
                 notes: input.notes,
               }),
             )
@@ -322,7 +334,7 @@ export function SessionPlannerView({
   )
 }
 
-type PlanForm = { kind: 'quick' } | { kind: 'create' } | { kind: 'edit'; planId: string }
+type PlanForm = { kind: 'create' } | { kind: 'calculator' } | { kind: 'edit'; planId: string }
 
 type PlannerConfirm =
   | { kind: 'delete'; plan: SessionPlan }
@@ -595,7 +607,7 @@ function PlanRow({ plan, marks, onOpen }: { plan: SessionPlan; marks: CarMarks; 
           <button type="button" className="planner-row-name" title={plan.name}>
             {plan.name}
           </button>
-          {plan.mode === 'Quick' && <span className="chip chip-muted">Quick</span>}
+          <PlanKindChip plan={plan} />
         </span>
         {when && <span className="planner-sub">{when}</span>}
       </span>
@@ -613,6 +625,14 @@ function PlanRow({ plan, marks, onOpen }: { plan: SessionPlan; marks: CarMarks; 
     </div>
   )
 }
+
+/** What a plan is for, as a quiet chip: its race kind, or Quick for a quick plan made before kinds. */
+function PlanKindChip({ plan }: { plan: SessionPlan }) {
+  const label = plan.kind !== null ? KIND_CHIPS[plan.kind] : plan.mode === 'Quick' ? 'Quick' : null
+  return label && <span className="chip chip-muted">{label}</span>
+}
+
+const KIND_CHIPS: Readonly<Record<PlanKind, string>> = { Daily: 'Daily', Weekly: 'Weekly', Special: 'Special event', Custom: 'Custom' }
 
 /**
  * Lap times as a bar strip (oldest → newest, faster = taller, the best one in full label colour).
@@ -694,7 +714,7 @@ function PlanDetail({
         <div className="planner-plan-heading">
           <h2 className="planner-plan-name">{plan.name}</h2>
           <PlanStatusLabel status={plan.status} />
-          {plan.mode === 'Quick' && <span className="chip chip-muted">Quick</span>}
+          <PlanKindChip plan={plan} />
         </div>
         {(plan.car || plan.track) && (
           <span className="muted">
@@ -888,6 +908,7 @@ function RaceFacts({ plan, fuel }: { plan: SessionPlan; fuel: RaceFuelEstimate |
     <>
       <Fact label="Length">{laps !== null && plan.raceLengthFormat === 'TimeBased' ? `${raceLengthShort(plan)} · ≈${laps} laps` : raceLengthShort(plan)}</Fact>
       {detectedLabel && <Fact label="Game runs it">{detectedLabel}</Fact>}
+      {raceRulesLabel(plan) && <Fact label="Race rules">{raceRulesLabel(plan)}</Fact>}
       <Fact label="Fuel for the race">
         {fuel?.totalLiters != null ? (
           <>
@@ -902,10 +923,10 @@ function RaceFacts({ plan, fuel }: { plan: SessionPlan; fuel: RaceFuelEstimate |
           {fuel.stints ? (
             <>
               {stintsLabel(fuel.stints.liters)}
-              <span className="planner-sub">{fuel.stints.lapsPerStint} laps on a full tank</span>
+              <span className="planner-sub">{stintNote(fuel.stints)}</span>
             </>
           ) : (
-            <span className="muted">Needs the tank size, from a lap in this car</span>
+            <span className="muted">Needs the tank size, from a lap in this car or a tank limit</span>
           )}
         </Fact>
       )}
@@ -1112,18 +1133,17 @@ const RACE_LENGTH_FORMATS: readonly { value: RaceLengthFormat; label: string }[]
 const NOTHING_DETECTED: PlanDetection = { context: { game: '', car: '', track: '' }, raceLength: null, hasFuelHistory: false, missing: ['Context', 'RaceLength', 'Fuel'] }
 
 /** Editing locks game/car/track, so it needs nothing recorded to pick from. */
-const NO_CHOICES: PlanContextChoices = { prefill: { game: '', car: '', track: '' }, games: [], tracks: [], cars: [], byGame: [], detection: NOTHING_DETECTED }
+const NO_CHOICES: PlanContextChoices = { prefill: { game: '', car: '', track: '' }, games: [], tracks: [], cars: [], byGame: [], detection: NOTHING_DETECTED, picker: { cars: [], tracks: [], recent: [] } }
 
 /** How long the context may take before the dialog says it is loading, so a fast read never flashes. */
 const CONTEXT_LOADING_DELAY_MS = 200
 
 /**
- * Quick plan and New plan…: fetch the prefill, the recorded game/car/track choices and what the
- * host detected first (a focused host endpoint — they come from every lap-history file, too much
- * for the polled state), then open the dialog on them, so its initial values (and its "unsaved
- * changes" baseline) are the prefill. Detection is taken once, here: a field never vanishes under
- * the driver's cursor because the game reported something meanwhile. Suggestions are a
- * convenience: a failed read still opens the dialog, asking for everything, fully typeable.
+ * New plan and the fuel calculator: fetch what the host detected, the car and track tiles and the
+ * recorded choices first (a focused host endpoint — they come from every lap-history file, too much
+ * for the polled state), then open the dialog on them, so its initial values are the detected car
+ * and track. Detection is taken once, here: a tile never changes under the driver's cursor because
+ * the game reported something meanwhile. A failed read still opens the dialog, with no tiles.
  */
 function NewPlanDialog({
   kind,
@@ -1131,7 +1151,7 @@ function NewPlanDialog({
   onClose,
   onSubmit,
 }: {
-  kind: 'quick' | 'create'
+  kind: 'create' | 'calculator'
   /** The planner's default reserve, which a new plan starts with. */
   reserve: number
   onClose: () => void
@@ -1160,16 +1180,16 @@ function NewPlanDialog({
   }, [])
 
   if (choices) {
-    return kind === 'quick' ? (
-      <QuickPlanDialog choices={choices} reserve={reserve} onClose={onClose} onSubmit={onSubmit} />
+    return kind === 'calculator' ? (
+      <FuelCalculatorDialog choices={choices} reserve={reserve} onClose={onClose} />
     ) : (
-      <PlanFormDialog choices={choices} reserve={reserve} onClose={onClose} onSubmit={onSubmit} />
+      <RacePlanDialog choices={choices} reserve={reserve} onClose={onClose} onSubmit={onSubmit} />
     )
   }
   if (!slow) return null
   return (
     <ContentDialog
-      title={kind === 'quick' ? 'Quick plan' : 'New plan'}
+      title={kind === 'calculator' ? 'Fuel calculator' : 'New plan'}
       onCancel={onClose}
       closeOnSmokeClick
       footer={
@@ -1186,15 +1206,14 @@ function NewPlanDialog({
 }
 
 /**
- * Quick plan (#183): a plan for the session about to be driven, quick enough for a daily race. What
- * Sprint detected shows as summary rows; it asks only for what it could not detect (the context, the
- * race length outside a race), then the fuel calculator: lap time and fuel per lap, filled from the
- * driver's laps here and editable, and the reserve (the planner's default). The race's laps, fuel and
- * stints follow the inputs live — worked out by the host (`usePlanFuel`), never here. The plan keeps
- * the figures as confirmed, is marked Quick, named after its track and car (the host's rule, previewed
- * while they are typed); practice programs are not offered as its targets (the host leaves them out).
+ * New plan: the kind of race first (daily, weekly, special event, custom), then the car and track as
+ * tiles (`PlanPicker`, the detected or last ones already picked), the race length as the kind's
+ * usual lengths, the race's rules (a tank limit, the share of virtual energy) and the fuel: lap time
+ * and fuel per lap filled from the driver's laps here and editable, and the reserve. The race's laps,
+ * fuel and stints follow the inputs live — worked out by the host (`usePlanFuel`), never here. The
+ * plan is named after its track and car by the host; a daily race is marked quick.
  */
-function QuickPlanDialog({
+function RacePlanDialog({
   choices,
   reserve,
   onClose,
@@ -1205,39 +1224,32 @@ function QuickPlanDialog({
   onClose: () => void
   onSubmit: (input: CreatePlanInput) => Promise<void>
 }) {
-  const { detection } = choices
+  const { detection, picker } = choices
   const { saving, error, save } = usePlanSave(onSubmit)
-  const asks = (field: PlanDetection['missing'][number]) => detection.missing.includes(field)
-  const [answers, setAnswers] = useState<QuickPlanAnswers>({
-    ...detection.context,
-    raceLengthFormat: 'TimeBased',
-    raceLength: '',
-    lapTime: EMPTY_FIGURE,
-    fuelPerLap: EMPTY_FIGURE,
-    historyFor: null,
-    fuelReserveLaps: reserve,
-  })
-  const set = (patch: Partial<QuickPlanAnswers>) => setAnswers((current) => ({ ...current, ...patch }))
-  const plan = quickPlanInput(detection, answers)
+  const [answers, setAnswers] = useState<NewPlanAnswers>(() =>
+    withDetectedLength(newPlanAnswers('Daily', { ...detection.context, game: detection.context.game || PICKER_GAME }, reserve), detection.raceLength),
+  )
+  const set = (patch: Partial<NewPlanAnswers>) => setAnswers((current) => ({ ...current, ...patch }))
+  const plan = newPlanInput(answers)
   const fuel = usePlanFuel(planFuelRequest(plan))
   usePrefillFigures(fuel, plan, setAnswers)
-  const narrowed = choicesForGame(choices, answers.game)
-  const asking = asks('Context') || asks('RaceLength')
+  const missing = plan.car.length === 0 || plan.track.length === 0
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    void save(plan)
+    if (!missing) void save(plan)
   }
 
   return (
     <ContentDialog
-      title="Quick plan"
+      title="New plan"
+      className="planner-new-dialog"
       onSubmit={submit}
       onCancel={onClose}
       closeOnSmokeClick
       footer={
         <>
-          <button type="submit" className="button primary" autoFocus={!asking} disabled={saving}>
+          <button type="submit" className="button primary" disabled={saving || missing}>
             Create plan
           </button>
           <button type="button" className="button" onClick={onClose}>
@@ -1248,96 +1260,201 @@ function QuickPlanDialog({
     >
       {error && <PlanSaveError title="Plan not created" message={error} />}
 
-      {asks('Context') && <p className="content-dialog-text muted">The game has not said where you are driving yet.</p>}
+      <div className="planner-kinds" role="radiogroup" aria-label="Race">
+        {KIND_TILES.map(({ kind, label, sub, icon: Icon }) => {
+          const on = answers.kind === kind
+          return (
+            <button key={kind} type="button" role="radio" aria-checked={on} className={on ? 'planner-kind selected' : 'planner-kind'} onClick={() => setAnswers((current) => withKind(current, kind))}>
+              <Icon size={18} aria-hidden="true" />
+              <span className="planner-kind-label">{label}</span>
+              <span className="planner-sub">{sub}</span>
+              {on && <Check size={16} className="planner-tile-check planner-kind-check" aria-hidden="true" />}
+            </button>
+          )
+        })}
+      </div>
 
-      {asks('Context') && (
-        <div className="planner-form-grid">
-          <label className="field">
-            <span>Game</span>
-            <SuggestBox value={answers.game} onChange={(game) => set({ game })} suggestions={choices.games} placeholder="e.g. Le Mans Ultimate" autoFocus />
-          </label>
-          <label className="field">
-            <span>Car</span>
-            <SuggestBox value={answers.car} onChange={(car) => set({ car })} suggestions={narrowed.cars} placeholder="e.g. Hypercar Porsche" />
-          </label>
-          <label className="field planner-form-wide">
-            <span>Track</span>
-            <SuggestBox value={answers.track} onChange={(track) => set({ track })} suggestions={narrowed.tracks} placeholder="e.g. Spa-Francorchamps" />
-          </label>
-        </div>
-      )}
+      <PlanPicker picker={picker} car={answers.car} track={answers.track} onPick={(pick) => set(pick)} />
 
-      <dl className="planner-facts planner-quick-detected" aria-label="Plan">
-        {asks('Context') ? (
-          <Fact label="Name">{derivedPlanName(plan.track, plan.car)}</Fact>
-        ) : (
-          <Fact label="Car · Track">
-            {plan.car}
-            <span className="planner-sub">{plan.track}</span>
-          </Fact>
-        )}
-        {detection.raceLength && <Fact label="Race">{formatRaceLength(detection.raceLength.format, detection.raceLength.value)}</Fact>}
-      </dl>
+      <RaceLengthField answers={answers} onChange={set} />
 
-      {asks('RaceLength') && (
-        <div className="field">
-          <span id="planner-quick-length-label">Race length</span>
-          <div className="planner-race-length">
-            <div className="segmented" role="radiogroup" aria-labelledby="planner-quick-length-label">
-              {RACE_LENGTH_FORMATS.filter((option) => option.value !== 'Unknown').map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={answers.raceLengthFormat === option.value}
-                  className="segmented-item"
-                  onClick={() => set({ raceLengthFormat: option.value === 'LapBased' ? 'LapBased' : 'TimeBased' })}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <span className="planner-unit-input">
-              <input
-                type="number"
-                min={0}
-                max={maxRaceLength(answers.raceLengthFormat)}
-                value={answers.raceLength}
-                onChange={(event) => set({ raceLength: event.target.value })}
-                aria-label={`Race length in ${raceLengthUnit(answers.raceLengthFormat)}`}
-                autoFocus={!asks('Context')}
-              />
-              <span className="muted">{raceLengthUnit(answers.raceLengthFormat)}</span>
-            </span>
-          </div>
-        </div>
-      )}
+      <div className="planner-rules">
+        <TankLimitField label="Tank limit" value={answers.tankLimit} onChange={(tankLimit) => set({ tankLimit })} />
+        <EnergyShareField value={answers.energyPercent} onChange={(energyPercent) => set({ energyPercent })} />
+      </div>
 
       <div className="planner-quick-figures">
         <FigureInput label="Lap time (s)" field={answers.lapTime} kind="lapTime" onChange={(lapTime) => set({ lapTime })} />
         <FigureInput label="Fuel per lap (L)" field={answers.fuelPerLap} kind="fuel" onChange={(fuelPerLap) => set({ fuelPerLap })} />
-        <label className="field">
-          <span>Reserve</span>
-          <select value={answers.fuelReserveLaps} onChange={(event) => set({ fuelReserveLaps: Number(event.target.value) })}>
-            {presetChoices(RESERVE_CHOICES, answers.fuelReserveLaps).map((laps) => (
-              <option key={laps} value={laps}>
-                {reserveLabel(laps)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ReserveField value={answers.fuelReserveLaps} onChange={(fuelReserveLaps) => set({ fuelReserveLaps })} />
       </div>
 
-      <QuickPlanFuel plan={plan} preview={fuel?.preview ?? null} />
+      <PlanFuelResult plan={plan} preview={fuel?.preview ?? null} />
+    </ContentDialog>
+  )
+}
+
+/** The race length the fuel calculator opens on, in minutes. */
+const CALCULATOR_START_MINUTES = 60
+
+/** The game the tiles stand for when the game has not said: the one Sprint reads (host: `PlanPicker.DefaultGame`). */
+const PICKER_GAME = 'LeMansUltimate'
+
+const KIND_TILES: readonly { kind: PlanKind; label: string; sub: string; icon: LucideIcon }[] = [
+  { kind: 'Daily', label: 'Daily race', sub: '15–60 min · one go', icon: Zap },
+  { kind: 'Weekly', label: 'Weekly race', sub: '90 min · practise all week', icon: CalendarDays },
+  { kind: 'Special', label: 'Special event', sub: 'Hours · a team, many stints', icon: Trophy },
+  { kind: 'Custom', label: 'Custom', sub: 'Any race, your rules', icon: SlidersHorizontal },
+]
+
+/**
+ * The race length: the kind's usual lengths as one click and the minutes beside them, editable; a
+ * custom race picks by time or laps and takes any length.
+ */
+function RaceLengthField({ answers, onChange }: { answers: NewPlanAnswers; onChange: (patch: Partial<NewPlanAnswers>) => void }) {
+  const lengths = answers.kind === 'Custom' ? null : KIND_LENGTHS[answers.kind]
+  const format = answers.raceLengthFormat
+  return (
+    <div className="field">
+      <span id="planner-length-label">Race length</span>
+      <div className="planner-race-length">
+        {lengths ? (
+          <div className="segmented" role="radiogroup" aria-labelledby="planner-length-label">
+            {lengths.map((minutes) => {
+              const on = format === 'TimeBased' && Number(answers.raceLength) === minutes
+              return (
+                <button key={minutes} type="button" role="radio" aria-checked={on} className={on ? 'segmented-item active' : 'segmented-item'} onClick={() => onChange({ raceLengthFormat: 'TimeBased', raceLength: String(minutes) })}>
+                  {minutesLabel(minutes)}
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="segmented" role="radiogroup" aria-labelledby="planner-length-label">
+            {(['TimeBased', 'LapBased'] as const).map((option) => (
+              <button key={option} type="button" role="radio" aria-checked={format === option} className={format === option ? 'segmented-item active' : 'segmented-item'} onClick={() => onChange({ raceLengthFormat: option })}>
+                {option === 'TimeBased' ? 'Time' : 'Laps'}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="planner-unit-input">
+          <input
+            type="number"
+            min={0}
+            max={maxRaceLength(format)}
+            value={answers.raceLength}
+            onChange={(event) => onChange({ raceLength: event.target.value })}
+            aria-label={`Race length in ${raceLengthUnit(format)}`}
+          />
+          <span className="muted">{raceLengthUnit(format)}</span>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A race's tank limit in litres, empty for none ("Full"): it holds the car's tank down, never raises
+ * it, and stands in for a tank Sprint does not know yet (`RaceFuelEstimate`).
+ */
+function TankLimitField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <span className="planner-unit-input">
+        <input type="number" min={1} max={PLAN_LIMITS.maxTankLimitLiters} step="any" value={value} placeholder="Full" onChange={(event) => onChange(event.target.value)} />
+        <span className="muted">L</span>
+      </span>
+    </label>
+  )
+}
+
+/** The share of virtual energy the race allows, as LMU's races set it: the full charge, 75 % or 70 %. */
+function EnergyShareField({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
+  return (
+    <div className="field">
+      <span id="planner-energy-label">Virtual energy</span>
+      <div className="segmented" role="radiogroup" aria-labelledby="planner-energy-label">
+        {ENERGY_SHARES.map((share) => (
+          <button key={share ?? 'full'} type="button" role="radio" aria-checked={value === share} className={value === share ? 'segmented-item active' : 'segmented-item'} onClick={() => onChange(share)}>
+            {share === null ? '100 %' : `${share} %`}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ReserveField({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <label className="field">
+      <span>Reserve</span>
+      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        {presetChoices(RESERVE_CHOICES, value).map((laps) => (
+          <option key={laps} value={laps}>
+            {reserveLabel(laps)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+/**
+ * The fuel calculator on its own: a race's length, lap time, fuel per lap, reserve, tank limit and
+ * energy share in, its laps, fuel and stints out, and nothing saved. The lap time and fuel per lap
+ * fill from the driver's laps with the car at the track the game reports (or the last ones); without
+ * those it takes what is typed.
+ */
+function FuelCalculatorDialog({ choices, reserve, onClose }: { choices: PlanContextChoices; reserve: number; onClose: () => void }) {
+  const { detection } = choices
+  // An hour's race to start from, so the answer shows at once.
+  const [answers, setAnswers] = useState<NewPlanAnswers>(() =>
+    withDetectedLength({ ...newPlanAnswers('Custom', detection.context, reserve), raceLength: String(CALCULATOR_START_MINUTES) }, detection.raceLength),
+  )
+  const set = (patch: Partial<NewPlanAnswers>) => setAnswers((current) => ({ ...current, ...patch }))
+  const plan = newPlanInput(answers)
+  const fuel = usePlanFuel(planFuelRequest(plan))
+  usePrefillFigures(fuel, plan, setAnswers)
+  // As the tiles name them: "Porsche 963 at Spa-Francorchamps".
+  const carShown = choices.picker.cars.find((option) => option.name === detection.context.car)?.marks.car ?? detection.context.car
+  const trackShown = choices.picker.tracks.find((option) => option.track === detection.context.track)?.circuit ?? detection.context.track
+  const context = detection.context.car && detection.context.track ? { car: carShown, track: trackShown } : null
+
+  return (
+    <ContentDialog
+      title="Fuel calculator"
+      onCancel={onClose}
+      closeOnSmokeClick
+      footer={
+        <button type="button" className="button" onClick={onClose} autoFocus>
+          Close
+        </button>
+      }
+    >
+      <p className="content-dialog-text muted">{context ? `Filled from your laps in ${context.car} at ${context.track}.` : 'Type your lap time and fuel per lap.'} Nothing is saved.</p>
+      <RaceLengthField answers={answers} onChange={set} />
+      <div className="planner-rules">
+        <TankLimitField label="Tank limit" value={answers.tankLimit} onChange={(tankLimit) => set({ tankLimit })} />
+        <EnergyShareField value={answers.energyPercent} onChange={(energyPercent) => set({ energyPercent })} />
+      </div>
+      <div className="planner-quick-figures">
+        <FigureInput label="Lap time (s)" field={answers.lapTime} kind="lapTime" onChange={(lapTime) => set({ lapTime })} />
+        <FigureInput label="Fuel per lap (L)" field={answers.fuelPerLap} kind="fuel" onChange={(fuelPerLap) => set({ fuelPerLap })} />
+        <ReserveField value={answers.fuelReserveLaps} onChange={(fuelReserveLaps) => set({ fuelReserveLaps })} />
+      </div>
+      <PlanFuelResult plan={plan} preview={fuel?.preview ?? null} />
     </ContentDialog>
   )
 }
 
 /**
- * The calculator's result under Quick plan's inputs: the race's laps, its fuel with the reserve,
- * and that fuel per stint once the tank is known — the host's answer, or what it still needs.
+ * The calculator's result under a dialog's inputs: the race's laps, its fuel with the reserve,
+ * and that fuel per stint once the tank (or the energy) is known — the host's answer, or what it
+ * still needs. Where the car's virtual energy ends a stint before its fuel, it says so.
  */
-function QuickPlanFuel({ plan, preview }: { plan: CreatePlanInput; preview: PlanFuelPreview | null }) {
+function PlanFuelResult({ plan, preview }: { plan: CreatePlanInput; preview: PlanFuelPreview | null }) {
   const estimate = preview?.outcome === 'ready' ? preview.estimate : null
   const gap = estimate ? fuelGap(plan, estimate) : null
   return (
@@ -1360,10 +1477,10 @@ function QuickPlanFuel({ plan, preview }: { plan: CreatePlanInput; preview: Plan
           {estimate.stints ? (
             <>
               {stintsLabel(estimate.stints.liters)}
-              <span className="planner-sub">{estimate.stints.lapsPerStint} laps on a full tank</span>
+              <span className="planner-sub">{stintNote(estimate.stints)}</span>
             </>
           ) : (
-            <span className="muted">Needs the tank size, from a lap in this car</span>
+            <span className="muted">Needs the tank size, from a lap in this car or a tank limit</span>
           )}
         </Fact>
       )}
@@ -1513,12 +1630,15 @@ function PlanFormDialog({
     historyFor: null,
   })
   const [notes, setNotes] = useState(initial?.notes ?? '')
+  // The race's rules (New plan sets them): a tank limit as typed, the virtual energy share (null: all of it).
+  const [tankLimit, setTankLimit] = useState(initial?.tankLimitLiters != null ? String(initial.tankLimitLiters) : '')
+  const [energyPercent, setEnergyPercent] = useState<number | null>(initial?.virtualEnergyPercent ?? null)
   const context = { game: game.trim(), car: car.trim(), track: track.trim() }
   usePrefillFigures(usePlanFuel(historyRequest(context)), context, setFigures)
 
   // What the driver's laps filled in is not a change of theirs: only typed figures count.
   const typed = (field: FigureField) => field.typed ?? ''
-  const snapshot = JSON.stringify([name, game, car, track, qualifyingIncluded, raceLengthFormat, raceLengthValue, fuelReserveLaps, typed(figures.lapTime), typed(figures.fuelPerLap), notes])
+  const snapshot = JSON.stringify([name, game, car, track, qualifyingIncluded, raceLengthFormat, raceLengthValue, fuelReserveLaps, typed(figures.lapTime), typed(figures.fuelPerLap), notes, tankLimit, energyPercent])
   const [initialSnapshot] = useState(snapshot)
   const dirty = snapshot !== initialSnapshot
 
@@ -1538,12 +1658,15 @@ function PlanFormDialog({
       car: car.trim(),
       track: track.trim(),
       mode: initial?.mode ?? 'Planned',
+      kind: initial?.kind ?? null,
       qualifyingIncluded,
       raceLengthFormat,
       raceLengthValue: Number.isFinite(parsedRaceLengthValue) ? parsedRaceLengthValue : 0,
       fuelReserveLaps: Number.isFinite(parsedFuelReserveLaps) ? Math.max(0, parsedFuelReserveLaps) : reserve,
       avgLapTimeSeconds: savedFigure(figures.lapTime),
       fuelPerLapLiters: savedFigure(figures.fuelPerLap),
+      tankLimitLiters: positiveOrNull(tankLimit),
+      virtualEnergyPercent: energyPercent,
       notes,
     })
   }
@@ -1683,9 +1806,12 @@ function PlanFormDialog({
             <span>Fuel reserve (laps)</span>
             <input type="number" min={0} max={PLAN_LIMITS.maxFuelReserveLaps} value={fuelReserveLaps} onChange={(event) => setFuelReserveLaps(event.target.value)} autoFocus />
           </label>
-          <span />
+          <TankLimitField label="Tank limit" value={tankLimit} onChange={setTankLimit} />
           <FigureInput label="Avg lap time (s)" field={figures.lapTime} kind="lapTime" onChange={(lapTime) => setFigures((current) => ({ ...current, lapTime }))} />
           <FigureInput label="Fuel per lap (L)" field={figures.fuelPerLap} kind="fuel" onChange={(fuelPerLap) => setFigures((current) => ({ ...current, fuelPerLap }))} />
+          <div className="planner-form-wide">
+            <EnergyShareField value={energyPercent} onChange={setEnergyPercent} />
+          </div>
           <label className="field planner-form-wide">
             <span>Notes</span>
             <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Optional" />

@@ -364,7 +364,8 @@ test('host payloads narrow once and drop what does not fit', () => {
   const shared = parsePitWall({ session: {}, field: [], car: {}, plan: { id: 'plan', raceFuel: { laps: 172, reserveLaps: 1, stints: { lapsPerStint: 25, liters: [87.5, 'x'] } } } })
   const sharedFuel = shared?.planFuel
   assert.ok(sharedFuel && sharedFuel !== 'notSent')
-  assert.deepEqual(sharedFuel.stints, { lapsPerStint: 25, liters: [87.5] })
+  // A plan from a Sprint that did not say what ends a stint: the fuel, as it always was.
+  assert.deepEqual(sharedFuel.stints, { lapsPerStint: 25, liters: [87.5], limitedBy: 'Fuel' })
   // A plan without raceFuel comes from a driver's Sprint older than it; a null one is not ready yet.
   assert.equal(parsePitWall({ session: {}, field: [], car: {}, plan: { id: 'plan' } })?.planFuel, 'notSent')
   assert.equal(parsePitWall({ session: {}, field: [], car: {}, plan: { id: 'plan', raceFuel: null } })?.planFuel, null)

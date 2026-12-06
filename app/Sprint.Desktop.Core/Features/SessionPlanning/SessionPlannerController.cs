@@ -351,6 +351,18 @@ public sealed class SessionPlannerController
     public PlanContextOptions ContextOptions() =>
         PlanContextOptions.From(this._lapHistory, this._lastSeenContext());
 
+    /// <summary>
+    /// The New plan dialog's car and track tiles (<see cref="PlanPicker"/>) for the game of
+    /// <paramref name="detected"/>, the context the dialog opens on, which is offered even before it
+    /// has a lap. Over the whole corpus, as the fuel estimate is: the store caches it.
+    /// </summary>
+    public PlanPicker Picker(PlanContext detected)
+    {
+        ArgumentNullException.ThrowIfNull(detected);
+        string game = string.IsNullOrWhiteSpace(detected.Game) ? PlanPicker.DefaultGame : detected.Game;
+        return PlanPicker.For(game, this._lapHistory.LoadAll(), detected);
+    }
+
     /// <summary>Whether the lap history has both a lap time and fuel per lap for this context's
     /// race (#50), so the plan dialogs' fuel fields start filled.</summary>
     public bool HasFuelHistory(PlanContext context) =>

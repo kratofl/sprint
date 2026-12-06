@@ -26,6 +26,9 @@ public static class PlanLimits
     /// <summary>The most fuel per lap a plan may type, in litres.</summary>
     public const double MaxFuelPerLapLiters = 100;
 
+    /// <summary>The largest tank limit a race may set, in litres: more than any car in the game holds.</summary>
+    public const double MaxTankLimitLiters = 300;
+
     /// <summary>Why a race length is refused, or null when the race could be run.</summary>
     public static string? RaceLengthError(RaceLengthFormat format, double value) => format switch
     {
@@ -46,6 +49,18 @@ public static class PlanLimits
         seconds >= MinLapTimeSeconds && seconds <= MaxLapTimeSeconds
             ? null
             : $"avgLapTimeSeconds must be from {MinLapTimeSeconds} to {MaxLapTimeSeconds} seconds";
+
+    /// <summary>Why a race's tank limit is refused, or null for a tank a car could hold.</summary>
+    public static string? TankLimitError(double liters) =>
+        liters > 0 && liters <= MaxTankLimitLiters
+            ? null
+            : $"tankLimitLiters must be more than 0 and at most {MaxTankLimitLiters} litres";
+
+    /// <summary>Why a race's virtual energy share is refused, or null for a whole percentage from 1 to 100.</summary>
+    public static string? VirtualEnergyPercentError(double percent) =>
+        percent >= 1 && percent <= 100 && Math.Floor(percent) == percent
+            ? null
+            : "virtualEnergyPercent must be a whole number from 1 to 100";
 
     /// <summary>Why a typed fuel per lap is refused, or null when a car could burn it.</summary>
     public static string? FuelPerLapError(double liters) =>

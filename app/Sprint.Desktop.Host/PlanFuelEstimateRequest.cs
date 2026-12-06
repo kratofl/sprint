@@ -6,8 +6,9 @@ namespace Sprint.Desktop.Host;
 
 /// <summary>
 /// The body of <c>POST /api/planner/fuel-estimate</c>, the plan dialogs' fuel calculator: the
-/// plan's game/car/track, its race length and reserve, and the lap time and fuel per lap as typed
-/// (absent when the field is empty). Bound with the web defaults, so the race length format
+/// plan's game/car/track, its race length and reserve, the lap time and fuel per lap as typed
+/// (absent when the field is empty), and the race's tank limit and virtual energy share (absent
+/// when it sets none). Bound with the web defaults, so the race length format
 /// arrives as text and is checked here rather than by the binder.
 /// </summary>
 public sealed record PlanFuelEstimateRequest(
@@ -18,7 +19,9 @@ public sealed record PlanFuelEstimateRequest(
     double? RaceLengthValue,
     double? FuelReserveLaps,
     double? AvgLapTimeSeconds,
-    double? FuelPerLapLiters)
+    double? FuelPerLapLiters,
+    double? TankLimitLiters = null,
+    double? VirtualEnergyPercent = null)
 {
     /// <summary>
     /// The calculator's inputs, held to what <c>plan.create</c> accepts (<see cref="PlanLimits"/>),
@@ -47,13 +50,23 @@ public sealed record PlanFuelEstimateRequest(
             ?? PlanLimits.FuelReserveError(reserve)
             ?? (this.AvgLapTimeSeconds is { } lapTime ? PlanLimits.LapTimeError(lapTime) : null)
             ?? (this.FuelPerLapLiters is { } perLap ? PlanLimits.FuelPerLapError(perLap) : null)
+            ?? (this.TankLimitLiters is { } tank ? PlanLimits.TankLimitError(tank) : null)
+            ?? (this.VirtualEnergyPercent is { } percent ? PlanLimits.VirtualEnergyPercentError(percent) : null)
             ?? "";
         if (error.Length > 0)
         {
             return false;
         }
 
-        inputs = new PlanFuelInputs(this.ToContext(), raceLengthFormat, raceLengthValue, (int)reserve, this.AvgLapTimeSeconds, this.FuelPerLapLiters);
+        inputs = new PlanFuelInputs(
+            this.ToContext(),
+            raceLengthFormat,
+            raceLengthValue,
+            (int)reserve,
+            this.AvgLapTimeSeconds,
+            this.FuelPerLapLiters,
+            this.TankLimitLiters,
+            this.VirtualEnergyPercent is { } energy ? (int)energy : null);
         return true;
     }
 

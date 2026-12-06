@@ -66,10 +66,25 @@ export type PlanDetection = {
   missing: QuickPlanField[]
 }
 
+/** One car the New plan dialog offers as a tile (host: `PlanPickerCar`): its name (what a plan stores), how it reads, and the driver's valid laps in it. */
+export type PlanPickerCar = { name: string; marks: CarMarks; laps: number }
+
+/** One track layout the New plan dialog offers (host: `PlanPickerTrack`): the circuit is the tile, the layout picked after it when it has several. */
+export type PlanPickerTrack = { track: string; circuitId: string; circuit: string; layout: string; country: string | null; laps: number }
+
+/** A car and track driven together, newest first (host: `PlanPickerPair`). */
+export type PlanPickerPair = { car: string; track: string }
+
+/**
+ * The New plan dialog's tiles (host: `PlanPicker`): every car and track the game offers, driven or
+ * not, the driver's laps on each, driven ones first, and the last pairings.
+ */
+export type PlanPicker = { cars: PlanPickerCar[]; tracks: PlanPickerTrack[]; recent: PlanPickerPair[] }
+
 /**
  * The plan dialogs' starting point (host: `PlanContextChoices`, `GET /api/planner/context`):
- * the prefilled game/car/track, the recorded spellings narrowed per game by the host, and what
- * Quick plan detected.
+ * the prefilled game/car/track, the recorded spellings narrowed per game by the host, what the
+ * host detected, and the New plan dialog's car and track tiles.
  */
 export type PlanContextChoices = {
   prefill: { game: string; car: string; track: string }
@@ -78,6 +93,7 @@ export type PlanContextChoices = {
   cars: string[]
   byGame: PlanGameChoices[]
   detection: PlanDetection
+  picker: PlanPicker
 }
 
 /** One figure of a race estimate (host: `EstimateFigure`): the median of the driver's laps here, or the plan's own value. */
@@ -85,8 +101,9 @@ export type EstimateFigure = { source: 'History'; value: number; laps: number } 
 
 /**
  * A plan's race fuel (host: `RaceFuelEstimate`, `state.planFuel` by plan id): laps, the figures it
- * rests on, the litres with the reserve on top, and those litres per stint once the car's tank is
- * known. Null where it cannot be worked out, never a guess.
+ * rests on, the litres with the reserve on top, those litres per stint once the car's tank (or the
+ * race's tank limit, or the car's virtual energy) is known, and what ends a stint first. The energy
+ * a lap uses is the game's 0–1 share of a full charge. Null where it cannot be worked out, never a guess.
  */
 export type RaceFuelEstimate = {
   laps: number | null
@@ -95,7 +112,8 @@ export type RaceFuelEstimate = {
   reserveLaps: number
   totalLiters: number | null
   tankLiters: number | null
-  stints: { lapsPerStint: number; liters: number[] } | null
+  stints: { lapsPerStint: number; liters: number[]; limitedBy: 'Fuel' | 'Energy' } | null
+  energyPerLap: EstimateFigure | null
 }
 
 /**
@@ -108,9 +126,14 @@ export type FuelHistory = {
   fuelPerLapLiters: number | null
   fuelLaps: number
   tankLiters: number | null
+  energyPerLap: number | null
+  energyLaps: number
 }
 
-/** What the plan dialogs' fuel calculator works from (host: `PlanFuelEstimateRequest`); a null figure is an empty field. */
+/**
+ * What the plan dialogs' fuel calculator works from (host: `PlanFuelEstimateRequest`); a null figure
+ * is an empty field, a null rule one the race does not set (a full tank, 100 % of the energy).
+ */
 export type PlanFuelRequest = {
   game: string
   car: string
@@ -120,6 +143,8 @@ export type PlanFuelRequest = {
   fuelReserveLaps: number
   avgLapTimeSeconds: number | null
   fuelPerLapLiters: number | null
+  tankLimitLiters: number | null
+  virtualEnergyPercent: number | null
 }
 
 /**
@@ -865,7 +890,35 @@ const QUICK_PLAN_FIELDS: readonly QuickPlanField[] = ['Context', 'RaceLength', '
 
 const emptyDetection = (): PlanDetection => ({ context: { game: '', car: '', track: '' }, raceLength: null, hasFuelHistory: false, missing: [...QUICK_PLAN_FIELDS] })
 
-const emptyPlanContext = (): PlanContextChoices => ({ prefill: { game: '', car: '', track: '' }, games: [], tracks: [], cars: [], byGame: [], detection: emptyDetection() })
+const emptyPicker = (): PlanPicker => ({ cars: [], tracks: [], recent: [] })
+
+const emptyPlanContext = (): PlanContextChoices => ({ prefill: { game: '', car: '', track: '' }, games: [], tracks: [], cars: [], byGame: [], detection: emptyDetection(), picker: emptyPicker() })
+
+/** Narrows the host's `PlanPicker`, dropping any tile it cannot read rather than inventing one. */
+const parsePlanPicker = (value: unknown): PlanPicker => {
+  if (!isRecord(value)) return emptyPicker()
+  const rows = (list: unknown): Record<string, unknown>[] => (Array.isArray(list) ? list.filter(isRecord) : [])
+  return {
+    cars: rows(value.cars).flatMap((car): PlanPickerCar[] =>
+      typeof car.name === 'string' && car.name.length > 0 ? [{ name: car.name, marks: parseCarMarks(car.marks, car.name), laps: countOrZero(car.laps) }] : [],
+    ),
+    tracks: rows(value.tracks).flatMap((track): PlanPickerTrack[] =>
+      typeof track.track === 'string' && track.track.length > 0 && typeof track.circuitId === 'string'
+        ? [
+            {
+              track: track.track,
+              circuitId: track.circuitId,
+              circuit: typeof track.circuit === 'string' ? track.circuit : track.track,
+              layout: typeof track.layout === 'string' ? track.layout : track.track,
+              country: typeof track.country === 'string' && track.country.length > 0 ? track.country : null,
+              laps: countOrZero(track.laps),
+            },
+          ]
+        : [],
+    ),
+    recent: rows(value.recent).flatMap((pair): PlanPickerPair[] => (typeof pair.car === 'string' && typeof pair.track === 'string' ? [{ car: pair.car, track: pair.track }] : [])),
+  }
+}
 
 /** Narrows the host's `PlanDetection`. Anything unreadable counts as not detected, so Quick plan asks for it. */
 const parsePlanDetection = (value: unknown): PlanDetection => {
@@ -907,6 +960,8 @@ const parseFuelHistory = (value: unknown): FuelHistory | null =>
         fuelPerLapLiters: finiteOrNull(value.fuelPerLapLiters),
         fuelLaps: countOrZero(value.fuelLaps),
         tankLiters: finiteOrNull(value.tankLiters),
+        energyPerLap: finiteOrNull(value.energyPerLap),
+        energyLaps: countOrZero(value.energyLaps),
       }
     : null
 
@@ -936,6 +991,7 @@ const parsePlanContext = (value: unknown): PlanContextChoices => {
         )
       : [],
     detection: parsePlanDetection(value.detection),
+    picker: parsePlanPicker(value.picker),
   }
 }
 

@@ -22,14 +22,22 @@ capture. Code: `app/Sprint.Desktop.Core/Features/SessionPlanning/` and `Features
 - `PlanMode { Planned, Quick }` is persisted, not derived: a quick plan's inputs carry lower confidence
   and that must stay visible after creation. `Planned` is the first member so plan files written before
   modes existed keep their meaning.
-- Two ways in, two header actions: **Quick plan** (the list's one primary) for the session about to be
-  driven, **New plan…** (neutral) for the full three-step sheet. No mode switch inside a dialog.
-- Quick plan is quick enough for a daily race: what the host detected shows as summary rows, it asks
-  only for the context and race length it could not detect, and the rest is a fuel calculator — lap
-  time, fuel per lap and reserve in, the race's laps, litres and stints out, live (see Race fuel).
-  Detection (`SessionPlannerController.Detect`) runs on the host and rides on
-  `GET /api/planner/context`, taken once when the dialog opens so a field never vanishes mid-edit.
-  Practice programs are not offered as a quick plan's targets.
+- One way in: **New plan** (the list's one primary) asks the kind of race first (`PlanKind`: LMU's
+  daily race, its weekly race, a special event, or custom), then the car and track as tiles, the
+  length as the kind's usual lengths, the race's rules and the fuel — quick enough for a daily race.
+  The full three-step sheet only edits a plan. **Fuel calculator** (neutral) is the same calculator
+  saving nothing. A daily race is a `Quick` plan; practice programs are not offered as its targets.
+- Detection (`SessionPlannerController.Detect`) and the tiles (`PlanPicker`) ride on
+  `GET /api/planner/context`, taken once when the dialog opens so a tile never changes mid-edit; the
+  detected (else last) car and track start picked.
+- The tiles offer every car and track the game has, driven or not (`GameCarCatalog`,
+  `GameTrackCatalog.Offered`), not only what was recorded: planning a car not driven yet is normal.
+  A driven car or layout is offered under the name its laps are filed under, never the catalog's
+  spelling of it, or the plan would key a bucket its laps never join. The car catalog is hand-kept:
+  its makes must be spelled as the game's model names start, since a car's name is class + make.
+- The LMU schedule (racecontrol.gg) is not read: it lists only the daily races, by name, track, total
+  session time and start times — no classes, race length, tank or energy rules, weekly race or
+  special events ([lmu-schedule-feed.md](lmu-schedule-feed.md)).
 - Name is optional; the derived name (`Track – Car`, `SessionPlannerService.DerivedName`) is shown as
   the placeholder and is exactly what a plan created with a blank name gets.
 - Race length is detected only while the game is in a race: the lap count, else the total session
@@ -144,17 +152,21 @@ setting changes on the next poll.
   Emptied or 0 is no typed value: the field is back on the laps (their median and note), so a form
   never looks empty while the plan uses the median. The history follows the dialog's car and track:
   the calculator answers it even when it refuses a figure, and a failed answer drops another car's.
-- Quick plan's calculator is `POST /api/planner/fuel-estimate` (`RaceFuelEstimate.ForInputs`), asked
+- The dialogs' calculator is `POST /api/planner/fuel-estimate` (`RaceFuelEstimate.ForInputs`), asked
   as its inputs change; the renderer never works a figure out. It sends what the plan would save, so
   it shows what the Race card will. Inputs are held to `PlanLimits` and a refused one answers with the
   reason. The live car's tank stands in only when the inputs name the car and track the game reports.
 - A timed race is its minutes over the lap time, the running lap driven out (ceiling). No lap time,
   no lap count — never a guess.
 - Litres per stint need the tank, the largest the recorder saw on the car, else the tank of the car in
-  the game, for the active plan only (another plan's car may hold a different tank). Without either
-  the card says so rather than inventing one. The reserve rides in the last stint.
-- Not modelled yet: virtual energy (a hypercar stint is energy-limited too) and the server's fuel
-  multiplier — laps from a ×2 session count as they were driven.
+  the game, for the active plan only (another plan's car may hold a different tank). A race's tank
+  limit (`TankLimitLiters`, "70 L tank") holds that tank down, and stands in for it while it is
+  unknown. Without any the card says so rather than inventing one. The reserve rides in the last stint.
+- A stint also ends where the virtual energy runs out: the median energy a lap used (the game's 0–1
+  share) against the share the race allows (`VirtualEnergyPercent`, else all of it). Whichever ends
+  first cuts the stints, and the card says when it is the energy. A car without energy laps is cut on
+  fuel only.
+- Not modelled yet: the server's fuel multiplier — laps from a ×2 session count as they were driven.
 - The race segment always records the format the game reports (`DetectedRaceFormat`), shown on the
   card; the mismatch warning on top of it honours `WarnOnRaceFormatMismatch`.
 

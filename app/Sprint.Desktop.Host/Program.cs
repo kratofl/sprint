@@ -948,7 +948,11 @@ app.MapPost("/api/dashes/import", async (HttpRequest request, CancellationToken 
 app.MapGet("/api/planner/context", async (CancellationToken ct) =>
 {
     PlanContextChoices choices = await Task.Run(
-        () => PlanContextChoices.From(planContext.Prefill(), planContext.ContextOptions(), planContext.Detect(state.Telemetry.Frame.Session)),
+        () =>
+        {
+            PlanDetection detection = planContext.Detect(state.Telemetry.Frame.Session);
+            return PlanContextChoices.From(planContext.Prefill(), planContext.ContextOptions(), detection, planContext.Picker(detection.Context));
+        },
         ct);
     return Results.Json(choices, json);
 });

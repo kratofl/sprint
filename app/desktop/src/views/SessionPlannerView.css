@@ -556,3 +556,173 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── New plan: race type, car and track tiles (SessionPlannerView `RacePlanDialog`, PlanPicker.tsx) ──
+   A picked tile is lighter, edged a step up from the rest and checked; never white, never orange
+   (the driver's call, 2026-12-05). The classes are their own badges, the picked one ringed in its
+   colour (`--tag`, CarBadges.css). */
+
+.content-dialog.planner-new-dialog {
+  width: min(760px, 100%);
+}
+
+.planner-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.planner-kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-card);
+  background: var(--control-fill);
+  color: var(--label);
+  text-align: left;
+}
+
+.planner-kind-label {
+  font-weight: 600;
+}
+
+.planner-kind-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.planner-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.planner-picker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.planner-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.planner-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.planner-recent .planner-picker-label {
+  margin-right: 2px;
+}
+
+.planner-recent-item {
+  gap: 5px;
+}
+
+.planner-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip.class-tag.planner-badge {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  opacity: 0.4;
+  cursor: pointer;
+}
+
+.chip.class-tag.planner-badge:hover {
+  opacity: 0.7;
+}
+
+.chip.class-tag.planner-badge.selected {
+  opacity: 1;
+  outline: 2px solid var(--tag, var(--label));
+  outline-offset: 2px;
+}
+
+.planner-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.planner-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  color: var(--label);
+  text-align: left;
+}
+
+.planner-tile:hover,
+.planner-kind:hover {
+  background: var(--control-fill-hover);
+}
+
+.planner-tile.selected,
+.planner-kind.selected {
+  border-color: var(--segmented-selected);
+  background: var(--subtle-pressed);
+}
+
+.planner-tile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.planner-tile-name {
+  font-weight: 600;
+}
+
+.planner-tile-laps {
+  color: var(--label-secondary);
+  font-size: 11px;
+}
+
+.planner-tile-check {
+  flex: none;
+}
+
+.planner-tile-more {
+  justify-content: center;
+  color: var(--label-secondary);
+}
+
+.planner-layouts {
+  align-self: flex-start;
+}
+
+.planner-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}

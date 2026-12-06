@@ -52,6 +52,20 @@ public enum PlanMode
     Quick,
 }
 
+/// <summary>
+/// What kind of race a plan is for, as Le Mans Ultimate's schedule sorts them: a daily race
+/// (15–60 minutes, planned in seconds), the weekly race, a special event (hours, a team, many
+/// stints), or any other race. Picked first in the New plan dialog, which then offers the race
+/// lengths that kind runs. Null on plans made before kinds existed.
+/// </summary>
+public enum PlanKind
+{
+    Daily,
+    Weekly,
+    Special,
+    Custom,
+}
+
 /// <summary>How a race's length is expressed.</summary>
 public enum RaceLengthFormat
 {
@@ -107,6 +121,10 @@ public sealed class SessionPlan
     [JsonPropertyName("mode")]
     public PlanMode Mode { get; set; } = PlanMode.Planned;
 
+    /// <summary>What kind of race this is for; null on plans made before kinds existed.</summary>
+    [JsonPropertyName("kind")]
+    public PlanKind? Kind { get; set; }
+
     [JsonPropertyName("qualifyingIncluded")]
     public bool QualifyingIncluded { get; set; } = true;
 
@@ -130,6 +148,20 @@ public sealed class SessionPlan
     /// exists for this context. Null once #50 can derive it from history.</summary>
     [JsonPropertyName("fuelPerLapLiters")]
     public double? FuelPerLapLiters { get; set; }
+
+    /// <summary>
+    /// The race's tank limit in litres ("70 L tank" in an ELMS daily), or null when the race lets the
+    /// car fill its own tank. Stints are cut at the smaller of it and the car's tank (<see cref="RaceFuelEstimate"/>).
+    /// </summary>
+    [JsonPropertyName("tankLimitLiters")]
+    public double? TankLimitLiters { get; set; }
+
+    /// <summary>
+    /// The share of virtual energy the race allows a stint, in percent ("75 % VE"), or null for the
+    /// full 100 %. Cuts a stint short where the car's energy runs out before its fuel.
+    /// </summary>
+    [JsonPropertyName("virtualEnergyPercent")]
+    public int? VirtualEnergyPercent { get; set; }
 
     /// <summary>References to selected setups (opaque ids), if any.</summary>
     [JsonPropertyName("setupReferences")]

@@ -14,12 +14,17 @@ public sealed record CreatePlanRequest
     /// <summary>Which creation flow this came from. Defaults to the full sheet.</summary>
     public PlanMode Mode { get; init; } = PlanMode.Planned;
 
+    /// <summary>What kind of race it is for; null when the creating flow does not say.</summary>
+    public PlanKind? Kind { get; init; }
+
     public bool QualifyingIncluded { get; init; } = true;
     public RaceLengthFormat RaceLengthFormat { get; init; } = RaceLengthFormat.Unknown;
     public double RaceLengthValue { get; init; }
     public int FuelReserveLaps { get; init; } = 1;
     public double? AvgLapTimeSeconds { get; init; }
     public double? FuelPerLapLiters { get; init; }
+    public double? TankLimitLiters { get; init; }
+    public int? VirtualEnergyPercent { get; init; }
     public string Notes { get; init; } = "";
     public IReadOnlyList<string> SetupReferences { get; init; } = [];
 }
@@ -137,12 +142,15 @@ public sealed class SessionPlannerService
             Track = request.Track,
             Status = PlanStatus.Draft,
             Mode = request.Mode,
+            Kind = request.Kind,
             QualifyingIncluded = request.QualifyingIncluded,
             RaceLengthFormat = request.RaceLengthFormat,
             RaceLengthValue = request.RaceLengthValue,
             FuelReserveLaps = Math.Max(0, request.FuelReserveLaps),
             AvgLapTimeSeconds = request.AvgLapTimeSeconds,
             FuelPerLapLiters = request.FuelPerLapLiters,
+            TankLimitLiters = request.TankLimitLiters,
+            VirtualEnergyPercent = request.VirtualEnergyPercent,
             Notes = request.Notes,
             SetupReferences = [.. request.SetupReferences],
             CreatedAt = this._clock(),

@@ -19,7 +19,7 @@ public sealed class PlanContextChoicesTests
         PlanContext live = new("Le Mans Ultimate", "Porsche 963", "Spa-Francorchamps");
 
         PlanDetection detection = new(live, RaceLengthFormat.LapBased, 31, HasFuelHistory: true);
-        PlanContextChoices choices = PlanContextChoices.From(live, PlanContextOptions.From(store, live), detection);
+        PlanContextChoices choices = PlanContextChoices.From(live, PlanContextOptions.From(store, live), detection, PlanPicker.Empty);
 
         Assert.Equal(live, choices.Prefill);
         Assert.Equal(["iRacing", "Le Mans Ultimate"], choices.Games);

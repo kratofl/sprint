@@ -4,16 +4,19 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 
 /// <summary>
 /// What the lap-history corpus says about running one car at one track (#50): the median lap
-/// time and fuel per lap over valid laps, each with how many laps it rests on, and the largest
-/// tank the recorder saw on that car. Each figure is null when no lap supplies it — imported laps
-/// carry a time but never fuel, so a context can have one without the other.
+/// time and fuel per lap over valid laps, each with how many laps it rests on, the largest
+/// tank the recorder saw on that car, and the median virtual energy a lap used (the game's 0–1
+/// share of a full charge; null for a car without it). Each figure is null when no lap supplies
+/// it — imported laps carry a time but never fuel, so a context can have one without the other.
 /// </summary>
 public sealed record FuelHistoryFigures(
     double? LapTimeSeconds,
     int LapTimeLaps,
     double? FuelPerLapLiters,
     int FuelLaps,
-    double? TankLiters)
+    double? TankLiters,
+    double? EnergyPerLap = null,
+    int EnergyLaps = 0)
 {
     public static FuelHistoryFigures None { get; } = new(null, 0, null, 0, null);
 
@@ -49,6 +52,11 @@ public sealed record FuelHistoryFigures(
             .ToList();
         List<double> times = valid.Select(lap => lap.LapTimeSeconds).ToList();
         List<double> fuel = valid.Select(lap => lap.FuelUsedLiters).OfType<double>().Where(used => used > 0).ToList();
+        // The game's 0–1 share; a source that reports percent (the demo) is read on that scale, since a
+        // lap cannot use more than a full charge.
+        List<double> energy = valid.Select(lap => lap.VirtualEnergyUsed).OfType<double>().Where(used => used > 0)
+            .Select(used => used > 1 ? used / 100 : used)
+            .ToList();
         List<double> tanks = matching.Select(session => session.Context.FuelCapacityLiters).OfType<double>().Where(tank => tank > 0).ToList();
 
         return new FuelHistoryFigures(
@@ -56,7 +64,9 @@ public sealed record FuelHistoryFigures(
             times.Count,
             Median(fuel),
             fuel.Count,
-            tanks.Count > 0 ? tanks.Max() : null);
+            tanks.Count > 0 ? tanks.Max() : null,
+            Median(energy),
+            energy.Count);
     }
 
     private static double? Median(List<double> values)
@@ -85,17 +95,25 @@ public enum EstimateSource
 /// <summary>One figure of an estimate, its source, and how many laps it rests on (0 for the plan's own value).</summary>
 public sealed record EstimateFigure(double Value, EstimateSource Source, int Laps);
 
+/// <summary>What ends a stint first: the fuel in the tank, or the share of virtual energy the race allows.</summary>
+public enum StintLimit
+{
+    Fuel,
+    Energy,
+}
+
 /// <summary>
-/// The race cut into stints: how many laps a full tank lasts, and the litres each stint takes,
-/// in order. The reserve rides in the last stint.
+/// The race cut into stints: how many laps a stint lasts, the litres each stint takes, in order,
+/// and whether the fuel or the virtual energy runs out first. The reserve rides in the last stint.
 /// </summary>
-public sealed record RaceStints(int LapsPerStint, IReadOnlyList<double> Liters);
+public sealed record RaceStints(int LapsPerStint, IReadOnlyList<double> Liters, StintLimit LimitedBy = StintLimit.Fuel);
 
 /// <summary>
 /// What the plan dialogs' fuel calculator works from (<c>POST /api/planner/fuel-estimate</c>): the
-/// plan's car and track, its race length and reserve, and the lap time and fuel per lap as typed.
-/// Null means nothing was typed (empty, or still the pre-fill), and the lap history stands in
-/// (<see cref="RaceFuelEstimate.ForInputs"/>).
+/// plan's car and track, its race length and reserve, the lap time and fuel per lap as typed, and
+/// the race's rules: a tank limit and the share of virtual energy allowed (null: none, the full
+/// 100 %). A null figure means nothing was typed (empty, or still the pre-fill), and the lap history
+/// stands in (<see cref="RaceFuelEstimate.ForInputs"/>).
 /// The host builds it inside <see cref="PlanLimits"/>.
 /// </summary>
 public sealed record PlanFuelInputs(
@@ -104,7 +122,9 @@ public sealed record PlanFuelInputs(
     double RaceLengthValue,
     int FuelReserveLaps,
     double? AvgLapTimeSeconds,
-    double? FuelPerLapLiters);
+    double? FuelPerLapLiters,
+    double? TankLimitLiters = null,
+    int? VirtualEnergyPercent = null);
 
 /// <summary>
 /// The calculator's answer: what the lap history says about the context, which the dialogs
@@ -114,7 +134,8 @@ public sealed record PlanFuelPreview(FuelHistoryFigures History, RaceFuelEstimat
 
 /// <summary>
 /// The race's fuel (#50, #9): its length in laps, the lap time and fuel per lap it rests on, the
-/// litres to finish with the plan's reserve on top, and those litres per stint. Built on the host
+/// litres to finish with the plan's reserve on top, those litres per stint, and the virtual energy a
+/// lap uses where the car has it (from the driver's laps, the game's 0–1 share). Built on the host
 /// for every plan; the Race card only renders it. Anything that cannot be worked out is null rather
 /// than a guess: a garbage lap count would quietly become a garbage fuel figure.
 /// </summary>
@@ -125,7 +146,8 @@ public sealed record RaceFuelEstimate(
     int ReserveLaps,
     double? TotalLiters,
     double? TankLiters,
-    RaceStints? Stints)
+    RaceStints? Stints,
+    EstimateFigure? EnergyPerLap = null)
 {
     /// <summary>
     /// The most laps an estimate is worked out for. Past it the figures it rests on are junk (a
@@ -182,7 +204,9 @@ public sealed record RaceFuelEstimate(
             Typed(plan.AvgLapTimeSeconds) ?? FromHistory(history.LapTimeSeconds, history.LapTimeLaps),
             Typed(plan.FuelPerLapLiters) ?? FromHistory(history.FuelPerLapLiters, history.FuelLaps),
             plan.FuelReserveLaps,
-            history.TankLiters ?? liveTankLiters);
+            history.TankLiters ?? liveTankLiters,
+            new RaceRules(plan.TankLimitLiters, plan.VirtualEnergyPercent),
+            FromHistory(history.EnergyPerLap, history.EnergyLaps));
     }
 
     /// <summary>
@@ -201,7 +225,27 @@ public sealed record RaceFuelEstimate(
             Typed(inputs.AvgLapTimeSeconds) ?? FromHistory(history.LapTimeSeconds, history.LapTimeLaps),
             Typed(inputs.FuelPerLapLiters) ?? FromHistory(history.FuelPerLapLiters, history.FuelLaps),
             inputs.FuelReserveLaps,
-            history.TankLiters ?? liveTankLiters);
+            history.TankLiters ?? liveTankLiters,
+            new RaceRules(inputs.TankLimitLiters, inputs.VirtualEnergyPercent),
+            FromHistory(history.EnergyPerLap, history.EnergyLaps));
+    }
+
+    /// <summary>A race's own limits on a stint: a tank limit in litres and the virtual energy share in percent; null where it sets none.</summary>
+    private sealed record RaceRules(double? TankLimitLiters, int? VirtualEnergyPercent);
+
+    /// <summary>
+    /// The tank a stint runs on: the car's, held to the race's limit, or the limit alone while the
+    /// car's tank is not known (the limit is what the car may carry either way).
+    /// </summary>
+    private static double? StintTank(double? carTank, double? limit)
+    {
+        double? car = carTank is { } liters && double.IsFinite(liters) && liters > 0 ? liters : null;
+        double? cap = limit is { } capped && double.IsFinite(capped) && capped > 0 ? capped : null;
+        return (car, cap) switch
+        {
+            ({ } full, { } held) => Math.Min(full, held),
+            _ => car ?? cap,
+        };
     }
 
     private static RaceFuelEstimate Build(
@@ -210,10 +254,18 @@ public sealed record RaceFuelEstimate(
         EstimateFigure? lapTime,
         EstimateFigure? fuelPerLap,
         int reserveLaps,
-        double? tank)
+        double? tank,
+        RaceRules rules,
+        EstimateFigure? energyPerLap)
     {
         int reserve = Math.Clamp(reserveLaps, 0, SessionPlannerSettings.MaxFuelReserveLaps);
-        double? tankLiters = tank is { } liters && double.IsFinite(liters) && liters > 0 ? liters : null;
+        double? tankLiters = StintTank(tank, rules.TankLimitLiters);
+        // The share of a full charge a stint may use, and so how many laps it lasts on energy.
+        double energyShare = Math.Clamp(rules.VirtualEnergyPercent ?? 100, 1, 100) / 100.0;
+        int? energyLapsPerStint = energyPerLap is { Value: > 0 } perLapEnergy
+            // A hair of tolerance: 1 / 0.04 must be 25 laps, not 24.999… rounded down to 24.
+            ? (int)Math.Clamp(Math.Floor((energyShare / perLapEnergy.Value) + 1e-9), 1, int.MaxValue)
+            : null;
 
         double? raceLaps = format switch
         {
@@ -224,11 +276,11 @@ public sealed record RaceFuelEstimate(
         int? laps = raceLaps is { } count && count <= MaxLaps ? (int)count : null;
 
         double? total = laps is { } totalLaps && fuelPerLap is not null ? (totalLaps + reserve) * fuelPerLap.Value : null;
-        RaceStints? stints = laps is { } stintRaceLaps && fuelPerLap is not null && tankLiters is { } fullTank
-            ? CutIntoStints(stintRaceLaps + reserve, fuelPerLap.Value, fullTank)
+        RaceStints? stints = laps is { } stintRaceLaps && fuelPerLap is not null && (tankLiters is not null || energyLapsPerStint is not null)
+            ? CutIntoStints(stintRaceLaps + reserve, fuelPerLap.Value, tankLiters, energyLapsPerStint)
             : null;
 
-        return new RaceFuelEstimate(laps, lapTime, fuelPerLap, reserve, total, tankLiters, stints);
+        return new RaceFuelEstimate(laps, lapTime, fuelPerLap, reserve, total, tankLiters, stints, energyPerLap);
     }
 
     private static EstimateFigure? FromHistory(double? value, int laps) =>
@@ -244,11 +296,21 @@ public sealed record RaceFuelEstimate(
     private static EstimateFigure? Typed(double? value) =>
         TypedValue(value) is { } typed ? new EstimateFigure(typed, EstimateSource.Plan, 0) : null;
 
-    /// <summary>Null past <see cref="MaxStints"/>: a list that long only describes figures that are wrong.</summary>
-    private static RaceStints? CutIntoStints(int fuelLaps, double perLap, double tank)
+    /// <summary>
+    /// The race cut where the tank or the energy share runs out first (either may be unknown, not
+    /// both). Null past <see cref="MaxStints"/>: a list that long only describes figures that are wrong.
+    /// </summary>
+    private static RaceStints? CutIntoStints(int fuelLaps, double perLap, double? tank, int? energyLaps)
     {
         // A tank that cannot hold a whole lap still runs a lap per stop rather than none.
-        int perStint = (int)Math.Clamp(Math.Floor(tank / perLap), 1, int.MaxValue);
+        int? fuelLapsPerStint = tank is { } full ? (int)Math.Clamp(Math.Floor(full / perLap), 1, int.MaxValue) : null;
+        (int perStint, StintLimit limit) = (fuelLapsPerStint, energyLaps) switch
+        {
+            ({ } onFuel, { } onEnergy) when onEnergy < onFuel => (onEnergy, StintLimit.Energy),
+            ({ } onFuel, _) => (onFuel, StintLimit.Fuel),
+            (null, { } onEnergy) => (onEnergy, StintLimit.Energy),
+            _ => (int.MaxValue, StintLimit.Fuel),
+        };
         if (Math.Ceiling(fuelLaps / (double)perStint) > MaxStints)
         {
             return null;
@@ -260,6 +322,6 @@ public sealed record RaceFuelEstimate(
             liters.Add(Math.Min(perStint, left) * perLap);
         }
 
-        return new RaceStints(perStint, liters);
+        return new RaceStints(perStint, liters, limit);
     }
 }

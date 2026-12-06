@@ -1506,6 +1506,29 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
+    public void PlanCreate_KeepsTheRaceKindAndItsRulesAndAnUpdateCanLiftThem()
+    {
+        RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
+        try
+        {
+            Assert.True(
+                coordinator.Execute(Command("""{"type":"plan.create","track":"Fuji","kind":"Daily","tankLimitLiters":70,"virtualEnergyPercent":75}"""), out string error),
+                error);
+            SessionPlan plan = Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll());
+            Assert.Equal((PlanKind.Daily, 70.0, 75), (plan.Kind, plan.TankLimitLiters, plan.VirtualEnergyPercent));
+
+            // Sent as null, a rule is lifted; one not sent stays.
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.update","planId":"{{plan.Id}}","tankLimitLiters":null}"""), out error), error);
+            SessionPlan updated = Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll());
+            Assert.Equal(((double?)null, 75), (updated.TankLimitLiters, updated.VirtualEnergyPercent));
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
     public void PlanCreate_WithoutAReserve_TakesThePlannersDefault()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
@@ -1587,6 +1610,12 @@ public sealed class RuntimeCoordinatorTests
     [InlineData("""{"type":"plan.create","avgLapTimeSeconds":100000}""", "avgLapTimeSeconds")]
     [InlineData("""{"type":"plan.create","fuelPerLapLiters":0}""", "fuelPerLapLiters")]
     [InlineData("""{"type":"plan.create","fuelPerLapLiters":5000}""", "fuelPerLapLiters")]
+    [InlineData("""{"type":"plan.create","tankLimitLiters":0}""", "tankLimitLiters")]
+    [InlineData("""{"type":"plan.create","tankLimitLiters":1000}""", "tankLimitLiters")]
+    [InlineData("""{"type":"plan.create","virtualEnergyPercent":0}""", "virtualEnergyPercent")]
+    [InlineData("""{"type":"plan.create","virtualEnergyPercent":75.5}""", "virtualEnergyPercent")]
+    [InlineData("""{"type":"plan.create","kind":"daily"}""", "kind must be")]
+    [InlineData("""{"type":"plan.create","kind":"1"}""", "kind must be")]
     public void PlanCreate_RefusesFiguresNoRaceCouldHave(string json, string expected)
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
