@@ -260,6 +260,57 @@ public sealed class ResultsImportScanTests
     }
 
     [Fact]
+    public void StartupDoesNotOfferASessionRecordedIntoOneThatBeganHoursEarlier()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            // Sprint ran all day: a second race with the same car and track went into the session
+            // the first one opened, so the recorded session began hours before this archive.
+            ResultsImportLedger ledger = new(root);
+            CollectingLapHistoryStore corpus = new();
+            LapHistorySession recorded = RecordedRace();
+            recorded.StartedAt = Stamp.AddHours(-3);
+            recorded.EndedAt = Stamp.AddHours(1);
+            corpus.Save(recorded);
+            ResultsArchiveEntry entry = Entry("race.xml") with { LastWriteUtc = Stamp.AddMinutes(20) };
+
+            ResultsImportProposal proposal = new ResultsImportScanner(ledger, corpus).Scan(new FakeResultsImporter(entry));
+
+            Assert.True(proposal.IsEmpty);
+            Assert.True(ledger.WasImported(entry));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ARecordedSessionThatEndedBeforeTheArchiveBeganDoesNotSettleIt()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            ResultsImportLedger ledger = new(root);
+            CollectingLapHistoryStore corpus = new();
+            LapHistorySession earlier = RecordedRace();
+            earlier.StartedAt = Stamp.AddHours(-3);
+            earlier.EndedAt = Stamp.AddHours(-2);
+            corpus.Save(earlier);
+            ResultsArchiveEntry entry = Entry("race.xml") with { LastWriteUtc = Stamp.AddMinutes(20) };
+
+            ResultsImportProposal proposal = new ResultsImportScanner(ledger, corpus).Scan(new FakeResultsImporter(entry));
+
+            Assert.False(proposal.IsEmpty, "the same lap time hours earlier is another session");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ARecordedSessionWithADifferentLapTimeDoesNotSettleTheArchive()
     {
         string root = TestEnv.NewTempDataRoot();
