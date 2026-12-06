@@ -268,8 +268,11 @@ unknown data.
 
 ## Deliberately open
 
-- Practice programs (`PACE`, `QUALI`) — only the corpus tags are settled.
+- Practice programs (`PACE`, `QUALI`) — only the corpus tags are settled. Which practice laps a plan's
+  targets draw on is settled per kind: every practice lap with the car at the track for a daily or
+  weekly race; for a special event or a custom race a choice between those and only the practice the
+  plan itself recorded (with programs as the preparation), not built yet.
 - Setup variant lineage — parent links, diff presentation, naming.
-- Online detection (#102), stint-lap targets, energy-limited stints.
+- Online detection (#102), stint-lap targets.
 - Declarative dash condition rules (#159) and a `lap_summary` alert.
 - LMU weekly schedule feed — see [lmu-schedule-feed.md](lmu-schedule-feed.md).
