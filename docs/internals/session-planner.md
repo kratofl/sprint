@@ -204,7 +204,8 @@ setting changes on the next poll.
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
   `fuel_target` is a signed delta, never the burn itself — a target that follows the burn can never
-  be missed: the last lap against `target.fuelPerLapLiters` (the plan's, or the engineer's), in a race
+  be missed: the last lap against `target.fuelPerLapLiters` (the engineer's, the plan's, or without a
+  plan your usual fuel per lap for that car and track, like the delta's fastest lap), in a race
   as anywhere ("+0.74 L/lap"). It was once the litres to spare at the flag over the stops LMU's
   strategy plans, a full tank each; a race reporting dozens of stops showed thousands of litres, and
   the driver reads a per-lap figure (2026-12-06).

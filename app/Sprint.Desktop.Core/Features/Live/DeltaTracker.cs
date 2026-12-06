@@ -57,9 +57,10 @@ public sealed record DeltaReference
 /// <para><b>Reference total.</b> On the boundary frame the adapter has already
 /// reseeded <see cref="LapState.CurrentLapTime"/> to the <em>new</em> lap's small
 /// starting value, so the completed lap's total is taken from
-/// <see cref="LapState.LastLapTime"/> (authoritative on the boundary frame) and only
-/// falls back to the maximum CurrentLapTime observed during the lap. The in-progress
-/// trace is finalized <em>before</em> the boundary frame's sample is appended.</para>
+/// <see cref="LapState.LastLapTime"/>, which comes with the slower scoring block: the lap
+/// waits up to a second for the game's new time, and a lap the game gave none, such as an
+/// out lap, is never adopted. The in-progress trace is finished <em>before</em> the
+/// boundary frame's sample is appended.</para>
 /// </remarks>
 public sealed class DeltaTracker
 {
@@ -70,6 +71,10 @@ public sealed class DeltaTracker
     private const int CompleteMinSamples = 8;
     private const double PosEpsilon = 1e-6;       // strictly-ascending guard for interpolation
     private const double WrapJumpThreshold = 0.5; // a backward position jump beyond this = a start/finish crossing, not jitter
+
+    // How far apart the line and the lap's time may arrive, as LapHistoryRecorder allows: the lap
+    // number comes with telemetry, the lap time with the slower scoring block.
+    private static readonly TimeSpan CrossingSkew = TimeSpan.FromSeconds(1);
 
     private readonly List<(double Pos, double Time)> _current = new();
 
@@ -87,10 +92,13 @@ public sealed class DeltaTracker
     // In-progress lap accumulation.
     private bool _haveLap;
     private int _lapNumber;
-    private double _maxTime;     // max CurrentLapTime seen this lap (fallback total)
-    private bool _lapValid;      // latched false if any frame this lap was invalid
     private double _prevPos;     // previous frame's track position (line-crossing detection)
     private double _lastDelta;   // last computed delta, held through a region desync at the line
+
+    // A lap finished at the line that counted, waiting for the game's time for it.
+    private PendingLap? _pending;
+    private double? _lapTimeSeen;           // LastLapTime on the previous in-car frame
+    private DateTimeOffset? _lapTimeChangedAt; // when the game last reported a new lap time
 
     // Continuity tracking for hard resets (session/track change, teleport).
     private string _track = "";
@@ -144,6 +152,7 @@ public sealed class DeltaTracker
         this._inCar = true;
         this._track = frame.Session.Track;
         this._session = frame.Session.SessionType;
+        this.ObserveLapTime(frame);
 
         double pos = Math.Clamp(lap.TrackPosition, 0.0, 1.0);
 
@@ -162,22 +171,19 @@ public sealed class DeltaTracker
         }
         else if (lapAdvanced)
         {
-            // Lap boundary: finalize the just-completed lap BEFORE recording the new
+            // Lap boundary: finish the just-completed lap BEFORE recording the new
             // lap's first sample (CurrentLapTime is already reseeded on this frame).
-            this.FinalizeLap(lap.LastLapTime);
+            this._pending = this.FinishedLap(lap.LastLapValid, frame.Timestamp);
             this.BeginLap(lap.CurrentLap);
         }
+
+        this.SettlePendingLap(frame);
 
         // Accumulate the in-progress lap. Append only on strictly-forward progress so
         // the reference stays a function of position (no duplicate/again-backwards pos).
         // A trace never starts past CompleteStartMax: such a lap could not be adopted
         // anyway, and it keeps the old lap's ~0.99 position — still showing after the lap
         // number has ticked over — from seeding a trace that rejects the whole new lap.
-        this._maxTime = Math.Max(this._maxTime, NonNegative(lap.CurrentLapTime));
-        if (!lap.IsValid)
-        {
-            this._lapValid = false;
-        }
 
         bool startsTrace = this._current.Count == 0 && pos <= CompleteStartMax;
         if (startsTrace || (this._current.Count > 0 && pos > this._current[^1].Pos + PosEpsilon))
@@ -280,50 +286,77 @@ public sealed class DeltaTracker
         this._haveLap = true;
         this._lapNumber = lapNumber;
         this._current.Clear();
-        this._maxTime = 0;
-        this._lapValid = true;
     }
 
-    private void FinalizeLap(double lastLapTime)
+    /// <summary>
+    /// The lap just finished, to wait for its time, or null when it cannot become the reference:
+    /// its trace does not span the lap, or the game said at the line that it did not count
+    /// (<paramref name="lapValid"/>, as LapHistoryRecorder judges it). Not the frames on the way:
+    /// LMU reports a lap invalid for stretches of a clean lap, and latching that kept every lap out
+    /// and the target fixed.
+    /// </summary>
+    private PendingLap? FinishedLap(bool lapValid, DateTimeOffset crossedAt)
     {
-        if (this._manualReference || this._current.Count < CompleteMinSamples)
+        if (!lapValid
+            || this._current.Count < CompleteMinSamples
+            || this._current[0].Pos > CompleteStartMax
+            || this._current[^1].Pos < CompleteEndMin)
+        {
+            return null;
+        }
+
+        return new PendingLap(this._current.ToArray(), crossedAt);
+    }
+
+    /// <summary>Notes when the game reports a new lap time.</summary>
+    private void ObserveLapTime(TelemetryFrame frame)
+    {
+        double lapTime = frame.Lap.LastLapTime;
+        if (this._lapTimeSeen is { } seen && lapTime > 0 && lapTime != seen)
+        {
+            this._lapTimeChangedAt = frame.Timestamp;
+        }
+
+        this._lapTimeSeen = lapTime;
+    }
+
+    /// <summary>
+    /// Adopts the waiting lap once its time has arrived: a new time reported within
+    /// <see cref="CrossingSkew"/> of the line, before or after it, as LapHistoryRecorder files laps.
+    /// The crossing frame can still carry the lap before's time, which would pair this lap's trace
+    /// with another lap's time. A lap that gets no time in that window was not timed (an out lap)
+    /// and is dropped. Then only the first reference or a strictly faster lap is adopted.
+    /// </summary>
+    private void SettlePendingLap(TelemetryFrame frame)
+    {
+        if (this._pending is not { } pending)
         {
             return;
         }
 
-        if (!this._lapValid)
+        double lapTime = frame.Lap.LastLapTime;
+        bool timed = this._lapTimeChangedAt is { } changedAt && changedAt >= pending.CrossedAt - CrossingSkew && lapTime > 0;
+        if (timed)
         {
-            return;
+            this._pending = null;
+            this._lapTimeChangedAt = null;
+            if (!this._manualReference && (this._reference is null || lapTime < this._referenceTotal))
+            {
+                this._reference = pending.Trace;
+                this._referenceTotal = lapTime;
+            }
         }
-
-        // Require the trace to span (about) a whole lap.
-        if (this._current[0].Pos > CompleteStartMax || this._current[^1].Pos < CompleteEndMin)
+        else if (frame.Timestamp - pending.CrossedAt > CrossingSkew)
         {
-            return;
+            this._pending = null;
         }
-
-        double total = lastLapTime > 0 ? lastLapTime : this._maxTime;
-        if (total <= 0)
-        {
-            return;
-        }
-
-        // Adopt only the first reference, then only strictly-faster laps.
-        if (this._reference is not null && total >= this._referenceTotal)
-        {
-            return;
-        }
-
-        this._reference = this._current.ToArray();
-        this._referenceTotal = total;
     }
 
     private void EndStint()
     {
         this._haveLap = false;
         this._current.Clear();
-        this._maxTime = 0;
-        this._lapValid = true;
+        this._pending = null;
         this._prevPos = 0;
     }
 
@@ -386,4 +419,7 @@ public sealed class DeltaTracker
     private static double NonNegative(double value) => value > 0 ? value : 0;
 
     private static double Sanitize(double value) => double.IsFinite(value) ? value : 0;
+
+    /// <summary>A finished lap's trace, and when it crossed the line.</summary>
+    private sealed record PendingLap((double Pos, double Time)[] Trace, DateTimeOffset CrossedAt);
 }

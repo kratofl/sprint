@@ -18,10 +18,13 @@ public sealed class DeltaTrackerTests
         int lap,
         double lastLap = 0,
         bool valid = true,
+        bool lastValid = true,
         bool inCar = true,
         string track = "Spa",
-        SessionType session = SessionType.Race) => new()
+        SessionType session = SessionType.Race,
+        DateTimeOffset? at = null) => new()
         {
+            Timestamp = at ?? DateTimeOffset.UtcNow,
             Session = new SessionInfo { Track = track, SessionType = session, InCar = inCar },
             Lap = new LapState
             {
@@ -29,25 +32,27 @@ public sealed class DeltaTrackerTests
                 CurrentLapTime = lapTime,
                 CurrentLap = lap,
                 LastLapTime = lastLap,
-                IsValid = valid
+                IsValid = valid,
+                LastLapValid = lastValid
             }
         };
 
     // Drive a whole lap's worth of samples (positions strictly increasing 0→~1) at a
     // constant pace so CurrentLapTime == pos * pace, then return the tracker.
-    private static void DriveLap(DeltaTracker tracker, int lap, double pace, int samples = 20, bool valid = true)
+    private static void DriveLap(DeltaTracker tracker, int lap, double pace, int samples = 20, double lastLap = 0)
     {
         for (int i = 1; i <= samples; i++)
         {
             double pos = (double)i / (samples + 1); // never exactly 0 or 1
-            tracker.Augment(Frame(pos, pos * pace, lap, valid: valid));
+            tracker.Augment(Frame(pos, pos * pace, lap, lastLap));
         }
     }
 
     // Cross the start/finish line: the boundary frame carries the NEW lap number and
-    // the just-completed lap's authoritative LastLapTime, with CurrentLapTime reseeded.
-    private static TelemetryFrame Boundary(int newLap, double completedLapTime) =>
-        Frame(pos: 0.001, lapTime: 0.0, lap: newLap, lastLap: completedLapTime);
+    // the just-completed lap's authoritative LastLapTime and whether it counted, with
+    // CurrentLapTime reseeded.
+    private static TelemetryFrame Boundary(int newLap, double completedLapTime, bool counted = true) =>
+        Frame(pos: 0.001, lapTime: 0.0, lap: newLap, lastLap: completedLapTime, lastValid: counted);
 
     [Fact]
     public void No_reference_yet_leaves_the_frame_unchanged()
@@ -128,18 +133,57 @@ public sealed class DeltaTrackerTests
     {
         DeltaTracker tracker = new DeltaTracker();
 
-        // One frame of the lap reports invalid (track-limit cut) ⇒ the whole lap is
-        // disqualified, even though every other frame is valid.
-        for (int i = 1; i <= 20; i++)
-        {
-            double pos = (double)i / 21;
-            tracker.Augment(Frame(pos, pos * 100, lap: 1, valid: i != 10));
-        }
-
-        tracker.Augment(Boundary(newLap: 2, completedLapTime: 100));
+        // The game says at the line that the lap did not count (track limits).
+        DriveLap(tracker, lap: 1, pace: 100);
+        tracker.Augment(Boundary(newLap: 2, completedLapTime: 100, counted: false));
 
         // No reference adopted ⇒ delta stays 0.
         Assert.Equal(0, tracker.Augment(Frame(0.5, 55, 2)).Lap.Delta);
+    }
+
+    [Fact]
+    public void The_lap_waits_for_its_own_time_when_the_line_still_shows_the_lap_before()
+    {
+        DeltaTracker tracker = new DeltaTracker();
+        DriveLap(tracker, lap: 1, pace: 90);
+        tracker.Augment(Boundary(newLap: 2, completedLapTime: 90));
+        DriveLap(tracker, lap: 2, pace: 88, lastLap: 90);
+
+        // Scoring is slower than telemetry: the crossing frame still shows lap 1's 90.
+        DateTimeOffset line = DateTimeOffset.UtcNow;
+        tracker.Augment(Frame(0.001, 0.0, lap: 3, lastLap: 90, at: line));
+        tracker.Augment(Frame(0.002, 0.1, lap: 3, lastLap: 88, at: line.AddMilliseconds(200)));
+
+        Assert.Equal(88, tracker.Augment(Frame(0.5, 45, 3, lastLap: 88)).Lap.TargetLapTime, precision: 6);
+    }
+
+    [Fact]
+    public void An_out_lap_is_dropped_and_the_first_timed_lap_after_it_adopted()
+    {
+        DeltaTracker tracker = new DeltaTracker();
+        DateTimeOffset start = DateTimeOffset.UtcNow;
+
+        // The out lap gets no time: nothing new arrives within a second of the line.
+        DriveLap(tracker, lap: 1, pace: 80);
+        tracker.Augment(Frame(0.001, 0.0, lap: 2, at: start));
+        tracker.Augment(Frame(0.002, 0.1, lap: 2, at: start.AddSeconds(2)));
+        Assert.Equal(0, tracker.Augment(Frame(0.5, 45, 2)).Lap.TargetLapTime);
+
+        DriveLap(tracker, lap: 2, pace: 95);
+        tracker.Augment(Boundary(newLap: 3, completedLapTime: 95));
+        Assert.Equal(95, tracker.Augment(Frame(0.5, 45, 3, lastLap: 95)).Lap.TargetLapTime, precision: 6);
+    }
+
+    [Fact]
+    public void Lap_the_game_gave_no_time_is_not_adopted()
+    {
+        DeltaTracker tracker = new DeltaTracker();
+
+        // An out lap: the game shows no lap time for it at the line.
+        DriveLap(tracker, lap: 1, pace: 80);
+        tracker.Augment(Boundary(newLap: 2, completedLapTime: 0));
+
+        Assert.Equal(0, tracker.Augment(Frame(0.5, 55, 2)).Lap.TargetLapTime);
     }
 
     [Fact]
@@ -359,9 +403,20 @@ public sealed class DeltaTrackerTests
         // The session's first valid lap, a 90, takes over even though it is slower.
         Assert.Equal(90, tracker.Augment(Frame(0.5, 45, 2)).Lap.TargetLapTime, precision: 6);
 
+        // A lap the game reports invalid for a stretch but counts at the line is the session's
+        // own lap all the same: the faster 88 takes over (LMU does this on clean laps).
+        for (int i = 1; i <= 20; i++)
+        {
+            double pos = (double)i / 21;
+            tracker.Augment(Frame(pos, pos * 88, lap: 2, valid: i is < 8 or > 9));
+        }
+
+        tracker.Augment(Boundary(newLap: 3, completedLapTime: 88));
+        Assert.Equal(88, tracker.Augment(Frame(0.5, 45, 3)).Lap.TargetLapTime, precision: 6);
+
         // Set to "your fastest", the 85 stays whatever the session drives.
         tracker.SetPlanReference(PlanCurve(pace: 85));
-        Assert.Equal(85, tracker.Augment(Frame(0.5, 45, 2)).Lap.TargetLapTime, precision: 6);
+        Assert.Equal(85, tracker.Augment(Frame(0.5, 45, 3)).Lap.TargetLapTime, precision: 6);
     }
 
     [Fact]

@@ -230,6 +230,19 @@ public sealed class PlanTargetDeliveryTests
     }
 
     [Fact]
+    public void Without_a_plan_the_fuel_target_is_the_laps_figure_for_what_is_driven()
+    {
+        PlanTargetDelivery delivery = new PlanTargetDelivery(
+            () => null,
+            Corpus(),
+            new FixedFuelHistory(new FuelHistoryFigures(null, 0, 3.6, 9, null)));
+
+        delivery.Observe(RaceFrame(lap: 1));
+
+        Assert.Equal(3.6, delivery.Targets.FuelPerLapLiters);
+    }
+
+    [Fact]
     public void A_typed_fuel_per_lap_wins_over_the_laps()
     {
         PlanTargetDelivery delivery = new PlanTargetDelivery(

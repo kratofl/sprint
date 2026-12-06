@@ -23,6 +23,8 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 /// lap. Laps are saved as they are completed, so a faster one takes over from the next line. By
 /// default (<paramref name="untilSessionBest"/>, the driver's <c>DeltaBaseline</c>) that lap only
 /// stands in until the session has a valid lap of its own; then the session's fastest takes over.
+/// Without a plan the fuel target is likewise your usual fuel per lap there, the median the
+/// planner's Race card would show for that car and track.
 /// </para>
 /// <para>
 /// <b>The engineer's targets win over the plan's.</b> A target lap time the engineer sent over
@@ -57,9 +59,10 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 /// first line after a resolve has found it.
 /// </param>
 /// <param name="fuelHistory">
-/// Where a plan that leaves its fuel per lap to the driver's laps gets the figure from; without
-/// it such a plan has no fuel target. Read through <see cref="IFuelHistorySource.Cached"/> only,
-/// which the state poll keeps warm by asking for every plan's race fuel. A cold cache at the line
+/// Where a plan that leaves its fuel per lap to the driver's laps, or a session without a plan,
+/// gets the figure from; without it neither has a fuel target. Read through
+/// <see cref="IFuelHistorySource.Cached"/> only, which the state poll keeps warm by asking for every
+/// plan's race fuel and <see cref="ResolveReferences"/> for the car and track being driven. A cold cache at the line
 /// (the host just started, or a car or track no poll has asked about yet) means no fuel target yet: it fills in at the
 /// next line after a poll has worked the figure out, as does a median a new lap moved.
 /// </param>
@@ -189,7 +192,7 @@ public sealed class PlanTargetDelivery(
         this.Targets = new DashTargets
         {
             LapTimeSeconds = this._engineerTarget() ?? target?.LapTimeSeconds,
-            FuelPerLapLiters = this._engineerFuel() ?? (aim is null ? null : this.FuelPerLapFor(aim)),
+            FuelPerLapLiters = this._engineerFuel() ?? (aim is null ? this.DrivenFuelPerLap(frame.Session) : this.FuelPerLapFor(aim)),
         };
         this.Reference = this.ReferenceFor(target, frame.Session);
     }
@@ -200,6 +203,15 @@ public sealed class PlanTargetDelivery(
     private double? FuelPerLapFor(Aim aim) =>
         RaceFuelEstimate.TypedValue(aim.FuelPerLapLiters)
         ?? this._fuelHistory.Cached(aim.Context)?.FuelPerLapLiters;
+
+    // Without a plan: the laps' median for the car and track being driven, as cached by
+    // ResolveReferences; the telemetry loop never reads the corpus itself.
+    private double? DrivenFuelPerLap(SessionInfo session) =>
+        this._driving is { } driving && SameContext(driving, session)
+            ? this._fuelHistory.Cached(FuelContext(driving))?.FuelPerLapLiters
+            : null;
+
+    private static PlanContext FuelContext(LapHistoryContext driving) => new(driving.Game, driving.CarModel, driving.TrackCourse);
 
     /// <summary>
     /// Finds the reference curve of each lap the active plan targets (qualifying and race) in the
@@ -224,6 +236,12 @@ public sealed class PlanTargetDelivery(
 
             IReadOnlyList<LapHistorySession> corpus = this._history.LoadAll();
             this._fastest = this._driving is { } driving ? Fastest(corpus, driving) : null;
+            if (this._driving is { } drivenHere)
+            {
+                // Keeps the no-plan fuel target's figure warm (DrivenFuelPerLap).
+                this._fuelHistory.ForRace(FuelContext(drivenHere));
+            }
+
             if (wanted.Count == 0)
             {
                 this._curves = NoCurves;
