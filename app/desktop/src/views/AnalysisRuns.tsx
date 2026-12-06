@@ -7,7 +7,7 @@ import { runTimesPlot, tickLabel } from './AnalysisPlot'
 import { CarName, TrackName } from './CarBadges'
 import { TyreSet } from './TyreMark'
 import { setupDifferences, type SetupSheet } from './SetupsDomain'
-import { useSetupSheets } from './useSetups'
+import { useSetupSheets, type SheetState } from './useSetups'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 
 /**
@@ -16,6 +16,9 @@ import { MenuLayer, type MenuAnchor } from '../shell/Menu'
  * every run of the session on one chart and in one table; Compare runs puts chosen runs — from any
  * of your sessions with this car here — side by side, with what differs between their setups.
  */
+
+/** A sheet once read; null while loading or when it could not be. */
+const sheetOf = (state: SheetState): SetupSheet | null => (state.kind === 'ready' ? state.sheet : null)
 
 /** How many runs get a colour of their own; later ones are grey. */
 const TONES = 4
@@ -197,7 +200,7 @@ export function RunsCard({
   const ordered = [...runs].sort((a, b) => a.number - b.number)
   const setups = ordered.map(runSetupOf)
   const sheets = useSetupSheets(setups.map((setup) => (setup ? { id: setup.setupId, version: setup.snapshotId } : null)))
-  const sides = ordered.map((run, index) => ({ setup: setups[index], readings: sheets[index]?.readings ?? null, settings: run.startSettings }))
+  const sides = ordered.map((run, index) => ({ setup: setups[index], readings: sheetOf(sheets[index])?.readings ?? null, settings: run.startSettings }))
   const series = ordered
     .map((run, index) => ({ run, tone: runTone(index) }))
     .filter(({ run }) => !hidden.has(runKey(run)))
@@ -254,7 +257,7 @@ export function RunsCard({
               <span className="analysis-num tabular">{formatDropOff(run.pace.dropOffSecondsPerLap)}</span>
               <span className="analysis-num tabular">{fuelText(run.pace.fuelPerLapLiters)}</span>
               <span className="analysis-runs-changes">
-                <RunChanges step={runStep(index > 0 ? sides[index - 1] : null, sides[index])} run={run} before={before} sheet={sheets[index]} />
+                <RunChanges step={runStep(index > 0 ? sides[index - 1] : null, sides[index])} run={run} before={before} sheet={sheetOf(sheets[index])} />
               </span>
             </div>
           )
@@ -301,8 +304,11 @@ export function CompareRunsPage({
   onRemove: (key: string) => void
 }) {
   const sheets = useSetupSheets(runs.map((run) => runSetupOf(run)).map((setup) => (setup ? { id: setup.setupId, version: setup.snapshotId } : null)))
-  const differences = setupDifferences(sheets.map((sheet) => sheet?.readings ?? null))
+  const differences = setupDifferences(sheets.map((sheet) => sheetOf(sheet)?.readings ?? null))
   const withSetup = runs.filter((run) => runSetupOf(run) !== null).length
+  const reading = sheets.some((sheet) => sheet.kind === 'loading')
+  // Runs with a setup Sprint could not read (its stored version is gone): never "the same setup".
+  const unread = runs.filter((run, index) => runSetupOf(run) !== null && sheets[index].kind === 'missing').map((run) => runName(run))
   const fastest = fastestPace(runs)
   const series = runs.map((run, index) => ({ key: runKey(run), tone: runTone(index), laps: runLapsOf(run, laps), counted: run.pace.countedLaps }))
   const best = (value: (run: CorpusRun) => number | null): number => {
@@ -391,8 +397,10 @@ export function CompareRunsPage({
           </div>
           {withSetup < 2 ? (
             <p className="list-card-empty">Put a setup on each run (in the session’s laps) to see what changed between them.</p>
+          ) : reading ? (
+            <p className="list-card-empty">Reading the setups…</p>
           ) : differences.length === 0 ? (
-            <p className="list-card-empty">These runs were driven on the same setup.</p>
+            <p className="list-card-empty">{unread.length > 0 ? `The setup of ${unread.join(', ')} could not be read.` : 'These runs were driven on the same setup.'}</p>
           ) : (
             <div role="table" aria-label="Setup differences">
               <div role="row" className="setups-compare-row setups-table-head analysis-setup-differences" style={{ gridTemplateColumns: `minmax(0, 1.2fr) repeat(${runs.length}, minmax(0, 1fr))` }}>

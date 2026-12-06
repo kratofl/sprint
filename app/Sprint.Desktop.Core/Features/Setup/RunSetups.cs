@@ -25,7 +25,7 @@ public sealed record RunSetup(
 /// Which setup each run was driven with, per lap-history session and outing
 /// (<see cref="SessionPlanning.LapHistoryRecord.Outing"/>; 0 for laps without one). Only ever
 /// what the driver picked: the game does not say which setup is loaded. Analysis shows a guess
-/// beside a run nobody put one on (<see cref="SetupLibrary.Guess"/>), but never keeps it here.
+/// beside a run nobody put one on (<see cref="SetupLibrary.TryGuess"/>), but never keeps it here.
 /// <para>
 /// Kept apart from the session files on purpose: the recorder rewrites the session it is filling
 /// on every lap from its own copy, which would drop a setup picked while that session is still

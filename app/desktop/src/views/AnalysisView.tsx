@@ -15,7 +15,7 @@ import { AnalysisBrowse } from './AnalysisBrowse'
 import { SharedList } from './AnalysisSessionList'
 import { useLapFileImport } from './LapImportDialog'
 import { LapList, LapTimesCard, SessionStrip, SessionSwitcher } from './AnalysisSessionPage'
-import { AddRunButton, CompareRunsPage, RunsCard } from './AnalysisRuns'
+import { AddRunButton, CompareRunsPage, MAX_COMPARED_RUNS, RunsCard } from './AnalysisRuns'
 import type { LapOrder } from './AnalysisSessionPage'
 import { sessionsAlike, sessionsIn } from './AnalysisSessions'
 import type { ListScope } from './AnalysisSessions'
@@ -225,7 +225,7 @@ export function AnalysisView({
           </>
         )}
         {page === 'session' && knowsRuns && (
-          <button type="button" className="button" disabled={shownRuns.length < 2} title={shownRuns.length < 2 ? 'Put two runs or more on the Runs chart' : undefined} onClick={() => setComparedRuns(shownRuns.map(runKey))}>
+          <button type="button" className="button" disabled={shownRuns.length < 2} title={shownRuns.length < 2 ? 'Put two runs or more on the Runs chart' : shownRuns.length > MAX_COMPARED_RUNS ? `Compares the first ${MAX_COMPARED_RUNS} runs on the chart` : undefined} onClick={() => setComparedRuns(shownRuns.slice(0, MAX_COMPARED_RUNS).map(runKey))}>
             <GitCompareArrows /> Compare runs
           </button>
         )}

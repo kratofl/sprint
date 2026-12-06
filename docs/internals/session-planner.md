@@ -240,7 +240,7 @@ setting changes on the next poll.
   moved, and keeps every new content as a version. Capture dedupes by content digest.
 - Which setup was driven is never recorded as a guess: shared memory does not say (it does name the
   tyre compounds, which every lap records), so the driver puts a setup on a **run** in Analysis.
-  Until they do, Analysis *shows* a guess beside the run (`SetupLibrary.Guess`: the version saved
+  Until they do, Analysis *shows* a guess beside the run (`SetupLibrary.TryGuess`: the version saved
   last before the run for this car at this circuit), drawn as one; it never reaches
   `run-setups.json` or the Setups pages' figures. The game's local web API (`localhost:6397`) would
   say, but it is not a published interface, so Sprint does not use it.

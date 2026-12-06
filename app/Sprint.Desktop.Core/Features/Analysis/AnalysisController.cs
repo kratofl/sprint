@@ -15,7 +15,7 @@ namespace Sprint.Desktop.Features.Analysis;
 /// <param name="Number">The run's place in the session, from 1, as the driver reads it.</param>
 /// <param name="StartedAt">When the run's first listed lap began; null when no lap says when it ended.</param>
 /// <param name="Setup">The setup the driver put on this run, or null when they have not.</param>
-/// <param name="Guess">Without <paramref name="Setup"/>, Sprint's guess at it (<see cref="SetupLibrary.Guess"/>) for the
+/// <param name="Guess">Without <paramref name="Setup"/>, Sprint's guess at it (<see cref="SetupLibrary.TryGuess"/>) for the
 /// driver to confirm or correct; null when the driver picked one or nothing was saved for this car here before.</param>
 /// <param name="Pace">How the run went over its laps that count (<see cref="RunPace"/>).</param>
 /// <param name="StartSettings">The in-car settings the car left the garage with, by trace channel
@@ -73,9 +73,11 @@ public sealed class AnalysisController
     /// </summary>
     private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, double>?> _startSettings = new(StringComparer.Ordinal);
 
-    /// <summary>The setup guesses, valid for one <see cref="SetupLibrary.Revision"/>: a look that found a save may change them.</summary>
-    private readonly ConcurrentDictionary<(string SessionId, int Outing, DateTimeOffset At), RunSetup?> _guesses = new();
-    private long _guessRevision = -1;
+    /// <summary>
+    /// The setup guesses, each with the <see cref="SetupLibrary.Revision"/> it was made at: a look
+    /// that found a save may change it, so an older one is made again, and kept meanwhile.
+    /// </summary>
+    private readonly ConcurrentDictionary<(string SessionId, int Outing, DateTimeOffset At), (long Revision, RunSetup? Guess)> _guesses = new();
 
     private LapCorpusFilter _filter;
     private CorpusSession? _session;
@@ -479,7 +481,10 @@ public sealed class AnalysisController
         ];
     }
 
-    /// <summary>Sprint's guess at a run's setup (<see cref="SetupLibrary.Guess"/>), kept until a look finds the game's setups changed.</summary>
+    /// <summary>
+    /// Sprint's guess at a run's setup (<see cref="SetupLibrary.TryGuess"/>), made again after a look
+    /// found the game's setups changed. While a look holds the library the last guess stands.
+    /// </summary>
     private RunSetup? GuessSetup(CorpusLap lap, int outing, DateTimeOffset at)
     {
         if (this._setups is not { } setups || lap.Context.CarModel is not { Length: > 0 } car || lap.Context.TrackCourse is not { Length: > 0 } track)
@@ -487,14 +492,22 @@ public sealed class AnalysisController
             return null;
         }
 
+        // Read before guessing: a look that lands meanwhile leaves this guess older than the library, so the next poll makes it again.
         long revision = setups.Revision;
-        if (Interlocked.Exchange(ref this._guessRevision, revision) != revision)
+        (string, int, DateTimeOffset) key = (lap.SessionId, outing, at);
+        bool known = this._guesses.TryGetValue(key, out (long Revision, RunSetup? Guess) kept);
+        if (known && kept.Revision == revision)
         {
-            this._guesses.Clear();
+            return kept.Guess;
         }
 
-        string circuit = GameTrackCatalog.CircuitId(lap.Context.Game, track);
-        return this._guesses.GetOrAdd((lap.SessionId, outing, at), _ => setups.Guess(car, circuit, at));
+        if (!setups.TryGuess(car, GameTrackCatalog.CircuitId(lap.Context.Game, track), at, out RunSetup? guess))
+        {
+            return known ? kept.Guess : null;
+        }
+
+        this._guesses[key] = (revision, guess);
+        return guess;
     }
 
     /// <summary>

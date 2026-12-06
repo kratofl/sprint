@@ -314,16 +314,23 @@ public sealed class SetupLibrary
     /// the game wrote last before then, since a driver saves before driving and the game reads the
     /// file when the car leaves the garage. Null when no setup for them was saved before.
     /// <para>
-    /// Reads only what the last look found, without looking again: the app's state asks for it.
+    /// The app's state asks for it on every poll, so this never waits: it reads only what the last
+    /// look found, and false (with no guess) means a look holds the library right now; ask again later.
     /// </para>
     /// </summary>
-    public RunSetup? Guess(string carName, string circuitId, DateTimeOffset at)
+    public bool TryGuess(string carName, string circuitId, DateTimeOffset at, out RunSetup? guess)
     {
-        lock (this._gate)
+        guess = null;
+        if (!this._gate.TryEnter())
+        {
+            return false;
+        }
+
+        try
         {
             if (this._provider.Setups is not { } repository)
             {
-                return null;
+                return true;
             }
 
             if (this._versions is null)
@@ -347,7 +354,12 @@ public sealed class SetupLibrary
                 }
             }
 
-            return latest is { } guess ? new RunSetup(guess.Version.Id, guess.Name, guess.Id) : null;
+            guess = latest is { } best ? new RunSetup(best.Version.Id, best.Name, best.Id) : null;
+            return true;
+        }
+        finally
+        {
+            this._gate.Exit();
         }
     }
 
