@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BarChart3, Download, FolderOpen, X } from 'lucide-react'
+import { BarChart3, Download, FolderOpen, GitCompareArrows, X } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { LapExportResult, SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
@@ -7,7 +7,7 @@ import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
 import { viewLabel } from '../shell/nav'
 import { usePageUp } from '../shell/pageUp'
-import { EMPTY_ANALYSIS_STATE, buildAnalysisSelectSession, buildSetRunSetup, parseAnalysisState } from './AnalysisDomain'
+import { EMPTY_ANALYSIS_STATE, buildAnalysisSelectSession, buildSetRunSetup, parseAnalysisState, runKey } from './AnalysisDomain'
 import type { AnalysisState, CorpusLap, LapFileNotice } from './AnalysisDomain'
 import { DEFAULT_LAP_LAYOUT, parseLapLayout } from './AnalysisLapLayout'
 import { LapPage, lapTitle, useStoredLapLayout } from './AnalysisLapPage'
@@ -15,6 +15,7 @@ import { AnalysisBrowse } from './AnalysisBrowse'
 import { SharedList } from './AnalysisSessionList'
 import { useLapFileImport } from './LapImportDialog'
 import { LapList, LapTimesCard, SessionStrip, SessionSwitcher } from './AnalysisSessionPage'
+import { AddRunButton, CompareRunsPage, RunsCard } from './AnalysisRuns'
 import type { LapOrder } from './AnalysisSessionPage'
 import { sessionsAlike, sessionsIn } from './AnalysisSessions'
 import type { ListScope } from './AnalysisSessions'
@@ -29,14 +30,15 @@ import './AnalysisView.css'
 /**
  * Analysis: the laps Sprint recorded, imported or was sent, over three pages. The list (pick a
  * car, then its sessions by circuit, AnalysisBrowse.tsx; or — Mine | Shared, in the header — the
- * laps others shared with you, AnalysisSessionList.tsx), one session (its lap times and its laps by run,
- * AnalysisSessionPage.tsx), and one lap on its own (the track map and its channels,
- * AnalysisLapPage.tsx), where comparing with another lap is the driver's choice. Any lap with a
- * line can also become On track's training target or be saved as a lap file.
+ * laps others shared with you, AnalysisSessionList.tsx), one session (its runs and its laps by run,
+ * AnalysisSessionPage.tsx, AnalysisRuns.tsx), and one lap on its own (the track map and its channels,
+ * AnalysisLapPage.tsx), where comparing with another lap is the driver's choice. From a session,
+ * Compare runs puts runs side by side (AnalysisRuns.tsx). Any lap with a line can also become On
+ * track's training target or be saved as a lap file.
  *
  * Which session is open is host state (`analysis.selectSession`, so the Overview can open one);
- * the open lap, the lap compared with, the list shown, the lap order and the list's filters are
- * local, and the lap page's arrangement is kept per viewer (`useStoredLapLayout`). The host sends
+ * the open lap, the lap compared with, the runs on the Runs chart and the runs compared, the list
+ * shown, the lap order and the list's filters are local, and the lap page's arrangement is kept per viewer (`useStoredLapLayout`). The host sends
  * every session live (`state.analysis.sessions`), so the list needs no refresh.
  */
 /**
@@ -78,6 +80,9 @@ export function AnalysisView({
 
   const [openLap, setOpenLap] = useState<LapKey | null>(null)
   const [compare, setCompare] = useState<CompareChoice>(FASTEST)
+  // The session's runs taken off the Runs chart, and the runs Compare runs shows (null: not open), by `runKey`.
+  const [hiddenRuns, setHiddenRuns] = useState<ReadonlySet<string>>(new Set())
+  const [comparedRuns, setComparedRuns] = useState<string[] | null>(null)
   const [scope, setScope] = useState<ListScope>('mine')
   const [order, setOrder] = useState<LapOrder>('LapNumber')
   const [layout, setLayout] = useStoredLapLayout(parseLapLayout, DEFAULT_LAP_LAYOUT)
@@ -110,6 +115,8 @@ export function AnalysisView({
   }
   const openSession = (sessionId: string | null) => {
     closeLap()
+    setHiddenRuns(new Set())
+    setComparedRuns(null)
     void runAction(buildAnalysisSelectSession(sessionId))
   }
 
@@ -119,6 +126,8 @@ export function AnalysisView({
     if (!focusSessionId) return
     setOpenLap(null)
     setCompare(FASTEST)
+    setHiddenRuns(new Set())
+    setComparedRuns(null)
     send(buildAnalysisSelectSession(focusSessionId)).catch((error: unknown) =>
       setActionError(error instanceof Error ? error.message : 'That session could not be opened.'),
     )
@@ -130,10 +139,26 @@ export function AnalysisView({
   const yourBest = courseLaps.find((lap) => !lap.sharedFrom) ?? null
   const lap = session && openLap ? (analysis.laps.find((candidate) => sameLap(candidate, openLap)) ?? null) : null
   const other = lap ? comparedWith(compare, lap, drawable) : null
-  const page = session === null ? 'list' : lap ? 'lap' : 'session'
+  const page = session === null ? 'list' : lap ? 'lap' : comparedRuns !== null ? 'runs' : 'session'
   const sharedCount = sessionsIn(analysis.sessions, 'shared').length
+  // A session knows its runs when its laps came with them (not imported, not recorded before runs were).
+  const knowsRuns = analysis.runs.some((run) => run.outing !== 0)
+  const shownRuns = [...analysis.runs].sort((a, b) => a.number - b.number).filter((run) => !hiddenRuns.has(runKey(run)))
+  const compared = (comparedRuns ?? []).flatMap((key) => analysis.courseRuns.filter((run) => runKey(run) === key))
+  const toggleRun = (key: string) =>
+    setHiddenRuns((hidden) => {
+      const next = new Set(hidden)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  const removeCompared = (key: string) => {
+    const left = (comparedRuns ?? []).filter((candidate) => candidate !== key)
+    setComparedRuns(left.length > 0 ? left : null)
+  }
 
-  usePageUp(page === 'list' ? null : page === 'lap' ? (session?.label ?? 'Session') : 'All sessions', () => (page === 'lap' ? closeLap() : openSession(null)))
+  usePageUp(page === 'list' ? null : page === 'lap' || page === 'runs' ? (session?.label ?? 'Session') : 'All sessions', () =>
+    page === 'lap' ? closeLap() : page === 'runs' ? setComparedRuns(null) : openSession(null),
+  )
 
   if (runtime.kind === 'loading') {
     return (
@@ -199,13 +224,33 @@ export function AnalysisView({
             <ImportButton onLapFile={lapFileImport.open} onResults={onImportResults} />
           </>
         )}
+        {page === 'session' && knowsRuns && (
+          <button type="button" className="button" disabled={shownRuns.length < 2} title={shownRuns.length < 2 ? 'Put two runs or more on the Runs chart' : undefined} onClick={() => setComparedRuns(shownRuns.map(runKey))}>
+            <GitCompareArrows /> Compare runs
+          </button>
+        )}
+        {page === 'runs' && session && (
+          <AddRunButton
+            runs={analysis.courseRuns}
+            compared={comparedRuns ?? []}
+            sessions={analysis.sessions}
+            openId={session.id}
+            onAdd={(key) => setComparedRuns((keys) => [...(keys ?? []), key])}
+          />
+        )}
       </PageHeader>
 
       {session && (
         <PageCrumbs
           root={{ label: viewLabel('Analysis'), go: () => openSession(null) }}
-          trail={lap ? [{ label: session.label, go: closeLap }, { label: lapTitle(lap) }] : [{ label: session.label }]}
-          switcher={lap ? undefined : <SessionSwitcher session={session} alike={sessionsAlike(analysis.sessions, session)} onOpen={(id) => openSession(id)} />}
+          trail={
+            lap
+              ? [{ label: session.label, go: closeLap }, { label: lapTitle(lap) }]
+              : page === 'runs'
+                ? [{ label: session.label, go: () => setComparedRuns(null) }, { label: 'Compare runs' }]
+                : [{ label: session.label }]
+          }
+          switcher={page !== 'session' ? undefined : <SessionSwitcher session={session} alike={sessionsAlike(analysis.sessions, session)} onOpen={(id) => openSession(id)} />}
         />
       )}
 
@@ -225,11 +270,20 @@ export function AnalysisView({
           onNote={sendNote}
           notices={notices}
         />
+      ) : session && page === 'runs' ? (
+        <>
+          {notices}
+          <CompareRunsPage session={session} sessions={analysis.sessions} runs={compared} laps={analysis.courseLaps} onRemove={removeCompared} />
+        </>
       ) : session ? (
         <>
           <SessionStrip session={session} laps={analysis.laps} runs={analysis.runs} yourBest={yourBest} />
           {notices}
-          <LapTimesCard laps={analysis.laps} runs={analysis.runs} yourBest={yourBest} onOpen={(picked) => setOpenLap(lapKeyOf(picked))} />
+          {knowsRuns ? (
+            <RunsCard runs={analysis.runs} laps={analysis.laps} hidden={hiddenRuns} onToggle={toggleRun} onOpen={(picked) => setOpenLap(lapKeyOf(picked))} />
+          ) : (
+            <LapTimesCard laps={analysis.laps} runs={analysis.runs} yourBest={yourBest} onOpen={(picked) => setOpenLap(lapKeyOf(picked))} />
+          )}
           <LapList
             laps={analysis.laps}
             runs={analysis.runs}

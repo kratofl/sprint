@@ -134,8 +134,24 @@ function parseLapNote(value: unknown): LapNote | null {
 /** The setup version a run was driven with, as the driver picked it (Features/Setup/RunSetups.cs). */
 export type RunSetup = { snapshotId: string; name: string; setupId: string }
 
-/** One run of the open session: a drive out of the garage and back, so one setup throughout. */
+/**
+ * How a run went over its laps that count (Features/Analysis/RunPace.cs: no out-laps, in-laps or
+ * laps more than 7 % off its fastest). Each figure is null when too few laps count for it.
+ */
+export type RunPace = {
+  counted: number
+  paceSeconds: number | null
+  spreadSeconds: number | null
+  /** Seconds lost per lap over the run; negative when it got faster. */
+  dropOffSecondsPerLap: number | null
+  fuelPerLapLiters: number | null
+  /** The lap numbers that count. */
+  countedLaps: number[]
+}
+
+/** One run: a drive out of the garage and back, so one setup throughout. */
 export type CorpusRun = {
+  sessionId: string
   /** The stored outing; 0 for a session that does not know its runs. */
   outing: number
   /** Its place in the session, from 1. */
@@ -143,7 +159,17 @@ export type CorpusRun = {
   laps: number
   bestLapSeconds: number
   startedAt: string | null
+  /** The setup the driver put on the run. */
   setup: RunSetup | null
+  /** Without `setup`, Sprint's guess at it: the setup saved last before the run for this car here. */
+  guess: RunSetup | null
+  pace: RunPace
+  /**
+   * The in-car settings the run left the garage with, raw by trace channel (`arbRear`,
+   * `brakeBiasRear`, …; AnalysisLapMarks' `CAR_SETTINGS`). Only on the open session's runs; null
+   * when no lap of the run kept its channels.
+   */
+  startSettings: Readonly<Record<string, number>> | null
 }
 
 export type AnalysisState = {
@@ -154,6 +180,8 @@ export type AnalysisState = {
   runs: CorpusRun[]
   /** Every lap with the open session's car on its track, from any session, fastest first. */
   courseLaps: CorpusLap[]
+  /** Every run of your sessions with the open session's car on its track, newest session first: what Compare runs offers. */
+  courseRuns: CorpusRun[]
   notice: string | null
 }
 
@@ -229,16 +257,41 @@ export function parseRunSetup(value: unknown): RunSetup | null {
   return { snapshotId: value.snapshotId, name: value.name, setupId: value.setupId }
 }
 
-function parseRun(value: unknown): CorpusRun | null {
-  if (!isRecord(value) || typeof value.outing !== 'number' || typeof value.number !== 'number') return null
+const NO_PACE: RunPace = { counted: 0, paceSeconds: null, spreadSeconds: null, dropOffSecondsPerLap: null, fuelPerLapLiters: null, countedLaps: [] }
+
+function parseRunPace(value: unknown): RunPace {
+  if (!isRecord(value)) return NO_PACE
   return {
+    counted: typeof value.counted === 'number' ? value.counted : 0,
+    paceSeconds: numberOrNull(value.paceSeconds),
+    spreadSeconds: numberOrNull(value.spreadSeconds),
+    dropOffSecondsPerLap: numberOrNull(value.dropOffSecondsPerLap),
+    fuelPerLapLiters: numberOrNull(value.fuelPerLapLiters),
+    countedLaps: Array.isArray(value.countedLaps) ? value.countedLaps.filter((lap): lap is number => typeof lap === 'number') : [],
+  }
+}
+
+function parseRun(value: unknown): CorpusRun | null {
+  if (!isRecord(value) || typeof value.sessionId !== 'string' || typeof value.outing !== 'number' || typeof value.number !== 'number') return null
+  return {
+    sessionId: value.sessionId,
     outing: value.outing,
     number: value.number,
     laps: typeof value.laps === 'number' ? value.laps : 0,
     bestLapSeconds: typeof value.bestLapSeconds === 'number' ? value.bestLapSeconds : 0,
     startedAt: stringOrNull(value.startedAt),
     setup: parseRunSetup(value.setup),
+    guess: parseRunSetup(value.guess),
+    pace: parseRunPace(value.pace),
+    startSettings: parseSettings(value.startSettings),
   }
+}
+
+/** A channel → value map, finite numbers only; null when there is none. */
+function parseSettings(value: unknown): Record<string, number> | null {
+  if (!isRecord(value)) return null
+  const settings = Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1])))
+  return Object.keys(settings).length > 0 ? settings : null
 }
 
 export const EMPTY_ANALYSIS_STATE: AnalysisState = {
@@ -247,6 +300,7 @@ export const EMPTY_ANALYSIS_STATE: AnalysisState = {
   laps: [],
   runs: [],
   courseLaps: [],
+  courseRuns: [],
   notice: null,
 }
 
@@ -258,12 +312,14 @@ export function parseAnalysisState(sprint: SprintState): AnalysisState {
   if (!isRecord(analysis)) return EMPTY_ANALYSIS_STATE
 
   const laps = (value: unknown): CorpusLap[] => (Array.isArray(value) ? value.map(parseCorpusLap).filter((lap): lap is CorpusLap => lap !== null) : [])
+  const runs = (value: unknown): CorpusRun[] => (Array.isArray(value) ? value.map(parseRun).filter((run): run is CorpusRun => run !== null) : [])
   return {
     sessions: Array.isArray(analysis.sessions) ? analysis.sessions.map(parseSession).filter((session): session is CorpusSession => session !== null) : [],
     session: parseSession(analysis.session),
     laps: laps(analysis.laps),
-    runs: Array.isArray(analysis.runs) ? analysis.runs.map(parseRun).filter((run): run is CorpusRun => run !== null) : [],
+    runs: runs(analysis.runs),
     courseLaps: laps(analysis.courseLaps),
+    courseRuns: runs(analysis.courseRuns),
     notice: stringOrNull(analysis.notice),
   }
 }
@@ -277,6 +333,41 @@ export function lapsByRun(rows: readonly CorpusLap[], runs: readonly CorpusRun[]
     .map((run) => ({ run, laps: rows.filter((lap) => lap.outing === run.outing) }))
     .filter((group) => group.laps.length > 0)
 }
+
+/** Names one run across sessions: its session and outing. */
+export const runKey = (run: CorpusRun): string => `${run.sessionId}#${run.outing}`
+
+/** A run's laps out of `laps` (a session's, or every lap here), in the order driven. */
+export const runLapsOf = (run: CorpusRun, laps: readonly CorpusLap[]): CorpusLap[] =>
+  laps.filter((lap) => lap.sessionId === run.sessionId && lap.outing === run.outing).sort((a, b) => a.lapNumber - b.lapNumber)
+
+/** An instant as a time of day, "20:04". */
+export const clockOf = (iso: string): string => CLOCK.format(new Date(iso))
+
+/** When the run left the garage, "20:04"; null when its laps do not say. */
+export const runClock = (run: CorpusRun): string | null => (run.startedAt ? clockOf(run.startedAt) : null)
+
+/** The setup a run shows: the driver's pick, else Sprint's guess. */
+export const runSetupOf = (run: CorpusRun): RunSetup | null => run.setup ?? run.guess
+
+/** "Run 2 · Race v4" (the pick or the guess), or "Run 2" with neither. */
+export const runName = (run: CorpusRun): string => {
+  const setup = runSetupOf(run)
+  return setup ? `${runTitle(run)} · ${setup.name}` : runTitle(run)
+}
+
+/** "+0.13 s/lap", "−0.02 s/lap": seconds lost (or gained) a lap over the run. */
+export const formatDropOff = (seconds: number | null): string => {
+  if (seconds === null) return '—'
+  const rounded = Math.round(seconds * 100) / 100
+  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : '±'}${Math.abs(rounded).toFixed(2)} s/lap`
+}
+
+/** "±0.27 s": how evenly the run was driven. */
+export const formatSpread = (seconds: number | null): string => (seconds === null ? '—' : `±${seconds.toFixed(2)} s`)
+
+/** "7 of 9": the laps that count of all the run's laps. */
+export const countedLine = (run: CorpusRun): string => `${run.pace.counted} of ${run.laps}`
 
 /** "Run 2", or "All laps" for a session that does not know its runs (imported, or recorded before runs were). */
 export const runTitle = (run: CorpusRun): string => (run.outing === 0 ? 'All laps' : `Run ${run.number}`)

@@ -608,6 +608,7 @@ app.MapGet("/api/state", () =>
             laps = analysis.Laps,
             runs = analysis.Runs,
             courseLaps = analysis.CourseLaps,
+            courseRuns = analysis.CourseRuns,
             primary = analysis.Primary,
             comparison = analysis.Comparison,
             notice = analysis.Notice,

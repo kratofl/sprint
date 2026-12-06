@@ -26,6 +26,17 @@ any other lap, your own, imported or one a friend sent as a lap file, and see wh
 loses, corner by corner. A wheel button set to Mark this spot leaves a note on the lap where you
 pressed it, to read and rewrite here afterwards.
 
+In practice, compare runs rather than laps. A session shows each drive out of the garage with its
+pace, how evenly you drove it, how much it dropped off and what it used, over the laps that count
+(no out-laps, in-laps or spins). Compare runs puts runs side by side, from any of your sessions with
+the car there, with what changed between their setups.
+
+Each run also says what changed since the run before and what it gained or lost. A newer save of
+your setup lists what the save changed. A change made in the garage and not saved shows as "From the
+car": what the car reported leaving the garage (ARB, brake bias, TC, ABS, maps). Until you put a
+setup on a run, Sprint guesses the one you saved last for this car there and marks it as a guess;
+pick the right one to correct it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/analysis-dark.png" />
   <img src="../../assets/screenshots/analysis-light.png" alt="A race lap compared with the fastest qualifying lap: time gained, speed, pedals and the line on the track" />

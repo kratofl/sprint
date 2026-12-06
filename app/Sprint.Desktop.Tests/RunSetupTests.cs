@@ -11,7 +11,8 @@ namespace Sprint.Desktop.Tests;
 /// <summary>
 /// Setups on runs: the recorder splits a session where the car went back to the garage, the
 /// driver puts a setup on a run in Analysis, the run keeps the version the file held when it
-/// started, and the Setups pages read how each version drove. Nothing is ever guessed.
+/// started, and the Setups pages read how each version drove. A run nobody put a setup on shows
+/// Sprint's guess beside it, which never counts as the driver's pick.
 /// </summary>
 public sealed class RunSetupTests : IDisposable
 {
@@ -111,7 +112,10 @@ public sealed class RunSetupTests : IDisposable
         Assert.Equal([1, 2], analysis.State().Runs.Select(run => run.Number));
         string version = Assert.IsType<RunSetup>(analysis.State().Runs[0].Setup).SnapshotId;
         SetupDriven driven = Assert.Single(SetupDriving.Summarize([version], history.LoadAll(), new RunSetups(Path.Combine(this._root, "run-setups.json")).All()));
-        Assert.Equal((3, 1, 125.4, 125.9, 3.1), (driven.Laps, driven.Sessions, driven.BestLapSeconds, driven.MedianLapSeconds, driven.FuelPerLapLiters));
+        // Three laps driven; lap 1 left the garage, so the figures come from laps 2 and 3 (RunPace's rule).
+        Assert.Equal((3, 1, 125.4), (driven.Laps, driven.Sessions, driven.BestLapSeconds));
+        Assert.Equal(125.65, driven.MedianLapSeconds ?? 0, precision: 6);
+        Assert.Equal(3.05, driven.FuelPerLapLiters ?? 0, precision: 6);
         Assert.Equal([new TyreChoice("Medium", "Medium", 3)], driven.Tyres);
 
         // Taking it off again, and refusing what the page could never send.
@@ -119,6 +123,92 @@ public sealed class RunSetupTests : IDisposable
         Assert.All(analysis.State().Runs, run => Assert.Null(run.Setup));
         Assert.False(analysis.SetRunSetup(9, id, out _));
         Assert.False(analysis.SetRunSetup(1, "file-missing", out _));
+    }
+
+    [Fact]
+    public void A_run_nobody_put_a_setup_on_gets_the_one_saved_last_before_it_as_a_guess()
+    {
+        string race = this.WriteSetup("Race v3", 30, "-1.0 deg", Start.AddDays(-1));
+        this.WriteSetup("Quali", 29, "-1.1 deg", Start.AddDays(-2));
+        SetupLibrary library = this.Library();
+        SetupListItem raceItem = library.List().Single(setup => setup.Name == "Race v3");
+        string quali = library.List().Single(setup => setup.Name == "Quali").Id;
+        LocalLapHistoryStore history = new(Path.Combine(this._root, "lap-history"));
+        history.Save(new LapHistorySession
+        {
+            Id = "hs-1",
+            Kind = HistorySessionKind.Practice,
+            StartedAt = Start,
+            Context = new LapHistoryContext { Game = "Le Mans Ultimate", TrackCourse = "Spa-Francorchamps", CarModel = raceItem.CarName },
+            Laps = [Lap(1, 1, 126.0, 3.2, "Medium", "Medium"), Lap(2, 1, 125.4, 3.1, "Medium", "Medium"), Lap(20, 2, 125.2, 3.1, "Medium", "Medium")],
+        });
+        // Saved over between the runs: run 2 (from lap 20, 43 minutes in) left the garage on the new version.
+        File.WriteAllText(race, Svm(28, "-1.2 deg"));
+        File.SetLastWriteTimeUtc(race, Start.AddMinutes(30).UtcDateTime);
+        library.Look();
+        AnalysisController analysis = new(new LapCorpusBrowser(history, new LocalLapTraceStore(Path.Combine(this._root, "lap-traces"))), new RunSetups(Path.Combine(this._root, "run-setups.json")), library);
+        analysis.SelectSession(Assert.Single(analysis.Filter.Sessions));
+
+        IReadOnlyList<CorpusRun> runs = analysis.State().Runs;
+        Assert.Equal(["Race v3", "Race v3"], runs.Select(run => run.Guess?.Name));
+        Assert.Equal(library.VersionAt(raceItem.Id, Start), runs[0].Guess);
+        Assert.NotEqual(runs[0].Guess?.SnapshotId, runs[1].Guess?.SnapshotId);
+        Assert.All(runs, run => Assert.Null(run.Setup));
+
+        // The driver's pick wins, and a guess never counts as one.
+        Assert.True(analysis.SetRunSetup(1, quali, out string error), error);
+        Assert.Equal(("Quali", null), (analysis.State().Runs[0].Setup?.Name, analysis.State().Runs[0].Guess));
+        Assert.DoesNotContain(2, new RunSetups(Path.Combine(this._root, "run-setups.json")).For("hs-1").Keys);
+    }
+
+    [Fact]
+    public void A_run_says_what_settings_the_car_left_the_garage_with()
+    {
+        LocalLapHistoryStore history = new(Path.Combine(this._root, "lap-history"));
+        LocalLapTraceStore traces = new(Path.Combine(this._root, "lap-traces"));
+        LapHistoryRecord Traced(int number, int outing)
+        {
+            LapHistoryRecord lap = Lap(number, outing, 126.0, 3.1, "Medium", "Medium");
+            lap.TraceId = LapTraceId.For("hs-1", number);
+            lap.ReferenceCurve = new LapReferenceCurve { PositionStep = 0.5, TimesSeconds = [0, 60, 126] };
+            return lap;
+        }
+
+        history.Save(new LapHistorySession
+        {
+            Id = "hs-1",
+            Kind = HistorySessionKind.Practice,
+            StartedAt = Start,
+            Context = new LapHistoryContext { Game = "Le Mans Ultimate", TrackCourse = "Spa-Francorchamps", CarModel = "Porsche 963" },
+            // Run 1's first lap kept no channels; run 2 none at all.
+            Laps = [Lap(1, 1, 126.0, 3.2, "Medium", "Medium"), Traced(2, 1), Traced(3, 1), Lap(4, 2, 125.2, 3.1, "Medium", "Medium")],
+        });
+        // Rear ARB 3 out of the garage, brake bias moved on track later in the lap.
+        traces.Save(LapTraceId.For("hs-1", 2), Trace(("arbRear", [3f, 3f, 3f]), ("brakeBiasRear", [0.466f, 0.466f, 0.47f])));
+        traces.Save(LapTraceId.For("hs-1", 3), Trace(("arbRear", [2f, 2f, 2f])));
+        AnalysisController analysis = new(new LapCorpusBrowser(history, traces));
+        analysis.SelectSession(Assert.Single(analysis.Filter.Sessions));
+
+        AnalysisState state = analysis.State();
+        IReadOnlyDictionary<string, double> settings = Assert.IsType<IReadOnlyDictionary<string, double>>(state.Runs[0].StartSettings, exactMatch: false);
+        Assert.Equal(3, settings["arbRear"]);
+        Assert.Equal(0.466, settings["brakeBiasRear"], precision: 3);
+        Assert.False(settings.ContainsKey("speedKph"));
+        Assert.Null(state.Runs[1].StartSettings);
+        // Compare runs does not need them, so its runs leave the traces unread.
+        Assert.All(state.CourseRuns, run => Assert.Null(run.StartSettings));
+    }
+
+    private static LapChannelTrace Trace(params (string Channel, float[] Values)[] settings)
+    {
+        LapChannelTrace trace = new() { PositionStep = 0.5, TrackLengthMeters = 7000 };
+        trace.Channels[LapTraceChannels.SpeedKph] = [100f, 200f, 150f];
+        foreach ((string channel, float[] values) in settings)
+        {
+            trace.Channels[channel] = values;
+        }
+
+        return trace;
     }
 
     private static LapHistoryRecord Lap(int number, int outing, double seconds, double fuel, string front, string rear) => new()

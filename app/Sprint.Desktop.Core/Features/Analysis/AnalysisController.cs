@@ -1,18 +1,38 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Sprint.Desktop.Features.Charts;
 using Sprint.Desktop.Features.SessionPlanning;
 using Sprint.Desktop.Features.Setup;
+using Sprint.Games;
 
 namespace Sprint.Desktop.Features.Analysis;
 
 /// <summary>
-/// One run of the open session: a drive out of the garage and back, so one setup throughout.
+/// One run: a drive out of the garage and back, so one setup throughout.
 /// </summary>
+/// <param name="SessionId">The session it was driven in.</param>
 /// <param name="Outing">The stored outing (<see cref="LapHistoryRecord.Outing"/>); 0 for a session that does not know its runs.</param>
 /// <param name="Number">The run's place in the session, from 1, as the driver reads it.</param>
 /// <param name="StartedAt">When the run's first listed lap began; null when no lap says when it ended.</param>
 /// <param name="Setup">The setup the driver put on this run, or null when they have not.</param>
-public sealed record CorpusRun(int Outing, int Number, int Laps, double BestLapSeconds, DateTimeOffset? StartedAt, RunSetup? Setup);
+/// <param name="Guess">Without <paramref name="Setup"/>, Sprint's guess at it (<see cref="SetupLibrary.Guess"/>) for the
+/// driver to confirm or correct; null when the driver picked one or nothing was saved for this car here before.</param>
+/// <param name="Pace">How the run went over its laps that count (<see cref="RunPace"/>).</param>
+/// <param name="StartSettings">The in-car settings the car left the garage with, by trace channel
+/// (<see cref="LapTraceChannels"/>, raw as the trace stores them): what the car itself says of a setup
+/// changed in the garage and not saved. Only on the open session's runs; null when no lap of the run
+/// kept its channels or the car reported none.</param>
+public sealed record CorpusRun(
+    string SessionId,
+    int Outing,
+    int Number,
+    int Laps,
+    double BestLapSeconds,
+    DateTimeOffset? StartedAt,
+    RunSetup? Setup,
+    RunSetup? Guess,
+    RunPace Pace,
+    IReadOnlyDictionary<string, double>? StartSettings);
 
 /// <summary>
 /// What the Analysis page shows right now: the picked laps, the stack, and anything the driver
@@ -21,6 +41,8 @@ public sealed record CorpusRun(int Outing, int Number, int Laps, double BestLapS
 /// <param name="Sessions">Every session in the corpus as it is now, newest first: the sessions list.</param>
 /// <param name="CourseLaps">Every valid lap with the open session's car on its track, from any
 /// session, fastest first: "your best here" and the laps compare can pick. Empty with no session open.</param>
+/// <param name="CourseRuns">Every run of your own sessions with the open session's car on its track,
+/// the open one's too, newest session first: what Compare runs can put side by side. Empty with no session open.</param>
 public sealed record AnalysisState(
     LapCorpusFilter Filter,
     IReadOnlyList<CorpusSession> Sessions,
@@ -28,6 +50,7 @@ public sealed record AnalysisState(
     IReadOnlyList<CorpusLap> Laps,
     IReadOnlyList<CorpusRun> Runs,
     IReadOnlyList<CorpusLap> CourseLaps,
+    IReadOnlyList<CorpusRun> CourseRuns,
     CorpusLap? Primary,
     CorpusLap? Comparison,
     ChartStack? Stack,
@@ -43,6 +66,16 @@ public sealed class AnalysisController
     private readonly LapCorpusBrowser _browser;
     private readonly RunSetups? _runSetups;
     private readonly SetupLibrary? _setups;
+
+    /// <summary>
+    /// Each run's settings out of the garage, by the lap they were read from: a trace never changes,
+    /// and the app's state asks on every poll.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, double>?> _startSettings = new(StringComparer.Ordinal);
+
+    /// <summary>The setup guesses, valid for one <see cref="SetupLibrary.Revision"/>: a look that found a save may change them.</summary>
+    private readonly ConcurrentDictionary<(string SessionId, int Outing, DateTimeOffset At), RunSetup?> _guesses = new();
+    private long _guessRevision = -1;
 
     private LapCorpusFilter _filter;
     private CorpusSession? _session;
@@ -240,8 +273,9 @@ public sealed class AnalysisController
             this._browser.Sessions(),
             this._session,
             laps,
-            this.Runs(laps),
+            this._session is { } open ? this.RunsOf(open.Id, laps, withSettings: true) : [],
             courseLaps,
+            this.CourseRuns(courseLaps),
             this._primary,
             this._comparison,
             this.BuildStack(),
@@ -408,29 +442,104 @@ public sealed class AnalysisController
         return true;
     }
 
-    /// <summary>The open session's runs in the order they were driven, each with the setup put on it.</summary>
-    private IReadOnlyList<CorpusRun> Runs(IReadOnlyList<CorpusLap> laps)
+    /// <summary>
+    /// One session's runs in the order they were driven, each with the setup put on it (or Sprint's
+    /// guess at it). <paramref name="withSettings"/>: read each run's settings out of the garage from
+    /// its laps' traces, which only the open session's Runs card shows.
+    /// </summary>
+    private IReadOnlyList<CorpusRun> RunsOf(string sessionId, IReadOnlyList<CorpusLap> laps, bool withSettings)
     {
-        if (this._session is null || laps.Count == 0)
+        if (laps.Count == 0)
         {
             return [];
         }
 
-        IReadOnlyDictionary<int, RunSetup> picked = this._runSetups?.For(this._session.Id) ?? new Dictionary<int, RunSetup>();
+        IReadOnlyDictionary<int, RunSetup> picked = this._runSetups?.For(sessionId) ?? new Dictionary<int, RunSetup>();
         return
         [
             .. laps
                 .GroupBy(lap => lap.Outing)
                 .OrderBy(group => group.Key)
-                .Select((group, index) => new CorpusRun(
-                    group.Key,
-                    index + 1,
-                    group.Count(),
-                    group.Min(lap => lap.LapTimeSeconds),
-                    StartOf(group),
-                    picked.GetValueOrDefault(group.Key)))
+                .Select((group, index) =>
+                {
+                    DateTimeOffset? started = StartOf(group);
+                    RunSetup? setup = picked.GetValueOrDefault(group.Key);
+                    return new CorpusRun(
+                        sessionId,
+                        group.Key,
+                        index + 1,
+                        group.Count(),
+                        group.Min(lap => lap.LapTimeSeconds),
+                        started,
+                        setup,
+                        setup is null && started is { } at ? this.GuessSetup(group.First(), group.Key, at) : null,
+                        RunPace.Of(group, knowsRuns: group.Key != 0),
+                        withSettings ? this.StartSettings(group) : null);
+                })
         ];
     }
+
+    /// <summary>Sprint's guess at a run's setup (<see cref="SetupLibrary.Guess"/>), kept until a look finds the game's setups changed.</summary>
+    private RunSetup? GuessSetup(CorpusLap lap, int outing, DateTimeOffset at)
+    {
+        if (this._setups is not { } setups || lap.Context.CarModel is not { Length: > 0 } car || lap.Context.TrackCourse is not { Length: > 0 } track)
+        {
+            return null;
+        }
+
+        long revision = setups.Revision;
+        if (Interlocked.Exchange(ref this._guessRevision, revision) != revision)
+        {
+            this._guesses.Clear();
+        }
+
+        string circuit = GameTrackCatalog.CircuitId(lap.Context.Game, track);
+        return this._guesses.GetOrAdd((lap.SessionId, outing, at), _ => setups.Guess(car, circuit, at));
+    }
+
+    /// <summary>
+    /// The settings a run left the garage with: the first instant of its earliest lap that kept
+    /// its channels, setting channels only. Null when no lap did or the car reported none.
+    /// </summary>
+    private IReadOnlyDictionary<string, double>? StartSettings(IEnumerable<CorpusLap> run)
+    {
+        if (run.Where(lap => lap.HasChannels).OrderBy(lap => lap.LapNumber).FirstOrDefault() is not { } first)
+        {
+            return null;
+        }
+
+        return this._startSettings.GetOrAdd(first.TraceId, _ =>
+        {
+            if (this._browser.Trace(first) is not { SampleCount: > 0 } trace)
+            {
+                return null;
+            }
+
+            Dictionary<string, double> settings = new(StringComparer.Ordinal);
+            foreach ((string channel, Func<LapTraceSettings, float?> _) in LapTraceSettings.Channels)
+            {
+                if (trace.Channels.TryGetValue(channel, out float[]? values) && values.Length > 0 && float.IsFinite(values[0]))
+                {
+                    settings[channel] = values[0];
+                }
+            }
+
+            return settings.Count > 0 ? settings : null;
+        });
+    }
+
+    /// <summary>
+    /// The runs of every one of your sessions in <paramref name="courseLaps"/> (shared laps are
+    /// someone else's driving, with no runs to compare), newest session first.
+    /// </summary>
+    private IReadOnlyList<CorpusRun> CourseRuns(IReadOnlyList<CorpusLap> courseLaps) =>
+    [
+        .. courseLaps
+            .Where(lap => lap.SharedFrom is null)
+            .GroupBy(lap => lap.SessionId, StringComparer.Ordinal)
+            .OrderByDescending(group => group.First().SessionStartedAt)
+            .SelectMany(group => this.RunsOf(group.Key, [.. group], withSettings: false)),
+    ];
 
     /// <summary>When the earliest of these laps began: its end less its time. Null when none says when it ended.</summary>
     private static DateTimeOffset? StartOf(IEnumerable<CorpusLap> laps)

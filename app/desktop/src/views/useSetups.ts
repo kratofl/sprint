@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bridge } from '../bridge'
 import type { SetupDriven, SetupLibrary, SetupRef, SetupSheet } from './SetupsDomain'
 
@@ -50,6 +50,31 @@ ${version ?? ''}`
   }, [id, version, key, refresh])
 
   return state !== null && state.key === key ? state.sheet : { kind: 'loading' }
+}
+
+/**
+ * Several setups' values at once (Compare runs: one per run), in the order asked; null for a
+ * slot that asks for none, a missing sheet, or one still loading. Fetched again when the refs change.
+ */
+export function useSetupSheets(refs: ReadonlyArray<SetupRef | null>): Array<SetupSheet | null> {
+  const key = JSON.stringify(refs.map((ref) => (ref ? [ref.id, ref.version] : null)))
+  const [state, setState] = useState<{ key: string; sheets: Array<SetupSheet | null> } | null>(null)
+  // The refs as of the latest render; the fetch runs only when what they name (`key`) changes.
+  const latest = useRef(refs)
+  latest.current = refs
+
+  useEffect(() => {
+    let cancelled = false
+    const asked = latest.current.map((ref) => (ref ? bridge.setupSheet(ref.id, ref.version) : Promise.resolve(null)))
+    void Promise.all(asked).then((sheets) => {
+      if (!cancelled) setState({ key, sheets })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [key])
+
+  return state !== null && state.key === key ? state.sheets : refs.map(() => null)
 }
 
 /**

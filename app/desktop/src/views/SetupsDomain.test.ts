@@ -9,6 +9,7 @@ import {
   filterChoices,
   filterSetups,
   searchSetups,
+  setupDifferences,
   setupsForSession,
   setupCars,
   setupCircuits,
@@ -209,4 +210,13 @@ test('two setups compare by how they drove: times and fuel as first minus second
 test('a tag is sent as setups.tag, and taking it off as setups.untag', () => {
   assert.deepEqual(buildTagSetup('file-a', { session: null, style: null }), { type: 'setups.tag', setupId: 'file-a', session: null, style: null })
   assert.deepEqual(buildTagSetup('file-a', null), { type: 'setups.untag', setupId: 'file-a' })
+})
+
+test('setup differences keep only what any setup holds differently, and a run without one has no say', () => {
+  const v3 = [reading('Rear', 'Anti-roll bar', 'P4', 4), reading('Rear', 'Ride height', '62 mm', 6), reading('Front', 'Camber', '-1.0 deg', 30)]
+  const v4 = [reading('Rear', 'Anti-roll bar', 'P3', 3), reading('Rear', 'Ride height', '62 mm', 6), reading('Front', 'Camber', '-1.0 deg', 30)]
+  const blocks = setupDifferences([v3, null, v4])
+  assert.deepEqual(blocks, [{ title: 'Suspension · Rear', rows: [{ label: 'Anti-roll bar', values: ['P4', null, 'P3'] }] }])
+  assert.deepEqual(setupDifferences([v3, null]), [])
+  assert.deepEqual(setupDifferences([v3, v3]), [])
 })

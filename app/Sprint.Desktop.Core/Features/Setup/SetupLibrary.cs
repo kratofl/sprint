@@ -308,6 +308,50 @@ public sealed class SetupLibrary
     }
 
     /// <summary>
+    /// Sprint's guess at the setup a run that started at <paramref name="at"/> was driven with,
+    /// for a run the driver put none on: of the setups for <paramref name="carName"/> (as laps
+    /// file it, <see cref="SetupListItem.CarName"/>) at <paramref name="circuitId"/>, the version
+    /// the game wrote last before then, since a driver saves before driving and the game reads the
+    /// file when the car leaves the garage. Null when no setup for them was saved before.
+    /// <para>
+    /// Reads only what the last look found, without looking again: the app's state asks for it.
+    /// </para>
+    /// </summary>
+    public RunSetup? Guess(string carName, string circuitId, DateTimeOffset at)
+    {
+        lock (this._gate)
+        {
+            if (this._provider.Setups is not { } repository)
+            {
+                return null;
+            }
+
+            if (this._versions is null)
+            {
+                this.LoadIndex();
+            }
+
+            (IndexedSetupVersion Version, string Id, string Name)? latest = null;
+            foreach ((string id, IndexedSetupFile file) in this._files)
+            {
+                SetupListItem item = this.Item(repository, id, file);
+                if (!string.Equals(item.CarName, carName, StringComparison.OrdinalIgnoreCase) || !string.Equals(item.CircuitId, circuitId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                IndexedSetupVersion? version = this.VersionsOf(file.Path).FirstOrDefault(candidate => candidate.SourceLastWriteUtc <= at);
+                if (version is not null && (latest is not { } found || version.SourceLastWriteUtc > found.Version.SourceLastWriteUtc))
+                {
+                    latest = (version, id, file.Name);
+                }
+            }
+
+            return latest is { } guess ? new RunSetup(guess.Version.Id, guess.Name, guess.Id) : null;
+        }
+    }
+
+    /// <summary>
     /// Looks at the game's folder now, keeping any setup saved since the last look as a version.
     /// Called when the car leaves the garage, so the version driven is kept even if the game
     /// overwrites the file before anyone opens the Setups page.

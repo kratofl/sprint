@@ -478,6 +478,39 @@ export function compareBlocks(first: readonly SetupReading[], second: readonly S
     .filter((block) => block.rows.length > 0)
 }
 
+/** One setting that differs between several setups: each one's value, null where that setup has no such setting. */
+export type DifferenceRow = { label: string; values: Array<string | null> }
+
+/** The differing settings of one block, titled by tab and block: "Suspension · Rear". */
+export type DifferenceBlock = { title: string; rows: DifferenceRow[] }
+
+/**
+ * Only what differs between several setups (Compare runs: one per run), tab by tab. A setting
+ * differs when any setup holds it differently from the first (the same rule as compare); a setup
+ * that is null (a run with no setup put on it) has no say. Empty with fewer than two setups.
+ */
+export function setupDifferences(setups: ReadonlyArray<readonly SetupReading[] | null>): DifferenceBlock[] {
+  const known = setups.filter((readings): readings is readonly SetupReading[] => readings !== null)
+  if (known.length < 2) return []
+  return TABS.flatMap((tab) => {
+    const sheets = setups.map((readings) => (readings ? sheetBlocks(readings, tab.id) : null))
+    const titles = [...new Set(sheets.flatMap((blocks) => (blocks ?? []).map((block) => block.title)))]
+    return titles
+      .map((title): DifferenceBlock => {
+        const rowsOf = sheets.map((blocks) => (blocks ? (blocks.find((block) => block.title === title)?.rows ?? []) : null))
+        const labels = [...new Set(rowsOf.flatMap((rows) => (rows ?? []).map((row) => row.label)))]
+        const rows = labels.flatMap((label) => {
+          const cells = rowsOf.map((rows) => (rows ? (rows.find((row) => row.label === label) ?? null) : undefined))
+          const present = cells.filter((cell): cell is SetupRow | null => cell !== undefined)
+          const differs = present.some((cell) => rowsDiffer(cell ?? undefined, present[0] ?? undefined))
+          return differs ? [{ label, values: cells.map((cell) => cell?.display ?? null) }] : []
+        })
+        return { title: `${tab.label} · ${title}`, rows }
+      })
+      .filter((block) => block.rows.length > 0)
+  })
+}
+
 /** How many rows differ on each tab. */
 export function differenceCounts(first: readonly SetupReading[], second: readonly SetupReading[]): Record<SetupTab, number> {
   const count = (tab: SetupTab) => compareBlocks(first, second, tab, true).reduce((sum, block) => sum + block.rows.length, 0)

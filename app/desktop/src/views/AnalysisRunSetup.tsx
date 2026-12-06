@@ -9,10 +9,11 @@ import { useSetupLibrary } from './useSetups'
 import './SetupsView.css'
 
 /**
- * Which setup a run was driven with: a button naming it, or "Pick the setup…" until the driver
- * says. Opens a searchable list of the game's setups for the session's car and circuit, read when
- * it opens; a search narrows that list, never widens it. Nothing is ever picked for the driver;
- * "Same as before" only puts the run before's setup at the top.
+ * Which setup a run was driven with: a button naming it, Sprint's guess drawn as one (the setup
+ * saved last before the run) until the driver says, or "Pick the setup…" with neither. Opens a
+ * searchable list of the game's setups for the session's car and circuit, read when it opens; a
+ * search narrows that list, never widens it. A guess is only ever shown, never stored as a pick:
+ * picking it at the top confirms it. "Same as before" puts the run before's setup at the top.
  */
 export function RunSetupButton({
   run,
@@ -34,25 +35,28 @@ export function RunSetupButton({
     setAnchor(null)
     button.current?.focus()
   }
+  const guess = run.setup === null ? run.guess : null
+  const shown = run.setup ?? guess
 
   return (
     <>
       <button
         ref={button}
         type="button"
-        className={`analysis-run-setup${run.setup ? '' : ' empty'}`}
+        className={`analysis-run-setup${run.setup ? '' : guess ? ' guess' : ' empty'}`}
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
-        aria-label={run.setup ? `Setup: ${run.setup.name}. Change it` : 'Pick the setup this run was driven with'}
-        title={run.setup?.name}
+        aria-label={run.setup ? `Setup: ${run.setup.name}. Change it` : guess ? `Setup: probably ${guess.name}, Sprint’s guess. Confirm or change it` : 'Pick the setup this run was driven with'}
+        title={run.setup?.name ?? (guess ? `Sprint’s guess: ${guess.name}, saved last for this car here before the run. Confirm or change it` : undefined)}
         onClick={(event) => {
           setAnchor(placeBelowOrAbove(event.currentTarget.getBoundingClientRect()))
         }}
       >
-        {run.setup ? (
+        {shown ? (
           <>
             <SlidersHorizontal />
-            <strong>{run.setup.name}</strong>
+            <strong>{shown.name}</strong>
+            {guess && <span className="analysis-secondary">Guess</span>}
             <ChevronDown />
           </>
         ) : (
@@ -65,7 +69,8 @@ export function RunSetupButton({
         <RunSetupMenu
           anchor={anchor}
           current={run.setup}
-          before={before && before.setupId !== run.setup?.setupId ? before : null}
+          guess={guess}
+          before={before && before.setupId !== shown?.setupId ? before : null}
           session={session}
           onClose={close}
           onPick={(setupId) => {
@@ -82,6 +87,7 @@ export function RunSetupButton({
 function RunSetupMenu({
   anchor,
   current,
+  guess,
   before,
   session,
   onClose,
@@ -89,6 +95,8 @@ function RunSetupMenu({
 }: {
   anchor: MenuPlace
   current: RunSetup | null
+  /** Sprint's guess while the driver has not picked: listed first, picking it confirms it. */
+  guess: RunSetup | null
   before: RunSetup | null
   session: SetupSession
   onClose: () => void
@@ -98,6 +106,8 @@ function RunSetupMenu({
   const library = useSetupLibrary(0)
   const setups = library.kind === 'ready' ? searchSetups(setupsForSession(library.setups, session.carModel, session.circuitId), query, null) : []
   const showBefore = before !== null && query.trim() === ''
+  const showGuess = guess !== null && query.trim() === ''
+  const makeOf = (setupId: string) => (library.kind === 'ready' ? (library.setups.find((setup) => setup.id === setupId)?.make ?? null) : null)
 
   return (
     <Popover
@@ -113,19 +123,19 @@ function RunSetupMenu({
       <div className="setups-picker-list" role="listbox" aria-label="Setups">
         {library.kind === 'loading' && <p className="setups-none">Reading the game’s setups…</p>}
         {(library.kind === 'unavailable' || library.kind === 'failed') && <p className="setups-none">The game’s setups could not be read.</p>}
+        {showGuess && (
+          <>
+            <span className="analysis-run-menu-section">Sprint’s guess</span>
+            <SetupOption name={guess.name} make={makeOf(guess.setupId)} detail="Saved last before this run" picked={false} onPick={() => onPick(guess.setupId)} />
+          </>
+        )}
         {showBefore && (
           <>
             <span className="analysis-run-menu-section">Same as before</span>
-            <SetupOption
-              name={before.name}
-              make={library.kind === 'ready' ? (library.setups.find((setup) => setup.id === before.setupId)?.make ?? null) : null}
-              detail="The run before"
-              picked={false}
-              onPick={() => onPick(before.setupId)}
-            />
-            <span className="analysis-run-menu-section">For this car and track</span>
+            <SetupOption name={before.name} make={makeOf(before.setupId)} detail="The run before" picked={false} onPick={() => onPick(before.setupId)} />
           </>
         )}
+        {(showGuess || showBefore) && <span className="analysis-run-menu-section">For this car and track</span>}
         {library.kind === 'ready' && setups.length === 0 && (
           <p className="setups-none">{query.trim() === '' ? `No setups for the ${session.carModel} at ${session.circuitName}.` : 'No setups match.'}</p>
         )}
