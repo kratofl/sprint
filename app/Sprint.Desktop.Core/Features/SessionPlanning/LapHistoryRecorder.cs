@@ -72,6 +72,9 @@ public sealed class LapHistoryRecorder
     private int _outing = 1;
     private bool _garaged;
 
+    // Whether the lap being driven has been in the pit lane or the garage (LapHistoryRecord.PitLane).
+    private bool _pitThisLap;
+
     // The driver's markers on the lap being driven (metres from the line), and that lap's number.
     // They ride with the lap: into its pending crossing, then onto its notes once it is filed.
     private readonly List<double> _markersThisLap = [];
@@ -155,6 +158,12 @@ public sealed class LapHistoryRecorder
             this._pending = new PendingLap(completed, [.. this._samples], frame.Timestamp, this.TakeMarkers(completed.LapNumber));
         }
 
+        // After the crossing: this frame belongs to the lap that is starting.
+        if (frame.Session.InCar && (frame.Car.InPitLane == true || frame.Car.InGarage == true))
+        {
+            this._pitThisLap = true;
+        }
+
         this.ObserveLapTime(frame);
         this.SettlePendingLap(session, frame);
         this.Sample(frame);
@@ -174,6 +183,7 @@ public sealed class LapHistoryRecorder
         this._session = null;
         this._lastSeenLap = 0;
         this._lastSeenLapIsValid = true;
+        this._pitThisLap = false;
         this._sampledLap = 0;
         this._samples.Clear();
         // Measured against the next session's own first crossing, never this one's: a new
@@ -325,6 +335,7 @@ public sealed class LapHistoryRecorder
             // countable yet, so the completed lap keeps the last validity observed before
             // the lap number changed.
             IsValid = finishedIsValid,
+            PitLane = this._pitThisLap,
             FuelRemainingLiters = fuel,
             FuelUsedLiters = Consumed(this._fuelAtLastCrossing, fuel),
             VirtualEnergyRemaining = energy,
@@ -337,6 +348,7 @@ public sealed class LapHistoryRecorder
 
         this._fuelAtLastCrossing = fuel;
         this._energyAtLastCrossing = energy;
+        this._pitThisLap = false;
         return record;
     }
 

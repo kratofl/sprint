@@ -8,6 +8,7 @@ import {
   dragDelta,
   isZoomed,
   lapTimesPlot,
+  runTimesPlot,
   mapFrame,
   panWindow,
   samplesInWindow,
@@ -43,12 +44,16 @@ function lap(lapNumber: number, lapTimeSeconds: number, outing: number): CorpusL
 }
 
 const run = (outing: number, number: number, setup: string | null): CorpusRun => ({
+  sessionId: 'session-1',
   outing,
   number,
   laps: 2,
   bestLapSeconds: 0,
   startedAt: null,
   setup: setup ? { snapshotId: `s-${setup}`, name: setup, setupId: setup } : null,
+  guess: null,
+  pace: { counted: 0, paceSeconds: null, spreadSeconds: null, dropOffSecondsPerLap: null, fuelPerLapLiters: null, countedLaps: [] },
+  startSettings: null,
 })
 
 test('laps are laid out in the order driven, runs apart, faster lower, your best in view', () => {
@@ -158,4 +163,26 @@ test('a label that would touch one already kept is left out, in their order', ()
   assert.deepEqual(uncrowded([0, 10, 26, 60], box), [0, 26, 60])
   // A label clear above or below another keeps its place.
   assert.deepEqual(uncrowded([0, 100], (y) => ({ left: 0, right: 20, top: y, bottom: y + 12 })), [0, 100])
+})
+
+test('runs line up by their place in the run, and only the laps that count are drawn', () => {
+  const first = [lap(1, 140, 1), lap(2, 126.0, 1), lap(3, 126.4, 1)]
+  const second = [lap(4, 141, 2), lap(5, 125.6, 2), lap(6, 125.8, 2), lap(7, 126.0, 2)]
+  const plot = runTimesPlot([
+    { laps: first, counted: [2, 3] },
+    { laps: second, counted: [5, 6, 7] },
+  ])
+  assert.ok(plot)
+  assert.equal(plot.slots, 4)
+  assert.deepEqual(
+    plot.lines.map((line) => line.map((dot) => dot.lap.lapNumber)),
+    [
+      [2, 3],
+      [5, 6, 7],
+    ],
+  )
+  // Lap 2 and lap 5 are both the second lap of their run.
+  assert.equal(plot.lines[0][0].x, plot.lines[1][0].x)
+  assert.ok(plot.lines[1][0].y > plot.lines[0][0].y, 'the faster lap sits lower')
+  assert.equal(runTimesPlot([{ laps: first, counted: [] }]), null)
 })

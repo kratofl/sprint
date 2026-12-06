@@ -529,6 +529,14 @@ public sealed class LapHistoryRecord
     [JsonPropertyName("outing")]
     public int? Outing { get; set; }
 
+    /// <summary>
+    /// Whether the car was in the pit lane or the garage at any point of the lap: an out-lap or an
+    /// in-lap, which say nothing about the car's pace (<see cref="Analysis.RunPace"/>). Null for laps
+    /// recorded before this was kept, and for imports.
+    /// </summary>
+    [JsonPropertyName("pitLane")]
+    public bool? PitLane { get; set; }
+
     /// <summary>When the car crossed the line to finish the lap. Null for imported laps.</summary>
     [JsonPropertyName("completedAt")]
     public DateTimeOffset? CompletedAt { get; set; }

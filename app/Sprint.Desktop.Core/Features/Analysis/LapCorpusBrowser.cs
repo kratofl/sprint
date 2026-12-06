@@ -10,6 +10,7 @@ namespace Sprint.Desktop.Features.Analysis;
 /// <param name="Outing">The run the lap was driven in (<see cref="LapHistoryRecord.Outing"/>), 0 when the source could not tell.</param>
 /// <param name="FrontCompound">The front tyres as the game named them; null when not recorded.</param>
 /// <param name="CompletedAt">When the lap ended; null for imported laps.</param>
+/// <param name="PitLane">Whether the lap went through the pit lane (<see cref="LapHistoryRecord.PitLane"/>); null when not recorded.</param>
 public sealed record CorpusLap(
     string SessionId,
     int LapNumber,
@@ -24,7 +25,8 @@ public sealed record CorpusLap(
     string? FrontCompound = null,
     string? RearCompound = null,
     double? FuelUsedLiters = null,
-    DateTimeOffset? CompletedAt = null)
+    DateTimeOffset? CompletedAt = null,
+    bool? PitLane = null)
 {
     /// <summary>The notes left on this lap: the driver's own, then any that came with it when it was shared.</summary>
     public IReadOnlyList<CorpusLapNote> Notes { get; init; } = [];
@@ -241,7 +243,8 @@ public sealed class LapCorpusBrowser
             lap.FrontCompound,
             lap.RearCompound,
             lap.FuelUsedLiters,
-            lap.CompletedAt)
+            lap.CompletedAt,
+            lap.PitLane)
         {
             Notes = notes,
         };

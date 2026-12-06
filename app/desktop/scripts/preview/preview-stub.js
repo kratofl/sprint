@@ -634,6 +634,32 @@
   // A start time as the host words it in labels and details (LapCorpusFilter.Label): this machine's
   // local time, not the time zone the sample was captured in.
   const localClock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  // How a run went, as the host works it out (Features/Analysis/RunPace.cs): out-laps, in-laps and
+  // laps over 107 % of the run's best do not count; a lap with no pit-lane record that opens a run is its out-lap.
+  const runPace = (laps, knowsRuns) => {
+    const ordered = laps.filter((lap) => lap.lapTimeSeconds > 0).sort((a, b) => a.lapNumber - b.lapNumber)
+    const onTrack = ordered.filter((lap, index) => (lap.pitLane == null ? !(knowsRuns && index === 0) : !lap.pitLane))
+    if (onTrack.length === 0) return { counted: 0, paceSeconds: null, spreadSeconds: null, dropOffSecondsPerLap: null, fuelPerLapLiters: null, countedLaps: [] }
+    const limit = Math.min(...onTrack.map((lap) => lap.lapTimeSeconds)) * 1.07
+    const counted = onTrack.filter((lap) => lap.lapTimeSeconds <= limit)
+    const times = counted.map((lap) => lap.lapTimeSeconds)
+    const sorted = [...times].sort((a, b) => a - b)
+    const middle = Math.floor(sorted.length / 2)
+    const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length
+    const meanTime = mean(times)
+    const meanX = mean(counted.map((lap) => lap.lapNumber))
+    const variance = counted.reduce((sum, lap) => sum + (lap.lapNumber - meanX) ** 2, 0)
+    const fuel = counted.map((lap) => lap.fuelUsedLiters).filter((liters) => liters > 0)
+    return {
+      counted: counted.length,
+      paceSeconds: sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
+      spreadSeconds: times.length >= 2 ? Math.sqrt(times.reduce((sum, time) => sum + (time - meanTime) ** 2, 0) / times.length) : null,
+      dropOffSecondsPerLap: counted.length >= 3 && variance > 0 ? counted.reduce((sum, lap) => sum + (lap.lapNumber - meanX) * (lap.lapTimeSeconds - meanTime), 0) / variance : null,
+      fuelPerLapLiters: fuel.length > 0 ? mean(fuel) : null,
+      countedLaps: counted.map((lap) => lap.lapNumber),
+    }
+  }
+
   // Analysis: the sample practice session in three runs (out of the garage and back), with the
   // tyres and fuel the recorder keeps per lap; "Race v3" is on run 1 and "Quali" on run 3, run 2
   // has none yet. How those setups drove is in setupDriven below.
@@ -648,6 +674,8 @@
       hasChannels: lap.lapNumber !== 4,
       unavailableReason: lap.lapNumber === 4 ? lap.unavailableReason : null,
       outing: outingOf(lap.lapNumber),
+      // Every sample lap is a flying lap: none went through the pit lane.
+      pitLane: false,
       frontCompound: outingOf(lap.lapNumber) === 2 ? 'Soft' : 'Medium',
       rearCompound: 'Medium',
       fuelUsedLiters: lap.lapNumber === 1 ? null : 3 + ((lap.lapNumber * 7) % 15) / 100,
@@ -661,17 +689,29 @@
           ]
         : [],
     }))
-    const picked = { 1: { snapshotId: 'race-v3@0', name: 'Race v3', setupId: 'race-v3' }, 3: { snapshotId: 'quali@0', name: 'Quali', setupId: 'quali' } }
+    // The run sheet: run 1 on Race v3 as it was, run 2 changed in the garage and not saved (only the
+    // car says so; its setup is Sprint's guess), run 3 on a newer save of Race v3.
+    const picked = { 1: { snapshotId: 'race-v3@1', name: 'Race v3', setupId: 'race-v3' }, 3: { snapshotId: 'race-v3@0', name: 'Race v3', setupId: 'race-v3' } }
+    const guessed = { 2: { snapshotId: 'race-v3@1', name: 'Race v3', setupId: 'race-v3' } }
+    const outOfTheGarage = {
+      1: { tc: 5, abs: 3, arbRear: 4, brakeBiasRear: 0.46 },
+      2: { tc: 5, abs: 3, arbRear: 3, brakeBiasRear: 0.466 },
+      3: { tc: 5, abs: 3, arbRear: 3, brakeBiasRear: 0.466 },
+    }
     state.analysis.runs = [1, 2, 3].map((outing, index) => {
       const laps = state.analysis.laps.filter((lap) => lap.outing === outing)
       const began = Math.min(...laps.map((lap) => Date.parse(lap.completedAt) - lap.lapTimeSeconds * 1000))
       return {
+        sessionId: 'sample-spa-practice',
         outing,
         number: index + 1,
         laps: laps.length,
         bestLapSeconds: Math.min(...laps.map((lap) => lap.lapTimeSeconds)),
         startedAt: new Date(began).toISOString(),
         setup: picked[outing] ?? null,
+        guess: guessed[outing] ?? null,
+        pace: runPace(laps, true),
+        startSettings: outOfTheGarage[outing],
       }
     })
   }
@@ -704,6 +744,7 @@
       state.analysis.laps = []
       state.analysis.runs = []
       state.analysis.courseLaps = []
+      state.analysis.courseRuns = []
     } else if (session?.id === 'sample-spa-practice') {
       const lapOf = (sessionId, lapNumber, lapTimeSeconds, sharedFrom = null) => ({
         ...state.analysis.laps[0], sessionId, lapNumber, label: `Lap ${lapNumber}`, lapTimeSeconds, tier: 'FullTrace', hasChannels: true,
@@ -723,6 +764,12 @@
         lapOf('sample-spa-quali', 2, 124.877),
         lapOf('sample-ada', 1, 124.38, 'Ada Brandt'),
       ].sort((a, b) => a.lapTimeSeconds - b.lapTimeSeconds)
+      // Compare runs' choice: this session's runs, then the quali's one run (shared laps have none).
+      const qualiLaps = state.analysis.courseLaps.filter((lap) => lap.sessionId === 'sample-spa-quali')
+      state.analysis.courseRuns = [
+        ...state.analysis.runs,
+        { sessionId: 'sample-spa-quali', outing: 1, number: 1, laps: qualiLaps.length, bestLapSeconds: Math.min(...qualiLaps.map((lap) => lap.lapTimeSeconds)), startedAt: null, setup: null, guess: null, pace: runPace(qualiLaps, true), startSettings: null },
+      ]
     }
   }
 

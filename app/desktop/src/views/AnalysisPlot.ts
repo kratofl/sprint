@@ -77,6 +77,31 @@ function runDetail(run: CorpusRun, laps: readonly CorpusLap[]): string {
   return [run.outing === 0 ? null : (run.setup?.name ?? 'No setup picked'), tyres].filter((part): part is string => part !== null).join(' · ')
 }
 
+// ── Runs side by side ───────────────────────────────────────────────────────────
+//
+// The Runs card and Compare runs: each run's lap times by their place in the run (its out-lap is
+// lap 1), overlaid, so pace and drop-off read as lines. Only the laps that count are drawn
+// (RunPace): an out-lap would squash every other lap into one line.
+
+export type RunDot = { lap: CorpusLap; x: number; y: number }
+
+export type RunTimesPlot = { lines: RunDot[][]; ticks: PlotTick[]; slots: number }
+
+/** Lays out runs, each given as its laps in the order driven and the lap numbers that count. Null when none counts. */
+export function runTimesPlot(runs: ReadonlyArray<{ laps: readonly CorpusLap[]; counted: readonly number[] }>): RunTimesPlot | null {
+  const placed = runs.map(({ laps, counted }) => laps.map((lap, index) => ({ lap, index })).filter(({ lap }) => counted.includes(lap.lapNumber)))
+  const times = placed.flat().map(({ lap }) => lap.lapTimeSeconds)
+  if (times.length === 0) return null
+  const slots = Math.max(...runs.map(({ laps }) => laps.length))
+  const scale = chartScaleFor(Math.min(...times), Math.max(...times))
+  const y = (seconds: number) => (scale.max - seconds) / (scale.max - scale.min)
+  const ticks: PlotTick[] = []
+  for (let seconds = scale.min; seconds <= scale.max + scale.step / 2; seconds += scale.step) {
+    ticks.push({ y: y(seconds), seconds: Math.round(seconds * 1000) / 1000 })
+  }
+  return { lines: placed.map((dots) => dots.map(({ lap, index }) => ({ lap, x: (index + 0.5) / slots, y: y(lap.lapTimeSeconds) }))), ticks, slots }
+}
+
 /** An axis label to a tenth: "2:05.0". */
 export function tickLabel(seconds: number): string {
   const tenths = Math.round(seconds * 10)

@@ -46,7 +46,18 @@ test('lap times format to the millisecond, and gaps carry a sign', () => {
   assert.equal(formatGap(0.0001), '±0.000 s')
 })
 
-const run = (outing: number, number: number, startedAt: string | null = null): CorpusRun => ({ outing, number, laps: 2, bestLapSeconds: 125.263, startedAt, setup: null })
+const run = (outing: number, number: number, startedAt: string | null = null): CorpusRun => ({
+  sessionId: 'session-1',
+  outing,
+  number,
+  laps: 2,
+  bestLapSeconds: 125.263,
+  startedAt,
+  setup: null,
+  guess: null,
+  pace: { counted: 0, paceSeconds: null, spreadSeconds: null, dropOffSecondsPerLap: null, fuelPerLapLiters: null, countedLaps: [] },
+  startSettings: null,
+})
 
 test('laps sit under the run they were driven in, in the order the runs were driven', () => {
   const rows = [lap(6, 125.2, false, 3), lap(2, 125.4, false, 1), lap(1, 126.9, false, 1)]

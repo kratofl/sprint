@@ -400,6 +400,281 @@
   border-top: 1px solid var(--divider);
 }
 
+/* Runs (AnalysisRuns.tsx): the session page's Runs card and Compare runs. A run's colour by its
+   place: brand, blue, then purple and yellow as the theme draws them on the car card. */
+.run-tone-0 { --run-tone: var(--brand-500); }
+.run-tone-1 { --run-tone: var(--blue-500); }
+.run-tone-2 { --run-tone: var(--channel-rl); }
+.run-tone-3 { --run-tone: var(--channel-fr); }
+.run-tone-more { --run-tone: var(--label-tertiary); }
+
+.analysis-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.analysis-runs .card-header {
+  gap: 12px;
+}
+
+.analysis-runs-plot {
+  position: relative;
+  height: 200px;
+  margin: 12px 16px 28px 68px;
+}
+
+.analysis-runs-line {
+  fill: none;
+  stroke: var(--run-tone);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A lap: an 8px mark in its run's colour; as a button (it opens the lap) a 20px hit target. */
+.analysis-runs-dot {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.analysis-runs-dot::after {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: var(--run-tone);
+  content: '';
+}
+
+button.analysis-runs-dot {
+  cursor: pointer;
+}
+
+button.analysis-runs-dot:hover::after,
+button.analysis-runs-dot:focus-visible::after {
+  inset: 4px;
+}
+
+.analysis-runs-x {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.analysis-runs-x > span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.analysis-runs-columns {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) 64px 56px 80px 88px 64px 92px 56px minmax(240px, 3fr);
+  gap: 12px;
+}
+
+.analysis-runs-columns.list-row {
+  min-height: 36px;
+}
+
+/* Changed since the run before: where the setup came from, then each change as a pill. */
+.analysis-runs-changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.analysis-runs-changes .chip {
+  max-width: 100%;
+}
+
+.analysis-runs-change {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--radius-control-small);
+  background: var(--control-fill);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.analysis-runs-change strong {
+  font-weight: 600;
+}
+
+/* Sprint's guess at a setup: drawn as an open slot, not a value the driver gave. */
+.analysis-runs-guess {
+  border-style: dashed;
+}
+
+.analysis-runs-step.faster {
+  color: var(--success-text);
+}
+
+.analysis-runs-step.slower {
+  color: var(--danger-text);
+}
+
+.analysis-runs-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* On the chart or not: the run's colour filled, or a ring. */
+.analysis-runs-toggle {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 -4px 0 -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.analysis-runs-toggle::after {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 5px;
+  box-sizing: border-box;
+  border: 2px solid var(--run-tone);
+  border-radius: 50%;
+  background: var(--run-tone);
+  content: '';
+}
+
+.analysis-runs-toggle[aria-pressed='false']::after {
+  border-color: var(--label-tertiary);
+  background: transparent;
+}
+
+.analysis-runs-toggle:hover {
+  background: var(--subtle-hover);
+}
+
+.analysis-runs-columns.off > :not(:first-child) {
+  color: var(--label-tertiary);
+}
+
+.analysis-runs-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--run-tone);
+}
+
+.analysis-runs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 0 16px 12px 68px;
+}
+
+.analysis-runs-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.analysis-compare-runs-row {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+}
+
+.analysis-compare-runs-row + .analysis-compare-runs-row {
+  border-top: 1px solid var(--divider);
+}
+
+.analysis-compare-runs-row.head {
+  align-items: start;
+  padding-top: 12px;
+  padding-bottom: 10px;
+}
+
+.analysis-compare-runs-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.analysis-compare-runs-name,
+.analysis-compare-runs-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.analysis-compare-runs-where {
+  font-size: 12px;
+}
+
+.analysis-compare-runs-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.analysis-compare-runs-label strong {
+  font-weight: 600;
+}
+
+.analysis-compare-runs-label > span {
+  font-size: 12px;
+}
+
+/* The best value of a row: bold, with a green dot after it. */
+.analysis-compare-runs-best {
+  font-weight: 600;
+}
+
+.analysis-compare-runs-best::after {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--success-text);
+  content: '';
+  vertical-align: middle;
+}
+
+.analysis-compare-runs-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.analysis-setup-differences > :nth-child(n + 2) {
+  font-weight: 400;
+}
+
 .analysis-run-head {
   display: flex;
   align-items: center;
@@ -474,6 +749,12 @@
 
 .analysis-run-setup.empty:hover {
   background: var(--subtle-hover);
+}
+
+/* Sprint's guess: the setup it names, on a dashed edge until the driver confirms it. */
+.analysis-run-setup.guess {
+  border-style: dashed;
+  border-color: var(--slot-stroke);
 }
 
 .analysis-run-menu-section {

@@ -53,6 +53,38 @@ ${version ?? ''}`
 }
 
 /**
+ * Several setups' values at once (Compare runs and the Runs card: one per run), in the order asked;
+ * `missing` for a slot that asks for none or a sheet that could not be read. Each setup version is
+ * fetched once however many slots ask for it, and again only when the versions asked for change.
+ */
+export function useSetupSheets(refs: ReadonlyArray<SetupRef | null>): SheetState[] {
+  const slotKey = (ref: SetupRef) => `${ref.id}
+${ref.version ?? ''}`
+  const unique = [...new Map(refs.filter((ref): ref is SetupRef => ref !== null).map((ref) => [slotKey(ref), ref])).values()]
+  const key = unique.map(slotKey).join('	')
+  const [state, setState] = useState<{ key: string; sheets: ReadonlyMap<string, SetupSheet | null> } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    // `unique` is this render's, the one whose `key` scheduled the fetch.
+    void Promise.all(unique.map((ref) => bridge.setupSheet(ref.id, ref.version))).then((sheets) => {
+      if (!cancelled) setState({ key, sheets: new Map(unique.map((ref, index) => [slotKey(ref), sheets[index]])) })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [key])
+
+  const fetched = state !== null && state.key === key ? state.sheets : null
+  return refs.map((ref): SheetState => {
+    if (ref === null) return { kind: 'missing' }
+    if (fetched === null) return { kind: 'loading' }
+    const sheet = fetched.get(slotKey(ref))
+    return sheet ? { kind: 'ready', sheet } : { kind: 'missing' }
+  })
+}
+
+/**
  * How each version of setup `id` drove, over the runs the driver put it on in Analysis; null
  * while loading, for no setup, or when it could not be read.
  */

@@ -238,10 +238,17 @@ setting changes on the next poll.
   setups are compared by index, not by text.
 - `SetupLibrary` looks at the folder on each request (no watcher), reads only files whose timestamp
   moved, and keeps every new content as a version. Capture dedupes by content digest.
-- Which setup was driven is never guessed: shared memory does not say (it does name the tyre
-  compounds, which every lap records), so the driver puts a setup on a **run** in Analysis. The
-  game's local web API (`localhost:6397`) would say, but it is not a published interface, so
-  Sprint does not use it.
+- Which setup was driven is never recorded as a guess: shared memory does not say (it does name the
+  tyre compounds, which every lap records), so the driver puts a setup on a **run** in Analysis.
+  Until they do, Analysis *shows* a guess beside the run (`SetupLibrary.TryGuess`: the version saved
+  last before the run for this car at this circuit), drawn as one; it never reaches
+  `run-setups.json` or the Setups pages' figures. The game's local web API (`localhost:6397`) would
+  say, but it is not a published interface, so Sprint does not use it.
+- A setup changed in the garage and not saved leaves no file behind. What the car reports out of the
+  garage (ARB, brake bias, TC, ABS, maps: the trace's setting channels at the start of the run,
+  `CorpusRun.StartSettings`) is the only record of it; the Runs card shows those as "From the car",
+  and where both runs report a setting the car's value speaks for the file's row
+  (`AnalysisRunSteps.ts`), so a garage change saved later is not told twice.
 - A run is an outing (`LapHistoryRecord.Outing`): the recorder starts a new one each time the car
   leaves the garage, the only place a setup can change. In the garage means out of the car (the
   game's garage screen) or standing still in its stall (`CarState.InGarage`); rolling through the
