@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { SprintCommand } from '../bridge'
 import { ContentDialog } from '../shell/ContentDialog'
+import { SearchField } from '../shell/SearchField'
 import { Status } from '../shell/Status'
 import {
   NO_CATALOG_FILTER,
@@ -92,14 +93,7 @@ export function DevicesAddDialog({
         </button>
       }
     >
-      <input
-        type="search"
-        placeholder="Search wheels and screens"
-        aria-label="Search wheels and screens"
-        value={filter.query}
-        autoFocus
-        onChange={(event) => setFilter({ ...filter, query: event.target.value })}
-      />
+      <SearchField placeholder="Search wheels and screens" value={filter.query} autoFocus onChange={(query) => setFilter({ ...filter, query })} />
       <div className="devices-add-filters">
         <div className="segmented" role="radiogroup" aria-label="Kind">
           {KINDS.map((option) => (

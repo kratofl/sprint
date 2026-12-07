@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, Gamepad2, Plus, RefreshCw } from 'lucide-react'
 import { bridge, type AppView, type SprintCommand } from '../bridge'
 import { PageHeader } from '../shell/PageHeader'
+import { SearchField } from '../shell/SearchField'
 import { SkeletonListCard, SkeletonPage, SkeletonRows } from '../shell/Skeleton'
 import type { RuntimeState } from '../shell/runtime'
 import { Status } from '../shell/Status'
@@ -133,14 +134,7 @@ export function HelpView({
                 </option>
               ))}
             </select>
-            <input
-              type="search"
-              className="help-log-search"
-              value={textFilter}
-              onChange={(event) => setTextFilter(event.target.value)}
-              placeholder="Filter"
-              aria-label="Filter log text"
-            />
+            <SearchField className="help-log-search" placeholder="Filter" label="Filter log text" value={textFilter} onChange={setTextFilter} />
             <button type="button" className="icon-button" onClick={refreshLogs} disabled={logsState.phase === 'loading'} aria-label="Refresh logs" title="Refresh logs">
               <RefreshCw size={14} />
             </button>

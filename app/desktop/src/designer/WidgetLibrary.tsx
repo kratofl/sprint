@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
-import { Search } from 'lucide-react'
 import { isLapReviewWidgetType } from '@sprint/dashboard'
 import type { DashWidgetType } from '@sprint/dashboard'
+import { SearchField } from '../shell/SearchField'
 import { ALL_WIDGET_TYPES, widgetDefinition, widgetDisplayName } from '../views/DashesDomain'
 import { relativePointerPos, type DragState, type PointerPos } from './DesignerCanvas'
 import { WIDGET_CATEGORIES, WIDGET_CATEGORY } from './widgetCategories'
@@ -91,23 +91,9 @@ export function WidgetLibrary({
         <span className="designer-sidebar-page">Widgets</span>
         {isIdlePage && <span className="muted">idle page</span>}
       </div>
-      <label className="designer-library-search" inert={off !== undefined}>
-        <Search size={14} aria-hidden="true" />
-        <input
-          className="input"
-          type="search"
-          aria-label="Find a widget"
-          placeholder="Find a widget"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || filter === '') return
-            event.preventDefault()
-            event.stopPropagation()
-            setFilter('')
-          }}
-        />
-      </label>
+      <div className="designer-library-search" inert={off !== undefined}>
+        <SearchField placeholder="Find a widget" value={filter} onChange={setFilter} />
+      </div>
       <div className="designer-sidebar-body" inert={off !== undefined}>
         {sections.length === 0 && <p className="field-hint designer-sidebar-empty">No widget is called that.</p>}
         {sections.map((section) => (

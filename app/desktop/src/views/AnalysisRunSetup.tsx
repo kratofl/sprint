@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { Popover } from '../shell/Menu'
+import { SearchField } from '../shell/SearchField'
 import type { CorpusRun, RunSetup } from './AnalysisDomain'
 import { CarAtTrack, MakerLogo } from './CarBadges'
 import { searchSetups, setupsForSession, shortDate } from './SetupsDomain'
@@ -119,7 +120,7 @@ function RunSetupMenu({
         if (moveInSearchList(event.currentTarget, event.key)) event.preventDefault()
       }}
     >
-      <input type="search" placeholder="Search setup, car or track" aria-label="Search setups" value={query} autoFocus onChange={(event) => setQuery(event.target.value)} />
+      <SearchField placeholder="Search setup, car or track" label="Search setups" value={query} autoFocus onChange={setQuery} />
       <div className="setups-picker-list" role="listbox" aria-label="Setups">
         {library.kind === 'loading' && <p className="setups-none">Reading the game’s setups…</p>}
         {(library.kind === 'unavailable' || library.kind === 'failed') && <p className="setups-none">The game’s setups could not be read.</p>}
