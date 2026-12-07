@@ -425,7 +425,9 @@ export function LapTraceChartStack({
   const [panning, setPanning] = useState(false)
   const width = useMeasuredWidth()
   const drag = useRef<{ pointerId: number; startX: number; startView: LapWindow; moved: boolean } | null>(null)
-  // The click a drag ends with is not a pick.
+  // Where the primary button went down: a press that then moves is a drag, zoomed or not, and the
+  // click it ends with is not a pick.
+  const press = useRef<{ x: number; y: number } | null>(null)
   const dragged = useRef(false)
   // A zoomed stack waits out a double-click before a click picks a place.
   const pendingPick = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -495,6 +497,7 @@ export function LapTraceChartStack({
       }
       onPointerDown={(event) => {
         dragged.current = false
+        press.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
         if (!onView || !zoomed || event.button !== 0 || onControls(event.target)) return
         drag.current = { pointerId: event.pointerId, startX: event.clientX, startView: view, moved: false }
         // A selection made elsewhere on the page would be dragged as text instead.
@@ -502,6 +505,8 @@ export function LapTraceChartStack({
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={(event) => {
+        const from = press.current
+        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) >= DRAG_THRESHOLD_PX) dragged.current = true
         const pan = drag.current
         if (pan && pan.pointerId === event.pointerId && onView) {
           const rect = event.currentTarget.getBoundingClientRect()
@@ -516,13 +521,14 @@ export function LapTraceChartStack({
         setCursor({ kind: 'at', position: positionFromPointer(event) })
       }}
       onPointerUp={(event) => {
+        press.current = null
         const pan = drag.current
         if (!pan || pan.pointerId !== event.pointerId) return
-        dragged.current = pan.moved
         drag.current = null
         setPanning(false)
       }}
       onPointerCancel={() => {
+        press.current = null
         drag.current = null
         setPanning(false)
       }}

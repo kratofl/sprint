@@ -172,14 +172,15 @@ export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: Co
   const carLines = drawn(carOf(lap.trace), carOf(compared?.trace))
 
   if (compared) {
-    const gained = timeGained(lap.trace, compared.trace)
-    if (gained) {
+    // As a lap time's gap reads, like the corners on the map: + where this lap is behind.
+    const gap = timeGained(lap.trace, compared.trace)?.map((sample) => ({ x: sample.x, y: -sample.y }))
+    if (gap) {
       push(
         'delta',
         {
-          title: `Time gained on ${compared.label}`,
+          title: `Gap to ${compared.label}`,
           unit: 's',
-          series: [{ name: 'Time gained', samples: gained, interpolation: 'Linear', role: 'Current', fillArea: false, tone: 'neutral', stroke: 'solid' }],
+          series: [{ name: 'Gap', samples: gap, interpolation: 'Linear', role: 'Current', fillArea: false, tone: 'neutral', stroke: 'solid' }],
         },
         HEIGHT.delta,
       )
