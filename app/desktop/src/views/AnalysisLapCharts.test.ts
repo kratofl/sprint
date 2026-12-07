@@ -47,7 +47,7 @@ test('an older lap says ABS & TC were not recorded instead of drawing nothing', 
 
 test('compared: time gained leads, the other lap is grey and dashed, and throttle and brake split', () => {
   const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(true), label: 'Lap 5' }, { trace: trace(false), label: 'Quali lap 3' })
-  assert.deepEqual(charts.panels.map((panel) => panel.title), ['Time gained on Quali lap 3', 'Speed', 'Throttle', 'Brake', 'Steering', 'Gear'])
+  assert.deepEqual(charts.panels.map((panel) => panel.title), ['Gap to Quali lap 3', 'Speed', 'Throttle', 'Brake', 'Steering', 'Gear'])
   assert.deepEqual(charts.owners, ['delta', 'speed', 'pedals', 'pedals', 'steering', 'gear'])
   assert.deepEqual(charts.panels[1].series.map((line) => [line.name, line.tone, line.stroke]), [
     ['Lap 5', 'speed', 'solid'],
@@ -153,7 +153,7 @@ test('compared, a chart of the four wheels is a chart per wheel: this lap in the
   const layout: LapLayout = { ...DEFAULT_LAP_LAYOUT, charts: ['brakeTemp'] }
   const charts = buildLapCharts(layout, { trace: withCar(trace(false)), label: 'Lap 5' }, { trace: withCar(trace(false)), label: 'Ada' })
   assert.deepEqual(charts.panels.map((panel) => panel.title), [
-    'Time gained on Ada',
+    'Gap to Ada',
     'Brake temperature · front left',
     'Brake temperature · front right',
     'Brake temperature · rear left',
