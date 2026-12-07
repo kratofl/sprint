@@ -1,28 +1,23 @@
 import { Eye, EyeOff, Group, Plus, Star, Trash2, Ungroup, X } from 'lucide-react'
 import { nodeWidgets, shownChild, type DashGroupNode, type DashNode } from '@sprint/dashboard'
-import type { DashGroupMode } from '@sprint/dashboard'
 import { Switch } from '../shell/Switch'
 import { GeometryFields, blurOnEnter } from './controls'
-import { deleteNodes, nodeRect, renameGroup, setGroupFramed, setGroupMode, setHidden, setNodeRect, setShownFirst, takeOutOfGroup } from './groupOps'
+import { deleteNodes, nodeRect, renameGroup, setGroupFramed, setHidden, setNodeRect, setShownFirst, takeOutOfGroup } from './groupOps'
+import { InspectorHead } from './InspectorHead'
 import { NodeIcon, nodeName } from './NodeLabel'
 import type { Mutate } from './useDesignerDoc'
 
 type Apply = (mutate: Mutate, group?: string) => boolean
 
-const MODES: readonly { mode: DashGroupMode; label: string }[] = [
-  { mode: 'together', label: 'All together' },
-  { mode: 'oneAtATime', label: 'One at a time' },
-]
-
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 /**
- * The inspector for a selected group: its place and size (resizing scales its widgets), whether it
- * shows all its children or one at a time, and for one at a time (a widget stack) its layers — how
- * many widgets each holds, the one the wheel shows first, the one the canvas shows (`shownLayer`;
- * a click on a row shows and selects that one) and a delete for each — else the widgets in it,
- * each of which can be taken out. Sprint's group frame round its widgets, on or off. Below: its
- * name, ungroup, hide and delete, all as one.
+ * The inspector for a selected group or stack. Its head holds hide, ungroup (a group) and delete,
+ * all as one. Below: its place and size (resizing scales its widgets; a stack's is its cell), and
+ * for a stack its layers — how many widgets each holds, the one the wheel shows first, the one the
+ * canvas shows (`shownLayer`; a click on a row shows and selects that one) and a delete for each,
+ * then Add layer — else the widgets in it, each of which can be taken out. Sprint's group frame
+ * round its widgets, on or off, and its name.
  */
 export function GroupInspector({
   pageId,
@@ -52,17 +47,40 @@ export function GroupInspector({
   const shown = stack ? shownChild(node) : null
   const hidden = group.hidden === true
 
+  const noun = stack ? 'stack' : 'group'
+
   return (
     <aside className="designer-pane designer-inspector" aria-label={`${group.name} properties`}>
-      <div className="designer-panel-head">
-        <div className="designer-panel-intro">
-          <h2 className="designer-panel-title">{group.name}</h2>
-          <p className="field-hint">{stack ? `Stack · ${count(node.children.length, 'layer', 'layers')}` : `Group · ${count(nodeWidgets(node).length, 'widget', 'widgets')}`}</p>
-        </div>
-        <button type="button" className="icon-button" aria-label="Deselect group" title="Deselect (Esc)" onClick={() => onSelect([])}>
-          <X size={14} />
-        </button>
-      </div>
+      <InspectorHead
+        title={group.name}
+        line={stack ? `Stack · ${count(node.children.length, 'layer', 'layers')}` : `Group · ${count(nodeWidgets(node).length, 'widget', 'widgets')}`}
+        deselectLabel={`Deselect ${noun}`}
+        onDeselect={() => onSelect([])}
+        actions={
+          <>
+            <button type="button" className="icon-button" aria-label={hidden ? 'Show' : 'Hide'} title={hidden ? 'Show' : 'Hide'} onClick={() => apply((current) => setHidden(current, pageId, [node.id], !hidden))}>
+              {hidden ? <Eye size={16} /> : <EyeOff size={16} />}
+            </button>
+            {!stack && (
+              <button type="button" className="icon-button" aria-label="Ungroup" title="Ungroup" onClick={onUngroup}>
+                <Ungroup size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-button destructive"
+              aria-label={`Delete ${noun}`}
+              title={`Delete ${noun}`}
+              onClick={() => {
+                apply((current) => deleteNodes(current, pageId, [node.id]))
+                onSelect([])
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        }
+      />
 
       {rect && (
         <div className="designer-group">
@@ -70,31 +88,11 @@ export function GroupInspector({
           <GeometryFields
             rect={rect}
             onChange={(next, field) => {
-              if (!apply((current) => setNodeRect(current, pageId, node.id, next), `geometry:${node.id}:${field}`)) onRefused("Can't size it like that — its widgets would overlap.")
+              if (!apply((current) => setNodeRect(current, pageId, node.id, next), `geometry:${node.id}:${field}`)) onRefused("Can't size it like that — widgets would overlap.")
             }}
           />
         </div>
       )}
-
-      <div className="designer-group">
-        <h3 className="designer-group-title">Shows</h3>
-        <div className="segmented designer-segmented-full" role="radiogroup" aria-label="Shows">
-          {MODES.map((item) => (
-            <button
-              key={item.mode}
-              type="button"
-              role="radio"
-              className="segmented-item"
-              aria-checked={group.mode === item.mode}
-              onClick={() => {
-                if (group.mode !== item.mode && !apply((current) => setGroupMode(current, pageId, node.id, item.mode))) onRefused("Can't show them all together — its layers overlap. Move them apart first.")
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       <div className="designer-group">
         <h3 className="designer-group-title">Frame</h3>
@@ -173,7 +171,7 @@ export function GroupInspector({
             })}
           </ul>
           {/* The new layer is picked and selected, so the canvas shows it for arranging. */}
-          <button type="button" className="button small subtle" onClick={onAddLayer}>
+          <button type="button" className="button small designer-add-layer" onClick={onAddLayer}>
             <Plus /> Add layer
           </button>
           <p className="field-hint">The wheel starts on {shown ? nodeName(shown) : 'nothing yet'}. A button set to Next layer or Previous layer (Devices › Controls) switches it while you drive.</p>
@@ -202,31 +200,12 @@ export function GroupInspector({
             }}
           />
         </label>
-        <div className="designer-button-row">
-          <button type="button" className="button small" onClick={onUngroup}>
-            <Ungroup /> Ungroup
-          </button>
-          <button type="button" className="button small" onClick={() => apply((current) => setHidden(current, pageId, [node.id], !hidden))}>
-            {hidden ? <Eye /> : <EyeOff />} {hidden ? 'Show' : 'Hide'}
-          </button>
-        </div>
       </div>
-
-      <button
-        type="button"
-        className="button subtle destructive designer-inspector-delete"
-        onClick={() => {
-          apply((current) => deleteNodes(current, pageId, [node.id]))
-          onSelect([])
-        }}
-      >
-        <Trash2 /> Delete group
-      </button>
     </aside>
   )
 }
 
-/** The inspector for several selected items: what they are, and grouping, hiding or deleting them as one. */
+/** The inspector for several selected items: what they are, and in its head grouping, hiding or deleting them as one. */
 export function SelectionInspector({
   pageId,
   nodes,
@@ -247,36 +226,34 @@ export function SelectionInspector({
 
   return (
     <aside className="designer-pane designer-inspector" aria-label={`${title} selected`}>
-      <div className="designer-panel-head">
-        <div className="designer-panel-intro">
-          <h2 className="designer-panel-title">{title}</h2>
-          <p className="field-hint">{nodes.map(nodeName).join(', ')}</p>
-        </div>
-        <button type="button" className="icon-button" aria-label="Deselect" title="Deselect (Esc)" onClick={() => onSelect([])}>
-          <X size={14} />
-        </button>
-      </div>
-      <div className="designer-group">
-        <div className="designer-button-row">
-          <button type="button" className="button small" onClick={onGroup}>
-            <Group /> Group
-          </button>
-          <button type="button" className="button small" onClick={() => apply((current) => setHidden(current, pageId, ids, !hidden))}>
-            {hidden ? <Eye /> : <EyeOff />} {hidden ? 'Show' : 'Hide'}
-          </button>
-        </div>
-        <p className="field-hint">Group them to move them as one, or make the group switchable to show one layer at a time.</p>
-      </div>
-      <button
-        type="button"
-        className="button subtle destructive designer-inspector-delete"
-        onClick={() => {
-          apply((current) => deleteNodes(current, pageId, ids))
-          onSelect([])
-        }}
-      >
-        <Trash2 /> Delete
-      </button>
+      <InspectorHead
+        title={title}
+        line={nodes.map(nodeName).join(', ')}
+        deselectLabel="Deselect"
+        onDeselect={() => onSelect([])}
+        actions={
+          <>
+            <button type="button" className="icon-button" aria-label="Group" title="Group: move them as one (Ctrl+G)" onClick={onGroup}>
+              <Group size={16} />
+            </button>
+            <button type="button" className="icon-button" aria-label={hidden ? 'Show' : 'Hide'} title={hidden ? 'Show' : 'Hide'} onClick={() => apply((current) => setHidden(current, pageId, ids, !hidden))}>
+              {hidden ? <Eye size={16} /> : <EyeOff size={16} />}
+            </button>
+            <button
+              type="button"
+              className="icon-button destructive"
+              aria-label="Delete"
+              title="Delete"
+              onClick={() => {
+                apply((current) => deleteNodes(current, pageId, ids))
+                onSelect([])
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        }
+      />
     </aside>
   )
 }

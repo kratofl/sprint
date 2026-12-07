@@ -1,4 +1,5 @@
-import { groupParents, mayOverlap, stackLayers } from '@sprint/dashboard'
+import { groupParents, mayOverlap, stackCell, stackLayers } from '@sprint/dashboard'
+import { breaksCellOf, breaksStackCell } from '../views/DashesDomain'
 import type { DashLayout, DashPage, DashPageChanges, DashVariantChanges, DashWidget, DashWidgetGroup } from '@sprint/dashboard'
 
 /**
@@ -9,8 +10,11 @@ import type { DashLayout, DashPage, DashPageChanges, DashVariantChanges, DashWid
  * Applying a version's changes: removed ids go, a changed item replaces the one with its id where
  * it sat, an added one comes last, and page settings, added and removed pages and the orders
  * apply. A changed or added item whose id is gone stays as the version's own; a removed id that is
- * gone is ignored. Then an inherited widget that overlaps one of the version's own (as the page's
- * no-overlap rule says; layers of one stack may overlap) is left out: it doesn't fit there.
+ * gone is ignored. The version's own items win: an inherited stack whose own cell clashes with one
+ * of them loses its cell and spans its widgets (`yieldCells`). Then an inherited widget that
+ * overlaps one of the version's own (as the page's no-overlap rule says; layers of one stack may
+ * overlap), and any widget that breaks a stack's own cell, an empty one too (`breaksStackCell`), is
+ * left out: it doesn't fit there.
  */
 
 /** What a version's changes apply to and give back: what the designer's sections draw, but the grid. */
@@ -116,6 +120,36 @@ function mend(widgets: DashWidget[], groups: DashWidgetGroup[]): { widgets: Dash
   return { widgets: widgetsMended, groups: mended }
 }
 
+/** A stack without its own cell: it spans its widgets, as stacks did before they had one. */
+function withoutCell(group: DashWidgetGroup): DashWidgetGroup {
+  const { col: _col, row: _row, colSpan: _colSpan, rowSpan: _rowSpan, ...loose } = group
+  return loose
+}
+
+/**
+ * `page`'s groups, each inherited stack whose cell clashes with an item in `own` (a widget, or a
+ * stack's cell: either way round) without its cell. Its widgets that still clash are left out after.
+ */
+function yieldCells(page: DashPage, own: ReadonlySet<string>, parents: Map<string, string | null>): DashWidgetGroup[] {
+  const groups = page.groups ?? []
+  const ownItems = [
+    ...page.widgets.filter((widget) => own.has(widget.id)).map((widget) => ({ id: widget.id, rect: widget, stack: null, layers: stackLayers(page, widget.group ?? null, widget.id, parents) })),
+    ...groups.flatMap((group) => {
+      const cell = own.has(group.id) ? stackCell(group) : null
+      return cell ? [{ id: group.id, rect: cell, stack: group, layers: stackLayers(page, group.parent ?? null, group.id, parents) }] : []
+    }),
+  ]
+  return groups.map((group) => {
+    const cell = own.has(group.id) ? null : stackCell(group)
+    if (!cell) return group
+    const layers = stackLayers(page, group.parent ?? null, group.id, parents)
+    const clashes = ownItems.some(
+      (item) => breaksCellOf(page, group, cell, item.rect, item.id, item.layers, parents) || (item.stack !== null && breaksCellOf(page, item.stack, item.rect, cell, group.id, layers, parents)),
+    )
+    return clashes ? withoutCell(group) : group
+  })
+}
+
 /** One page the version changes, as it shows; with the widgets left out for not fitting. */
 function applyPage(page: DashPage, changes: DashPageChanges): { page: DashPage; leftOut: DashWidget[] } {
   const removed = new Set(changes.removed ?? [])
@@ -141,14 +175,16 @@ function applyPage(page: DashPage, changes: DashPageChanges): { page: DashPage; 
     else next.jump = changes.jump
   }
 
-  // The version's own widgets claim their cells first; an inherited one in the way is left out.
+  // The version's own items win over the cells of stacks it inherits. Then stacks claim their own
+  // cells and the version's own widgets theirs, before what it inherits; a widget in the way is left out.
   const own = new Set(ownWidgets.map((widget) => widget.id))
   const parents = groupParents(next)
+  if (next.groups) next.groups = yieldCells(next, new Set([...own, ...ownGroups.map((group) => group.id)]), parents)
   const kept: Array<{ widget: DashWidget; layers: Map<string, string> }> = []
   const leftOut: DashWidget[] = []
   for (const widget of [...next.widgets.filter((item) => own.has(item.id)), ...next.widgets.filter((item) => !own.has(item.id))]) {
     const layers = stackLayers(next, widget.group ?? null, widget.id, parents)
-    if (kept.some((other) => rectsMeet(other.widget, widget) && !mayOverlap(layers, other.layers))) leftOut.push(widget)
+    if (kept.some((other) => rectsMeet(other.widget, widget) && !mayOverlap(layers, other.layers)) || breaksStackCell(next, widget, widget.id, layers, parents)) leftOut.push(widget)
     else kept.push({ widget, layers })
   }
   if (leftOut.length > 0) next.widgets = next.widgets.filter((widget) => !leftOut.includes(widget))
@@ -208,7 +244,8 @@ function diffPage(inherited: DashPage, shown: DashPage, leftOut: ReadonlySet<str
   if (widgets.length > 0) changes.widgets = widgets
   const groups = (shown.groups ?? []).filter((group) => {
     const was = (inherited.groups ?? []).find((item) => item.id === group.id)
-    return !was || !sameValue(was, group)
+    // Without its cell it is as `yieldCells` showed it, no change of the version's.
+    return !was || !(sameValue(was, group) || sameValue(withoutCell(was), group))
   })
   if (groups.length > 0) changes.groups = groups
 

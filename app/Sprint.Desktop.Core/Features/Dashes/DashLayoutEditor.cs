@@ -154,6 +154,20 @@ public static class DashLayoutEditor
         }
 
         page.Widgets = plan.Select(placement => placement.Widget).ToList();
+
+        // A stack's own cell scales by the same edges, so its widgets stay inside it.
+        foreach (DashWidgetGroup group in page.Groups)
+        {
+            if (DashWidgetGroups.Cell(group) is { } cell)
+            {
+                (int col, int colSpan) = ScaleCells(cell.Col, cell.ColSpan, oldCols, newCols);
+                (int row, int rowSpan) = ScaleCells(cell.Row, cell.RowSpan, oldRows, newRows);
+                group.Col = col;
+                group.Row = row;
+                group.ColSpan = colSpan;
+                group.RowSpan = rowSpan;
+            }
+        }
     }
 
     /// <summary>Where a kept widget lands in a refit.</summary>

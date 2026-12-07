@@ -18,40 +18,63 @@ import {
 } from '../views/DashesDomain'
 import {
   addToStack,
-  boundsOf,
   clickTarget,
   findNode,
   hiddenWidgets,
   inArrangedLayers,
   isEmptyLayer,
+  layerLanding,
+  moveIntoStack,
+  moveOutOfStack,
   nodeRect,
   openStacks,
   parentGroup,
-  putInLayer,
-  selectionWidgets,
+  selectionRect,
   setNodeRect,
+  stackAround,
   stackAtCell,
+  stackDrop,
+  stackRect,
+  STACK_SPAN,
   translateNodes,
+  type StackDrop,
+  type StackTab,
 } from './groupOps'
 import { DashLabels, DashOutline, type CanvasView } from './CanvasViews'
 import { nodeName } from './NodeLabel'
+import { BEZEL } from './useStageCanvas'
 import type { MenuAnchor } from '../shell/Menu'
 import type { Mutate } from './useDesignerDoc'
 
 export type PointerPos = { x: number; y: number }
+
+/** What the library offers: a widget type, or a stack (its Layout section). */
+export type LibraryItem = { kind: 'widget'; type: DashWidgetType } | { kind: 'stack' }
 
 /**
  * Direct-manipulation state for the canvas: idle, a library item being dragged onto the grid, the
  * selection being moved as one, or one selected item (a widget or a group) being resized from one
  * of its 8 edge/corner handles. One `DragState` drives the ghost preview, the validity colour and
  * the commit on release. A single widget released over another widget swaps places with it, or
- * stacks onto it with Alt held (`alt`). A drag is committed once, on release, so it is one undo step.
+ * stacks onto it with Alt held (`alt`); over a stack it is not in, it goes into the stack (`tab`:
+ * the stack's layer tab under the pointer), and outside the cell of the stack it is in, it leaves
+ * that stack. A drag is committed once, on release, so it is one undo step.
  */
 export type DragState =
   | { kind: 'idle' }
-  | { kind: 'placing'; widgetType: DashWidgetType; pointer: PointerPos | null }
-  | { kind: 'moving'; ids: readonly string[]; start: GridRect; pointerStart: PointerPos; pointer: PointerPos; alt: boolean }
+  | { kind: 'placing'; item: LibraryItem; pointer: PointerPos | null; tab: StackTab | null }
+  | { kind: 'moving'; ids: readonly string[]; start: GridRect; pointerStart: PointerPos; pointer: PointerPos; alt: boolean; tab: StackTab | null }
   | { kind: 'resizing'; id: string; handle: ResizeHandle; start: GridRect; pointerStart: PointerPos; pointer: PointerPos }
+
+/**
+ * The stack layer tab under a point on screen while a drag holds the pointer: the tabs that take a
+ * drop carry `data-drop-stack` (and `data-drop-layer`, but for "New layer").
+ */
+export function layerTabAt(clientX: number, clientY: number): StackTab | null {
+  const tab = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-drop-stack]')
+  const stack = tab?.dataset.dropStack
+  return tab && stack !== undefined ? { stack, layer: tab.dataset.dropLayer ?? null } : null
+}
 
 /**
  * What the tag on a widget being resized says: the form it lands in and what that form leaves
@@ -114,11 +137,14 @@ const box = (rect: PixelRect): CSSProperties => ({ left: rect.left, top: rect.to
  * on the wheel keeps a crossed-out eye where it sits. A click on a widget selects its outermost group (a
  * double-click the widget itself; Ctrl/Cmd/Shift-click adds to the selection); a drag moves the
  * selection as one, and a single selected item resizes from its handles — a group scales its
- * widgets. Every stack has a region over its cell (the bounds of all its layers) under its widgets,
- * which selects it, and tabs above it that pick the layer to arrange (designer only; the wheel
- * starts on the layer shown first and its buttons switch it). An empty layer being arranged shows
- * a placeholder over the cell, which hides the layer the wheel would draw instead and takes a
- * dragged widget. A library widget dropped in a stack's cell joins the stack (`addToStack`).
+ * widgets. Every stack has a region over its cell under its widgets, which selects it, and tabs
+ * above it that pick the layer to arrange (designer only; the wheel starts on the layer shown
+ * first and its buttons switch it). An empty layer being arranged shows a placeholder over the
+ * cell, which hides the layer the wheel would draw instead. A single widget dragged over a stack
+ * it is not in, from the dash or the library, goes into it (`stackDrop`): the rest of the dash
+ * dims, a tooltip at the pointer names the target, a ghost shows where it lands in the open layer,
+ * and the stack's tabs grow into targets of their own, "New layer" last. Dragged outside the cell of
+ * the stack it is in, it leaves the stack: the usual move ghost, and a tooltip saying so.
  * `shownPage` is the page as drawn here, with those layers showing. `backdrop` draws instead of
  * the dash (the pit limiter's stage), and nothing shows or goes in the `covered` spans (the spots
  * its yellow covers).
@@ -144,6 +170,7 @@ export function DesignerCanvas({
   onGroup,
   onStackOnto,
   onSwap,
+  onDropInStack,
   onMenu,
   placeGroup,
   dragState,
@@ -176,9 +203,11 @@ export function DesignerCanvas({
   onStackOnto: (id: string, targetId: string) => void
   /** A single widget dropped onto another: the two swap places. */
   onSwap: (id: string, targetId: string) => void
+  /** A single widget dropped into a stack it is not in: into `layerId` (null: a new layer), at `at` (none: on a tab). */
+  onDropInStack: (id: string, stackId: string, layerId: string | null, at: GridRect | undefined) => void
   /** Right-click on a widget (the node a click would select) or on empty canvas (null). */
   onMenu: (id: string | null, anchor: MenuAnchor) => void
-  /** The group a library widget dropped outside every stack goes into. */
+  /** The group a library widget or stack dropped outside every stack goes into. */
   placeGroup: string | null
   dragState: DragState
   setDragState: (state: DragState) => void
@@ -202,7 +231,7 @@ export function DesignerCanvas({
 
   const selectedNodes = selection.map((id) => findNode(tree, id)).filter((node): node is DashNode => node !== null)
   const single = selectedNodes.length === 1 ? selectedNodes[0] : undefined
-  const selectionBounds = boundsOf(selectionWidgets(tree, selection))
+  const selectionBounds = selectionRect(tree, selection)
   const openStackIds = new Set(openStacks(tree, selection).map((stack) => stack.id))
   /** The empty layer a stack arranges, whose placeholder covers its cell; null when it arranges widgets. */
   const emptyLayerOf = (stack: DashGroupNode): DashGroupNode | null => {
@@ -225,10 +254,10 @@ export function DesignerCanvas({
     }
     const ids = selection.includes(target) ? [...selection] : [target]
     if (!selection.includes(target)) onSelect(ids)
-    const start = boundsOf(selectionWidgets(tree, ids))
+    const start = selectionRect(tree, ids)
     if (!start) return
     const pointer = relativePointerPos(event, canvasRef.current)
-    startDrag({ kind: 'moving', ids, start, pointerStart: pointer, pointer, alt: event.altKey }, event, event.currentTarget)
+    startDrag({ kind: 'moving', ids, start, pointerStart: pointer, pointer, alt: event.altKey, tab: null }, event, event.currentTarget)
   }
 
   const onWidgetDown = (widgetId: string, event: ReactPointerEvent<HTMLElement>): void => onNodeDown(clickTarget(tree, widgetId, selection), event)
@@ -245,7 +274,7 @@ export function DesignerCanvas({
 
   const continueDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (!canvasRef.current) return
-    if (dragState.kind === 'moving') setDragState({ ...dragState, pointer: relativePointerPos(event, canvasRef.current), alt: event.altKey })
+    if (dragState.kind === 'moving') setDragState({ ...dragState, pointer: relativePointerPos(event, canvasRef.current), alt: event.altKey, tab: layerTabAt(event.clientX, event.clientY) })
     else if (dragState.kind === 'resizing') setDragState({ ...dragState, pointer: relativePointerPos(event, canvasRef.current) })
   }
 
@@ -286,13 +315,51 @@ export function DesignerCanvas({
     return shownWidgets.find((item) => item.id !== moving.id && col >= item.col && col < item.col + item.colSpan && row >= item.row && row < item.row + item.rowSpan) ?? null
   }
 
-  /** The empty layer a single dragged widget is over, to move into: its placeholder takes it. */
-  const dropLayer = (state: DragState): DashGroupNode | null => {
+  /**
+   * Where a single widget dragged over a stack it is not in goes (`stackDrop`), from the dash or
+   * the library: its spot `at` in the open layer under the pointer (none on a tab), where it lands
+   * (`rect`; none on a tab), whether the stack takes it, and what the tooltip says.
+   */
+  const intoStack = (state: DragState): (StackDrop & { at: GridRect | undefined; rect: GridRect | null; valid: boolean; label: string }) | null => {
+    if (state.kind !== 'moving' && state.kind !== 'placing') return null
     const moving = movingWidget(state)
-    if (!moving || state.kind !== 'moving') return null
+    const type = state.kind === 'placing' && state.item.kind === 'widget' ? state.item.type : null
+    if (!state.pointer || (!moving && !type) || (state.kind === 'moving' && state.alt && dropTarget(state))) return null
+    const cell = cellOf(state.pointer)
+    const drop = stackDrop(stacks, arranged, cell, state.tab, moving?.id ?? null)
+    if (!drop) return null
+    const spot = state.kind === 'moving' ? dragRect(state) : type ? newWidgetRect(layout, type, cell.col, cell.row) : null
+    const at = drop.onTab || !spot ? undefined : spot
+    const valid = moving
+      ? moveIntoStack(layout, page.id, moving.id, drop.stack.id, drop.layer, at) !== null
+      : type !== null && addToStack(layout, page.id, drop.stack.id, drop.layer, type, at) !== null
+    const layer = drop.layer === null ? null : drop.stack.children.find((child) => child.id === drop.layer)
+    const rect = drop.onTab ? null : drop.layer === null ? nodeRect(drop.stack) : layerLanding(page, drop.stack, drop.layer, moving?.id ?? '', spot ?? { colSpan: 1, rowSpan: 1 }, at)
+    const label = !layer
+      ? valid
+        ? `New layer in ${drop.stack.group.name}`
+        : `No room for a layer in ${drop.stack.group.name}`
+      : valid
+        ? `Into ${nodeName(layer)}`
+        : `No room in ${nodeName(layer)}`
+    return { ...drop, at, rect, valid, label }
+  }
+
+  /**
+   * A single widget dragged with the pointer outside the cell of the stack it is in, and into no
+   * other stack: it leaves the stack, landing where the move puts it (`moveOutOfStack`). A swap
+   * with the widget under the pointer, when that works, and Alt's stacking still come first.
+   */
+  const outOfStack = (state: DragState): { stack: DashGroupNode; rect: GridRect; valid: boolean } | null => {
+    const moving = movingWidget(state)
+    if (!moving || state.kind !== 'moving' || intoStack(state)) return null
+    const onto = dropTarget(state)
+    if (onto && (state.alt || swapWidgets(layout, page.id, moving.id, onto.id) !== null)) return null
+    const stack = stackAround(tree, moving.id)
     const { col, row } = cellOf(state.pointer)
-    const stack = stackAtCell(stacks, col, row)
-    return stack ? emptyLayerOf(stack) : null
+    if (!stack || stackAtCell([stack], col, row)) return null
+    const rect = dragRect(state)
+    return { stack, rect, valid: moveOutOfStack(layout, page.id, moving.id, rect) !== null }
   }
 
   /** The edit a drag would make, or null when it changes nothing. */
@@ -307,16 +374,19 @@ export function DesignerCanvas({
 
   const endDrag = (): void => {
     const onto = dropTarget(dragState)
-    const into = dropLayer(dragState)
+    const into = intoStack(dragState)
+    const out = outOfStack(dragState)
     if (into && dragState.kind === 'moving') {
+      onDropInStack(dragState.ids[0] ?? '', into.stack.id, into.layer, into.at)
+    } else if (out && dragState.kind === 'moving') {
       const id = dragState.ids[0] ?? ''
-      commit((current) => putInLayer(current, page.id, id, into.id), `Can't put it in ${into.group.name}.`)
+      commit((current) => moveOutOfStack(current, page.id, id, out.rect), "Can't move there — it would overlap another widget.")
     } else if (onto && dragState.kind === 'moving') {
       if (dragState.alt) onStackOnto(dragState.ids[0] ?? '', onto.id)
       else onSwap(dragState.ids[0] ?? '', onto.id)
     } else if (dragState.kind === 'moving' || dragState.kind === 'resizing') {
       const edit = dragEdit(dragState)
-      if (edit) commit(edit, dragState.kind === 'moving' ? "Can't move there — it would overlap another widget." : "Can't resize there — widgets would overlap.")
+      if (edit) commit(edit, dragState.kind === 'moving' ? "Can't move there — it would overlap another widget or leave its stack." : "Can't resize there — widgets would overlap.")
     }
     if (dragState.kind !== 'idle') setDragState({ kind: 'idle' })
   }
@@ -333,20 +403,17 @@ export function DesignerCanvas({
   let ghost: { rect: GridRect; valid: boolean; label?: string; stack?: boolean; tag?: string | null; was?: GridRect } | null = null
   const moving = movingWidget(dragState)
   const onto = dropTarget(dragState)
-  const into = dropLayer(dragState)
-  const placingStack = dragState.kind === 'placing' && dragState.pointer ? stackAtCell(stacks, cellOf(dragState.pointer).col, cellOf(dragState.pointer).row) : null
-  if (into && moving) {
-    const cell = nodeRect(parentGroup(tree, into.id) ?? into)
-    if (cell) ghost = { rect: cell, valid: putInLayer(layout, page.id, moving.id, into.id) !== null, label: `Put in ${into.group.name}`, stack: true }
+  const into = intoStack(dragState)
+  const out = outOfStack(dragState)
+  const intoCell = into ? nodeRect(into.stack) : null
+  const hole = intoCell ? pixels(intoCell) : null
+  if (into) {
+    // Its tooltip names the target; the ghost shows where it lands (none over a tab).
+    if (into.rect) ghost = { rect: into.rect, valid: into.valid, stack: true }
+  } else if (out) {
+    ghost = { rect: out.rect, valid: out.valid }
   } else if (onto && moving && dragState.kind === 'moving') {
     ghost = dragState.alt ? { rect: onto, valid: true, label: 'Stack here', stack: true } : { rect: onto, valid: swapWidgets(layout, page.id, moving.id, onto.id) !== null, label: 'Swap' }
-  } else if (placingStack && dragState.kind === 'placing') {
-    const cell = nodeRect(placingStack)
-    const empty = emptyLayerOf(placingStack)
-    if (cell) {
-      const valid = addToStack(layout, page.id, placingStack.id, arranged.get(placingStack.id), dragState.widgetType) !== null
-      ghost = { rect: cell, valid, label: empty ? `Put in ${empty.group.name}` : `New layer of ${placingStack.group.name}`, stack: true }
-    }
   } else if (dragState.kind === 'moving' || dragState.kind === 'resizing') {
     const edit = dragEdit(dragState)
     const rect = dragRect(dragState)
@@ -361,12 +428,16 @@ export function DesignerCanvas({
     }
   } else if (dragState.kind === 'placing' && dragState.pointer) {
     const cell = cellOf(dragState.pointer)
+    const { item } = dragState
     // Where the drop would land; with nowhere there, the default size shows red.
-    const landing = dropRect(layout, page.id, dragState.widgetType, cell.col, cell.row, placeGroup)
-    const rect = landing ?? newWidgetRect(layout, dragState.widgetType, cell.col, cell.row)
-    ghost = { rect, valid: landing !== null && !covered.some((span) => rectsIntersect(span, rect)) }
+    const landing = item.kind === 'stack' ? stackRect(layout, page.id, cell, placeGroup) : dropRect(layout, page.id, item.type, cell.col, cell.row, placeGroup)
+    const rect = landing ?? (item.kind === 'stack' ? { ...cell, colSpan: Math.min(STACK_SPAN.colSpan, cols - cell.col), rowSpan: Math.min(STACK_SPAN.rowSpan, rows - cell.row) } : newWidgetRect(layout, item.type, cell.col, cell.row))
+    ghost = { rect, valid: landing !== null && !covered.some((span) => rectsIntersect(span, rect)), stack: item.kind === 'stack' }
   }
   const dragging = dragState.kind === 'moving' || dragState.kind === 'resizing'
+  // What the tooltip at the pointer says while a widget goes into a stack, or out of one.
+  const tip = into ? { label: into.label, valid: into.valid } : out ? { label: `Out of ${out.stack.group.name}`, valid: out.valid } : null
+  const tooltipAt = tip && (dragState.kind === 'moving' || dragState.kind === 'placing') ? dragState.pointer : null
 
   // The widgets a dragged one could swap with (none for a new one from the library).
   const swapTargets = moving ? shownWidgets.filter((item) => item.id !== moving.id && swapWidgets(layout, page.id, moving.id, item.id) !== null) : []
@@ -499,31 +570,56 @@ export function DesignerCanvas({
           )
         })}
 
-      {!dragging &&
-        stacks.map((stack) => {
-          const rect = nodeRect(stack)
-          if (!rect) return null
-          const pixel = pixels(rect)
-          // Quiet until the stack or something in it is selected.
-          return (
-            <div
-              key={stack.id}
-              className={openStackIds.has(stack.id) ? 'designer-layer-tabs is-open' : 'designer-layer-tabs'}
-              role="tablist"
-              aria-label={`Layers of ${stack.group.name}`}
-              style={{ left: pixel.left + pixel.width, top: pixel.top }}
-            >
-              {stack.children.map((child) => (
-                <button key={child.id} type="button" role="tab" className="designer-layer-tab" aria-selected={arranged.get(stack.id) === child.id} onClick={() => onPickLayer(stack.id, child.id)}>
-                  {nodeName(child)}
-                </button>
-              ))}
-              <button type="button" className="designer-layer-tab is-add" aria-label={`Add a layer to ${stack.group.name}`} title="Add layer" onClick={() => onAddLayer(stack.id)}>
-                <Plus size={12} />
+      {stacks.map((stack) => {
+        const rect = nodeRect(stack)
+        const target = into?.stack.id === stack.id
+        if (!rect || (dragging && !target)) return null
+        const pixel = pixels(rect)
+        // Quiet until the stack or something in it is selected; grown into drop targets while a widget is dragged into it.
+        return (
+          <div
+            key={stack.id}
+            className={target ? 'designer-layer-tabs is-open is-drop' : openStackIds.has(stack.id) ? 'designer-layer-tabs is-open' : 'designer-layer-tabs'}
+            role="tablist"
+            aria-label={`Layers of ${stack.group.name}`}
+            style={{ left: pixel.left + pixel.width, top: pixel.top }}
+          >
+            {stack.children.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                role="tab"
+                className={target && into.onTab && into.layer === child.id ? 'designer-layer-tab is-target' : 'designer-layer-tab'}
+                aria-selected={arranged.get(stack.id) === child.id}
+                // A layer that is a group takes a dropped widget; one that is a widget of its own does not.
+                data-drop-stack={child.kind === 'group' ? stack.id : undefined}
+                data-drop-layer={child.kind === 'group' ? child.id : undefined}
+                onClick={() => onPickLayer(stack.id, child.id)}
+              >
+                {nodeName(child)}
               </button>
-            </div>
-          )
-        })}
+            ))}
+            <button
+              type="button"
+              className={target && into.onTab && into.layer === null ? 'designer-layer-tab is-add is-target' : 'designer-layer-tab is-add'}
+              aria-label={`Add a layer to ${stack.group.name}`}
+              title="Add layer"
+              data-drop-stack={stack.id}
+              onClick={() => onAddLayer(stack.id)}
+            >
+              <Plus size={12} />
+              {target && 'New layer'}
+            </button>
+          </div>
+        )
+      })}
+
+      {hole && (
+        // The rest of the dash, bezel and all, dimmed behind the stack a dragged widget goes into; its grown tabs stay above.
+        <div className="designer-stack-scrim" style={{ inset: -BEZEL }} aria-hidden="true">
+          <div className="designer-stack-scrim-hole" style={box({ ...hole, left: hole.left + BEZEL, top: hole.top + BEZEL })} />
+        </div>
+      )}
 
       {!dragging && selectedNodes.length > 1 && selectionBounds && (
         <div className="designer-glass designer-selection-bar" style={{ left: pixels(selectionBounds).left, top: pixels(selectionBounds).top }}>
@@ -541,6 +637,12 @@ export function DesignerCanvas({
         <div className={`designer-ghost${ghost.stack ? ' is-stack' : ghost.label === 'Swap' && ghost.valid ? ' is-swap' : ''}${ghost.valid ? '' : ' is-invalid'}`} style={box(pixels(ghost.rect))}>
           {ghost.label && ghost.valid && <span className="designer-ghost-label">{ghost.label}</span>}
           {ghost.tag && <span className="designer-form-tag">{ghost.tag}</span>}
+        </div>
+      )}
+      {tip && tooltipAt && (
+        <div className={tip.valid ? 'designer-drop-tip' : 'designer-drop-tip is-invalid'} style={{ left: tooltipAt.x + 14, top: tooltipAt.y + 18 }} role="status">
+          <Layers size={13} aria-hidden="true" />
+          {tip.label}
         </div>
       )}
     </div>

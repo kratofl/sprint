@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { drawnWidgets, mayOverlap, pageTree, stackLayers, type DashNode } from './groups'
-import type { DashPage, DashWidget } from './index'
+import { drawnWidgets, mayOverlap, pageTree, stackCell, stackLayers, type DashNode } from './groups'
+import { isDashWidgetGroup, type DashPage, type DashWidget } from './index'
 
 const widget = (id: string, group?: string): DashWidget => ({ id, type: 'text', col: 0, row: 0, colSpan: 1, rowSpan: 1, group })
 
@@ -88,4 +88,13 @@ test('only widgets in different layers of one stack may overlap', () => {
   assert.equal(mayOverlap(layers('stack', 'a'), layers('stack', 'b')), true, 'two widgets that are each a layer')
   assert.equal(mayOverlap(layers('one', 'a'), layers(null, 'b')), false, 'outside the stack')
   assert.equal(mayOverlap(layers('bar', 'a'), layers('bar', 'b')), false, 'a together group')
+})
+
+test('a stack has its own cell only with all four fields; a group never has one', () => {
+  const cell = { col: 2, row: 1, colSpan: 5, rowSpan: 4 }
+  assert.deepEqual(stackCell({ id: 's', name: 'S', mode: 'oneAtATime', ...cell }), cell)
+  assert.equal(stackCell({ id: 's', name: 'S', mode: 'oneAtATime' }), null, 'an older stack: the bounds of its widgets')
+  assert.equal(stackCell({ id: 'g', name: 'G', mode: 'together', ...cell }), null)
+  assert.ok(isDashWidgetGroup({ id: 's', name: 'S', mode: 'oneAtATime', ...cell }))
+  assert.ok(!isDashWidgetGroup({ id: 's', name: 'S', mode: 'oneAtATime', col: 2, row: 1 }), 'half a cell')
 })

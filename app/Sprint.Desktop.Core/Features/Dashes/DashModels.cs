@@ -402,6 +402,28 @@ public sealed class DashWidgetGroup
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Framed { get; set; }
 
+    /// <summary>
+    /// A stack's own cell, with <see cref="Row"/>, <see cref="ColSpan"/> and <see cref="RowSpan"/>
+    /// (all four or none): the area its layers share, held even while every layer is empty. A
+    /// stack without one, from older dashes, takes the bounds of its widgets. Only stacks read it
+    /// (<see cref="DashWidgetGroups.Cell"/>); the wheel draws widgets, never the cell.
+    /// </summary>
+    [JsonPropertyName("col")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Col { get; set; }
+
+    [JsonPropertyName("row")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Row { get; set; }
+
+    [JsonPropertyName("colSpan")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ColSpan { get; set; }
+
+    [JsonPropertyName("rowSpan")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RowSpan { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
