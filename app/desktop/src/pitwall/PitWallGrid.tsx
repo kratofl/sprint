@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { ExternalLink, LayoutDashboard } from 'lucide-react'
+import { ExternalLink, LayoutDashboard, Undo2 } from 'lucide-react'
 import { bridge } from '../bridge'
 import { addTile, canPlace, draggedTo, GRID_COLS, GRID_ROWS, moveTile, removeTile, resizedTo, resizeTile, stackOnto } from './layoutOps'
 import type { PitWallLayout, PitWallPage, PitWallTile } from './pitWallData'
@@ -166,11 +166,11 @@ export function PitWallGrid({
                     <b>{tile.layers.map((kind) => KIND_LABEL[kind]).join(' · ')}</b>
                     <span className="muted">In its own window</span>
                     <span className="pw-away-actions">
-                      <button type="button" className="button small" onClick={() => void bridge.openPitWall({ kind: 'tile', id: tile.id })}>
-                        <ExternalLink /> Bring to front
+                      <button type="button" className="icon-button" aria-label="Bring to front" title="Bring to front" onClick={() => void bridge.openPitWall({ kind: 'tile', id: tile.id })}>
+                        <ExternalLink size={16} />
                       </button>
-                      <button type="button" className="button small subtle" onClick={() => onPutBack(tile.id)}>
-                        Put back here
+                      <button type="button" className="icon-button" aria-label="Put back here" title="Put back here" onClick={() => onPutBack(tile.id)}>
+                        <Undo2 size={16} />
                       </button>
                     </span>
                   </div>

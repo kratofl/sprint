@@ -817,15 +817,16 @@ function TelemetryCard({
         {isZoomed(view) && (
           <button
             type="button"
-            className="button subtle"
-            title="Or double-click the charts"
+            className="icon-button"
+            aria-label="Whole lap"
+            title="Whole lap (or double-click the charts)"
             onClick={(event) => {
               onView(WHOLE_LAP)
               // The button goes with the zoom; the charts keep the keyboard rather than the page losing it.
               event.currentTarget.closest('.analysis-telemetry-card')?.querySelector<HTMLElement>('.analysis-chart-stack')?.focus()
             }}
           >
-            <Maximize2 /> Whole lap
+            <Maximize2 size={16} />
           </button>
         )}
       </div>

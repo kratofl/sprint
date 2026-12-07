@@ -28,8 +28,14 @@ export const isDashGroupMode = (value: unknown): value is DashGroupMode => value
 /**
  * A named group of widgets and groups on a page (see `groups.ts` for the tree and the drawing
  * rule). `parent` is the group it sits in; `shownFirst` is the child a one-at-a-time group shows.
+ * `col`, `row`, `colSpan` and `rowSpan` (all four or none) are a stack's own cell, which it holds
+ * even while empty (`stackCell`); a stack without one, from older dashes, takes the bounds of its
+ * widgets. Only stacks read them; the renderer ignores them.
  */
-export interface DashWidgetGroup { id: string; name: string; parent?: string; mode: DashGroupMode; shownFirst?: string; hidden?: boolean; framed?: boolean }
+export interface DashWidgetGroup {
+  id: string; name: string; parent?: string; mode: DashGroupMode; shownFirst?: string; hidden?: boolean; framed?: boolean
+  col?: number; row?: number; colSpan?: number; rowSpan?: number
+}
 /**
  * When the wheel switches to a page by itself (host `DashPageJump`): leaving the pit lane
  * (`outLap`), or crossing the line on track (`flyingLap`).
@@ -122,13 +128,19 @@ export { multiDialInk, multiDialSwatches, type DashMultiDialPopup } from './mult
 // grid math the renderer places widgets with, so it never drifts a pixel from what is drawn.
 export { gridRect, trackRect, tracksOf, layoutRect, gridLines, cellAt, type PixelRect, type GridSpan, type LayoutGrid, type Tracks } from './grid'
 export { widgetForms, formIndex, referenceSize, holdsSmallest, hasLabel, hasFrame, type WidgetForm } from './widgetForms'
-export { pageTree, shownChild, nodeWidgets, drawnWidgets, groupParents, stackLayers, mayOverlap, type DashNode, type DashGroupNode } from './groups'
+export { pageTree, shownChild, nodeWidgets, drawnWidgets, groupParents, stackLayers, mayOverlap, stackCell, type DashNode, type DashGroupNode } from './groups'
 export { dashPreviewStates, previewFrame, resolvePreviewFrame, type DashPreviewState } from './previewFrames'
 // The host's telemetry JSON is what the renderer reads; the app's views read the @sprint/types mirror.
 export { parseHostFrame, toHostFrame, type HostTelemetryFrame } from './hostFrame'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isOptional = (value: unknown, type: 'string' | 'boolean'): boolean => value === undefined || typeof value === type
+const CELL_FIELDS = ['col', 'row', 'colSpan', 'rowSpan'] as const
+/** A stack's cell is all four whole numbers or none of them. */
+const isCellOrNone = (value: Record<string, unknown>): boolean => {
+  const set = CELL_FIELDS.filter((key) => value[key] !== undefined)
+  return set.length === 0 || (set.length === CELL_FIELDS.length && set.every((key) => Number.isInteger(value[key])))
+}
 /** A group as the host writes it: absent fields are omitted, never null. */
 export const isDashWidgetGroup = (value: unknown): value is DashWidgetGroup =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && isDashGroupMode(value.mode) && isOptional(value.parent, 'string') && isOptional(value.shownFirst, 'string') && isOptional(value.hidden, 'boolean') && isOptional(value.framed, 'boolean')
+  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && isDashGroupMode(value.mode) && isOptional(value.parent, 'string') && isOptional(value.shownFirst, 'string') && isOptional(value.hidden, 'boolean') && isOptional(value.framed, 'boolean') && isCellOrNone(value)

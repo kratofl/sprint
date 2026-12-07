@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { drawnWidgets, pageTree, type DashLayout, type DashPage, type DashWidget, type DashWidgetGroup } from '@sprint/dashboard'
 import {
   addLayer,
+  addStack,
   addTarget,
   addToStack,
   arrangedLayers,
@@ -10,13 +11,14 @@ import {
   deleteNodes,
   duplicateNodes,
   groupNodes,
+  moveIntoStack,
   moveNode,
-  putInLayer,
-  setGroupMode,
+  moveOutOfStack,
   setNodeRect,
   hiddenWidgets,
   shownStacks,
   stackAtCell,
+  stackDrop,
   stackOnto,
   takeOutOfGroup,
   translateNodes,
@@ -61,7 +63,6 @@ test('grouping puts the selection in a new group where its first item was, and u
 
 test('edits that would leave layers of a stack overlapping are refused', () => {
   assert.equal(ungroup(dash, 'p', 'right'), null, 'its layers would share cells on the page')
-  assert.equal(setGroupMode(dash, 'p', 'right', 'together'), null)
   assert.equal(moveNode(dash, 'p', 'tyres', null, null), null, 'a layer taken out of its stack')
   assert.equal(groupNodes(dash, 'p', ['timing', 'tyres']), null, 'two layers merged into one')
   assert.equal(moveNode(dash, 'p', 'right', 'timing', null), null, 'a group inside itself')
@@ -126,18 +127,20 @@ test('the designer arranges the layer holding the selection, else the picked one
 const CELL = { col: 10, row: 4, colSpan: 2, rowSpan: 2 }
 const rectOf = (item: DashWidget | undefined): unknown => item && { col: item.col, row: item.row, colSpan: item.colSpan, rowSpan: item.rowSpan }
 
-test('a widget added to a stack fills its empty layer, else becomes a new layer, in the stack cell', () => {
+test('a library widget goes into a stack layer where there is room, else into a new layer of its own', () => {
   const withEmpty = addLayer(dash, 'p', 'right')
   assert.ok(withEmpty)
   const filled = addToStack(withEmpty.layout, 'p', 'right', withEmpty.layerId, 'speed')
   assert.ok(filled)
   assert.equal(filled.widget.group, withEmpty.layerId)
-  assert.deepEqual(rectOf(pageOf(filled.layout).widgets.find((item) => item.id === filled.widget.id)), CELL)
+  assert.deepEqual(rectOf(pageOf(filled.layout).widgets.find((item) => item.id === filled.widget.id)), CELL, 'an empty layer: it fills the cell')
 
-  const layered = addToStack(dash, 'p', 'right', 'tyres', 'speed')
+  assert.equal(addToStack(dash, 'p', 'right', 'tyres', 'speed'), null, 'Temps fills Tyres')
+  const layered = addToStack(dash, 'p', 'right', null, 'speed')
   assert.ok(layered)
   const stack = pageTree(pageOf(layered.layout)).find((node) => node.id === 'right')
-  assert.deepEqual(stack?.kind === 'group' ? stack.children.map((child) => child.id) : [], ['timing', 'tyres', layered.widget.id], 'a layer of its own')
+  assert.deepEqual(stack?.kind === 'group' ? stack.children.map((child) => child.id) : [], ['timing', 'tyres', layered.layerId], 'a new layer')
+  assert.equal(groupOf(layered.layout, layered.layerId)?.name, 'Layer 3')
   assert.deepEqual(rectOf(pageOf(layered.layout).widgets.find((item) => item.id === layered.widget.id)), CELL)
 })
 
@@ -147,38 +150,100 @@ test('a library widget dropped in a stack cell joins the innermost stack there, 
   assert.deepEqual(stacks.map((stack) => stack.id), ['right'])
   assert.equal(stackAtCell(stacks, 11, 5)?.id, 'right')
   assert.equal(stackAtCell(stacks, 0, 4), null)
-  // The same drop as a plain widget overlaps Sectors; into the stack it is a new layer.
-  const dropped = addToStack(dash, 'p', 'right', 'timing', 'speed')
-  assert.ok(dropped)
-  assert.equal(dropped.widget.group, 'right')
+  const arranged = arrangedLayers(tree, [], new Map())
+  assert.deepEqual(stackDrop(stacks, arranged, { col: 11, row: 5 }, null, 'delta'), { stack: stacks[0], layer: 'timing', onTab: false })
+  assert.equal(stackDrop(stacks, arranged, { col: 11, row: 5 }, null, 'temps'), null, 'it is in the stack already: it moves as usual')
+  assert.equal(stackDrop(stacks, arranged, { col: 0, row: 0 }, { stack: 'right', layer: null }, null)?.layer, null, 'over the New layer tab')
 })
 
-test('a widget dragged onto an empty layer moves into it and fills the stack cell', () => {
-  const withEmpty = addLayer(dash, 'p', 'right')
-  assert.ok(withEmpty)
-  const moved = pageOf(putInLayer(withEmpty.layout, 'p', 'delta', withEmpty.layerId))
-  const delta = moved.widgets.find((item) => item.id === 'delta')
-  assert.equal(delta?.group, withEmpty.layerId)
-  assert.deepEqual(rectOf(delta), CELL)
-  assert.equal(putInLayer(dash, 'p', 'delta', 'tyres'), null, 'Tyres is not empty')
+// A stack from the library at (12, 6), five cells by four: clear of everything on the page.
+const STACK_CELL = { col: 12, row: 6, colSpan: 5, rowSpan: 4 }
+const withStack = (): { layout: DashLayout; stackId: string; layerId: string } => {
+  const made = addStack(dash, 'p', { col: 12, row: 6 }, null)
+  assert.ok(made)
+  const layer = pageOf(made.layout).groups?.find((group) => group.parent === made.stackId)
+  assert.ok(layer)
+  return { layout: made.layout, stackId: made.stackId, layerId: layer.id }
+}
+const cellOf = (layout: DashLayout | null, id: string): unknown => {
+  const group = groupOf(layout, id)
+  return group && { col: group.col, row: group.row, colSpan: group.colSpan, rowSpan: group.rowSpan }
+}
+
+test('a stack from the library has a cell of its own and one empty layer, and nothing else may use the cell', () => {
+  const { layout, stackId, layerId } = withStack()
+  assert.equal(groupOf(layout, stackId)?.mode, 'oneAtATime')
+  assert.deepEqual(cellOf(layout, stackId), STACK_CELL)
+  assert.deepEqual([groupOf(layout, layerId)?.name, pageOf(layout).widgets.length], ['Layer 1', 5])
+  assert.equal(addStack(dash, 'p', { col: 1, row: 5 }, null), null, 'dropped on Delta')
+  assert.deepEqual(cellOf(addStack(dash, 'p', null, null)?.layout ?? null, 'stack'), { col: 4, row: 0, colSpan: 5, rowSpan: 4 }, 'added with a click: the first free spot')
+  // The empty cell is taken: Delta may not move into it.
+  assert.equal(setNodeRect(layout, 'p', 'delta', { col: 12, row: 6, colSpan: 2, rowSpan: 2 }), null)
 })
 
-test('a stack left without a widget is removed with its empty layers', () => {
-  const withEmpty = addLayer(dash, 'p', 'right')
-  assert.ok(withEmpty)
-  const after = pageOf(deleteNodes(withEmpty.layout, 'p', ['sectors', 'temps']))
-  assert.deepEqual(after.groups?.map((group) => group.id), ['top'])
-  // One layer gone leaves the stack and its other layers.
-  assert.deepEqual(pageOf(deleteNodes(withEmpty.layout, 'p', ['timing'])).groups?.map((group) => group.id), ['top', 'right', 'tyres', withEmpty.layerId])
-  // Moving its last widget out does the same.
-  const lastOne = deleteNodes(withEmpty.layout, 'p', ['temps'])
+test('an empty stack with a cell stays when its last widget goes; one without a cell is removed', () => {
+  const { layout, stackId, layerId } = withStack()
+  const filled = moveIntoStack(layout, 'p', 'delta', stackId, layerId)
+  assert.ok(filled)
+  assert.deepEqual(rectOf(pageOf(filled.layout).widgets.find((item) => item.id === 'delta')), STACK_CELL, 'an empty layer: it fills the cell')
+  const emptied = deleteNodes(filled.layout, 'p', ['delta'])
+  assert.deepEqual(pageOf(emptied).groups?.map((group) => group.id), ['top', 'right', 'timing', 'tyres', stackId, layerId])
+
+  // An older stack, without a cell: deleting its widgets, or moving its last one out, drops it.
+  assert.deepEqual(pageOf(deleteNodes(dash, 'p', ['sectors', 'temps'])).groups?.map((group) => group.id), ['top'])
+  const lastOne = deleteNodes(dash, 'p', ['temps'])
   assert.ok(lastOne)
   assert.deepEqual(pageOf(moveNode(lastOne, 'p', 'sectors', null, null)).groups?.map((group) => group.id), ['top'])
+})
+
+test('a widget dragged into a stack lands in a free spot of a layer, or in a new layer, and leaves its group', () => {
+  const { layout, stackId, layerId } = withStack()
+  const first = moveIntoStack(layout, 'p', 'tc', stackId, layerId)
+  const half = first && setNodeRect(first.layout, 'p', 'tc', { col: 12, row: 6, colSpan: 5, rowSpan: 2 })
+  assert.ok(half)
+  assert.equal(pageOf(half).widgets.find((item) => item.id === 'tc')?.group, layerId, 'out of the top bar')
+
+  assert.equal(moveIntoStack(half, 'p', 'abs', stackId, layerId, { col: 12, row: 6, colSpan: 2, rowSpan: 2 }), null, 'onto TC')
+  const below = moveIntoStack(half, 'p', 'abs', stackId, layerId, { col: 15, row: 9, colSpan: 2, rowSpan: 2 })
+  const abs = pageOf(below?.layout).widgets.find((item) => item.id === 'abs')
+  assert.deepEqual([rectOf(abs), abs?.group], [{ col: 15, row: 8, colSpan: 2, rowSpan: 2 }, layerId], 'pulled into the cell')
+  // Dropped on the layer's tab: the first free spot at its size.
+  assert.deepEqual(rectOf(pageOf(moveIntoStack(half, 'p', 'abs', stackId, layerId)?.layout).widgets.find((item) => item.id === 'abs')), { col: 12, row: 8, colSpan: 2, rowSpan: 2 })
+
+  const fresh = moveIntoStack(half, 'p', 'abs', stackId, null)
+  assert.ok(fresh)
+  assert.deepEqual([groupOf(fresh.layout, fresh.layerId)?.parent, groupOf(fresh.layout, fresh.layerId)?.name], [stackId, 'Layer 2'])
+  assert.deepEqual(rectOf(pageOf(fresh.layout).widgets.find((item) => item.id === 'abs')), STACK_CELL, 'a new layer: it fills the cell')
+  // In the stack, it stays inside the cell.
+  assert.equal(translateNodes(half, 'p', ['tc'], 0, -1), null)
+})
+
+test('a widget dragged out of a stack lands on free space at its size and leaves the stack, which keeps its cell', () => {
+  const { layout, stackId, layerId } = withStack()
+  const inside = moveIntoStack(layout, 'p', 'tc', stackId, layerId)
+  assert.ok(inside)
+  const out = moveOutOfStack(inside.layout, 'p', 'tc', { col: 4, row: 8, colSpan: 2, rowSpan: 2 })
+  const tc = pageOf(out).widgets.find((item) => item.id === 'tc')
+  assert.deepEqual([rectOf(tc), tc?.group], [{ col: 4, row: 8, colSpan: 2, rowSpan: 2 }, undefined])
+  assert.deepEqual([cellOf(out, stackId), groupOf(out, layerId)?.parent], [STACK_CELL, stackId], 'the stack and its now empty layer stay')
+  assert.equal(moveOutOfStack(inside.layout, 'p', 'tc', { col: 0, row: 4, colSpan: 2, rowSpan: 2 }), null, 'onto Delta')
+  assert.equal(moveOutOfStack(layout, 'p', 'delta', { col: 4, row: 8, colSpan: 2, rowSpan: 2 }), null, 'in no stack')
+})
+
+test('moving or resizing a stack moves its cell with its widgets, even while empty', () => {
+  const { layout, stackId } = withStack()
+  assert.deepEqual(cellOf(translateNodes(layout, 'p', [stackId], -1, 1), stackId), { col: 11, row: 7, colSpan: 5, rowSpan: 4 })
+  assert.deepEqual(cellOf(setNodeRect(layout, 'p', stackId, { col: 12, row: 6, colSpan: 8, rowSpan: 6 }), stackId), { col: 12, row: 6, colSpan: 8, rowSpan: 6 })
+
+  // An older stack gets its cell on the first move.
+  const moved = translateNodes(dash, 'p', ['right'], 0, 2)
+  assert.deepEqual(cellOf(moved, 'right'), { col: 10, row: 6, colSpan: 2, rowSpan: 2 })
 })
 
 test('a stack around the selection', () => {
   const stacked = groupNodes(dash, 'p', ['delta'], 'oneAtATime')
   assert.equal(groupOf(stacked?.layout, stacked?.groupId ?? '')?.mode, 'oneAtATime')
+  assert.deepEqual(cellOf(stacked?.layout ?? null, stacked?.groupId ?? ''), { col: 0, row: 4, colSpan: 2, rowSpan: 2 })
 })
 
 test('taking a widget out of its group puts it just after the group; a layer of a stack stays', () => {

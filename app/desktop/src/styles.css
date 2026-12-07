@@ -1156,6 +1156,11 @@ button.titlebar-path-crumb:hover {
   color: var(--label-disabled);
 }
 
+/* A row or card action that deletes or removes: the danger colour, as `.button.destructive`. */
+.icon-button.destructive:not(:disabled) {
+  color: var(--danger-text);
+}
+
 /* A text button: an action that reads as a link ("All in Analysis", "set the size"), in the
    `link` colour at the size of the text around it; the hover fill keeps a hit area round it. */
 .text-button {

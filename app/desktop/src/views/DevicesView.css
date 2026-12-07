@@ -705,6 +705,10 @@ button.controls-swatch {
   justify-content: center;
 }
 
+.icon-button.device-button-action {
+  justify-self: center;
+}
+
 .device-button-clear {
   display: flex;
   justify-content: center;

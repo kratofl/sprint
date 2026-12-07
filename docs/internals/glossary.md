@@ -28,8 +28,10 @@ splits searches and confuses the next agent.
   the dash, never a dash in the list, holding only what it changes (`DashVariantDiff`, designer
   `variantChanges.ts`). The designer makes one on the first change in a scope that had none
   (`designer/variants.ts`), so picking a scope changes nothing. See dash-rendering.md › Versions.
-- **Widget** — one catalog element on a page. A **group** gathers widgets and groups; one that
-  shows "one at a time" is a **widget stack**, each child a **layer** (`packages/dashboard/src/groups.ts`).
+- **Widget** — one catalog element on a page. A **group** gathers widgets and groups, all shown
+  together. A **widget stack** (the designer library's Layout › Stack) is a group that shows "one
+  at a time": each child a **layer**, all sharing the stack's own **cell**, which it keeps while
+  empty (`packages/dashboard/src/groups.ts`).
 - **Binding** — a named value a widget reads (`lap.delta`, `target.fuelPerLapLiters`).
 - **Preset** — a shipped dash, device or setup template under `app/Sprint.Desktop.Host/presets/`.
 - **Colour theme** — the driver's app-wide choice of what cold and good look like (Sprint, Calm,

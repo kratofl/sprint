@@ -238,8 +238,8 @@ function AckList({ rows, send }: { rows: readonly AckRow[]; send: (command: Spri
                   <Status tone="warning" role="status">
                     Press a button on the wheel…
                   </Status>
-                  <button type="button" className="button subtle" onClick={() => send({ type: 'devices.buttonCancel' })}>
-                    Cancel
+                  <button type="button" className="icon-button" aria-label="Cancel" title="Cancel" onClick={() => send({ type: 'devices.buttonCancel' })}>
+                    <X size={16} />
                   </button>
                 </>
               ) : (
@@ -512,8 +512,8 @@ function AlertPreview({ alert, alerts, layouts, devices }: { alert: DashAlertSet
           {dash && <span className="muted">{dash.deviceName ? `On ${dash.layout.name}, the dash on ${dash.deviceName}` : `On ${dash.layout.name}`}</span>}
         </div>
         {!overlay && (
-          <button type="button" className="button subtle" disabled={!alert.enabled || !dash} onClick={() => setReplays((count) => count + 1)}>
-            <Play /> Play again
+          <button type="button" className="icon-button" aria-label="Play again" title="Play again" disabled={!alert.enabled || !dash} onClick={() => setReplays((count) => count + 1)}>
+            <Play size={16} />
           </button>
         )}
       </div>

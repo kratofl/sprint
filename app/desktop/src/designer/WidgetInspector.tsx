@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
-import { Eye, EyeOff, Trash2, X } from 'lucide-react'
+import { Eye, EyeOff, Trash2 } from 'lucide-react'
 import { hasFrame, hasLabel, widgetForms } from '@sprint/dashboard'
 import type { DashLayout, DashWidget } from '@sprint/dashboard'
 import { Switch } from '../shell/Switch'
 import { blockedBy, configValue, holdsSmallestAt, setWidgetConfig, setWidgetLook, setWidgetSwitch, widgetDefinition, widgetFormAt, widgetName } from '../views/DashesDomain'
 import { GeometryFields, TextConfigField } from './controls'
 import { deleteNodes, setHidden, setNodeRect } from './groupOps'
+import { InspectorHead } from './InspectorHead'
 import type { Mutate } from './useDesignerDoc'
 
 type Apply = (mutate: Mutate, group?: string) => boolean
@@ -21,8 +22,8 @@ function formsHint(type: string): string | null {
 /**
  * The floating inspector beside the dash for the selected widget: its position and size (and the
  * form that size draws), whether it wears its frame and its label (Sprint draws both, the same on
- * every dash; only those the widget has are offered), what it shows, Hide and Delete. Every field
- * edits through the same mutators the canvas uses.
+ * every dash; only those the widget has are offered) and what it shows; Hide and Delete sit in
+ * its head. Every field edits through the same mutators the canvas uses.
  */
 export function WidgetInspector({
   layout,
@@ -54,12 +55,36 @@ export function WidgetInspector({
 
   return (
     <aside className="designer-pane designer-inspector" aria-label={`${widgetName(widget)} properties`}>
-      <div className="designer-panel-head">
-        <h2 className="designer-panel-title">{widgetName(widget)}</h2>
-        <button type="button" className="icon-button" aria-label="Deselect widget" title="Deselect (Esc)" onClick={onDeselect}>
-          <X size={14} />
-        </button>
-      </div>
+      <InspectorHead
+        title={widgetName(widget)}
+        deselectLabel="Deselect widget"
+        onDeselect={onDeselect}
+        actions={
+          <>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={widget.hidden ? 'Show on the wheel' : 'Hide on the wheel'}
+              title={widget.hidden ? 'Show on the wheel' : 'Hide on the wheel'}
+              onClick={() => apply((current) => setHidden(current, pageId, [widget.id], widget.hidden !== true))}
+            >
+              {widget.hidden ? <Eye size={16} /> : <EyeOff size={16} />}
+            </button>
+            <button
+              type="button"
+              className="icon-button destructive"
+              aria-label="Delete widget"
+              title="Delete widget"
+              onClick={() => {
+                apply((current) => deleteNodes(current, pageId, [widget.id]))
+                onDeselect()
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </>
+        }
+      />
       {versionNote}
 
       <div className="designer-group">
@@ -142,22 +167,6 @@ export function WidgetInspector({
           })}
         </div>
       )}
-
-      <div className="designer-button-row designer-inspector-delete">
-        <button type="button" className="button subtle" onClick={() => apply((current) => setHidden(current, pageId, [widget.id], widget.hidden !== true))}>
-          {widget.hidden ? <Eye /> : <EyeOff />} {widget.hidden ? 'Show on the wheel' : 'Hide on the wheel'}
-        </button>
-        <button
-          type="button"
-          className="button subtle destructive"
-          onClick={() => {
-            apply((current) => deleteNodes(current, pageId, [widget.id]))
-            onDeselect()
-          }}
-        >
-          <Trash2 /> Delete widget
-        </button>
-      </div>
     </aside>
   )
 }

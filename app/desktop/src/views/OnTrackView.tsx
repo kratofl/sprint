@@ -251,7 +251,9 @@ function ChasingCard({ compare, onCourse }: { compare: CompareState; onCourse: (
             <button
               ref={changeButton}
               type="button"
-              className="button subtle"
+              className="icon-button"
+              aria-label="Change course"
+              title="Change course"
               aria-haspopup="menu"
               aria-expanded={menuAt !== null}
               onClick={(event) => {
@@ -259,7 +261,7 @@ function ChasingCard({ compare, onCourse }: { compare: CompareState; onCourse: (
                 setMenuAt({ x: box.right - COURSE_MENU_WIDTH, y: box.bottom + 4 })
               }}
             >
-              Change…
+              <Route size={16} />
             </button>
           )}
         </div>
@@ -312,8 +314,8 @@ function LapsCard({ compare, onOpen, onImport }: { compare: CompareState; onOpen
     <section className="card list-card ontrack-laps" aria-label="Laps here">
       <div className="card-header">
         <h2 className="card-title">Laps here</h2>
-        <button type="button" className="button subtle" onClick={onImport}>
-          <FolderOpen /> Import a friend’s lap…
+        <button type="button" className="icon-button" aria-label="Import a friend’s lap…" title="Import a friend’s lap…" onClick={onImport}>
+          <FolderOpen size={16} />
         </button>
       </div>
       {laps.length === 0 ? (

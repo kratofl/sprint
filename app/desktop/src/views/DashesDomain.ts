@@ -1,7 +1,7 @@
 import type { DashCategoryLists, DashRefitLosses, SprintCommand } from '../bridge'
-import { dashboardWidgetTypes, groupParents, isDashPitLimiterStyle, isDashWidgetGroup, isDashWidgetType, mayOverlap, stackLayers } from '@sprint/dashboard'
+import { dashboardWidgetTypes, groupParents, isDashPitLimiterStyle, isDashWidgetGroup, isDashWidgetType, mayOverlap, stackCell, stackLayers } from '@sprint/dashboard'
 import { DEFAULT_PIT_LIMITER_STYLE, formIndex, holdsSmallest, layoutRect, referenceSize, widgetForms, type WidgetForm } from '@sprint/dashboard'
-import type { DashAlert, DashLapReview, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
+import type { DashAlert, DashLapReview, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetGroup, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
 
 /**
@@ -505,25 +505,63 @@ export const rectsIntersect = (a: GridRect, b: GridRect): boolean => a.col < b.c
 export const isValidRect = (rect: GridRect, cols: number, rows: number): boolean =>
   rect.col >= 0 && rect.row >= 0 && rect.colSpan > 0 && rect.rowSpan > 0 && rect.col + rect.colSpan <= cols && rect.row + rect.rowSpan <= rows
 
+const containsRect = (outer: GridRect, inner: GridRect): boolean =>
+  inner.col >= outer.col && inner.row >= outer.row && inner.col + inner.colSpan <= outer.col + outer.colSpan && inner.row + inner.rowSpan <= outer.row + outer.rowSpan
+
+/**
+ * Whether `candidate`, the rect of widget or stack `id` sitting in the stack layers `layers`
+ * (`stackLayers`), breaks a stack's own cell (`stackCell`): it leaves the cell of a stack it sits
+ * in, or shares cells with a stack it is not in, unless the two are in different layers of one
+ * stack. What sits inside a candidate stack is checked on its own. Mirrored by `DashLayoutValidator`.
+ */
+export function breaksStackCell(page: DashPage, candidate: GridRect, id: string, layers: ReadonlyMap<string, string>, parents: Map<string, string | null>): boolean {
+  return (page.groups ?? []).some((stack) => {
+    const cell = stackCell(stack)
+    return cell !== null && breaksCellOf(page, stack, cell, candidate, id, layers, parents)
+  })
+}
+
+/** `breaksStackCell` for one stack and its `cell`. */
+export function breaksCellOf(page: DashPage, stack: DashWidgetGroup, cell: GridRect, candidate: GridRect, id: string, layers: ReadonlyMap<string, string>, parents: Map<string, string | null>): boolean {
+  if (stack.id === id) return false
+  if (layers.has(stack.id)) return !containsRect(cell, candidate)
+  const theirs = stackLayers(page, stack.parent ?? null, stack.id, parents)
+  return !theirs.has(id) && rectsIntersect(cell, candidate) && !mayOverlap(layers, theirs)
+}
+
 /**
  * Whether a widget `id` in `group` (null: on the page) at `candidate` would share a cell with a
- * widget it may not overlap. Only layers of one stack may overlap (`mayOverlap` in
- * `@sprint/dashboard`, mirrored by `DashLayoutValidator`). Widgets in `ignore` are left out.
+ * widget or a stack's cell it may not overlap, or leave the cell of a stack it is in. Only layers
+ * of one stack may overlap (`mayOverlap` in `@sprint/dashboard`, mirrored by
+ * `DashLayoutValidator`). Widgets in `ignore` are left out.
  */
 export function pageOverlaps(page: DashPage, candidate: GridRect, id: string, group: string | null, ignore: ReadonlySet<string> = new Set()): boolean {
   const parents = groupParents(page)
   const layers = stackLayers(page, group, id, parents)
-  return page.widgets.some(
-    (widget) => widget.id !== id && !ignore.has(widget.id) && rectsIntersect(widget, candidate) && !mayOverlap(layers, stackLayers(page, widget.group ?? null, widget.id, parents)),
+  return (
+    page.widgets.some(
+      (widget) => widget.id !== id && !ignore.has(widget.id) && rectsIntersect(widget, candidate) && !mayOverlap(layers, stackLayers(page, widget.group ?? null, widget.id, parents)),
+    ) || breaksStackCell(page, candidate, id, layers, parents)
   )
 }
 
 /** Whether a widget may sit at `rect`: inside the grid. */
 export const fitsLayout = (layout: LayoutGrid, rect: GridRect): boolean => isValidRect(rect, layout.gridCols, layout.gridRows)
 
-/** Whether every widget on the page sits where `fitsLayout` allows and shares cells only as `pageOverlaps` allows. */
+/**
+ * Whether every widget on the page sits where `fitsLayout` allows and shares cells only as
+ * `pageOverlaps` allows, and every stack's own cell sits in the grid, inside the cell of a stack
+ * it is in, clear of the cells of stacks it may not overlap.
+ */
 export function pageFits(page: DashPage, layout: LayoutGrid): boolean {
-  return page.widgets.every((widget) => fitsLayout(layout, widget) && !pageOverlaps(page, widget, widget.id, widget.group ?? null))
+  const parents = groupParents(page)
+  return (
+    page.widgets.every((widget) => fitsLayout(layout, widget) && !pageOverlaps(page, widget, widget.id, widget.group ?? null)) &&
+    (page.groups ?? []).every((group) => {
+      const cell = stackCell(group)
+      return !cell || (fitsLayout(layout, cell) && !breaksStackCell(page, cell, group.id, stackLayers(page, group.parent ?? null, group.id, parents), parents))
+    })
+  )
 }
 
 function firstFit(cols: number, rows: number, colSpan: number, rowSpan: number, occupied: (rect: GridRect) => boolean, within?: GridRect): GridRect | null {

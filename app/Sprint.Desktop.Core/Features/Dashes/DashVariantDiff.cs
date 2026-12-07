@@ -14,8 +14,11 @@ public sealed record DashVariantConflict(string PageId, DashWidget Widget);
 /// Applying a version's changes: removed ids go, a changed item replaces the one with its id where
 /// it sat, an added one comes last, and page settings, added and removed pages and the orders
 /// apply. A changed or added item whose id is gone stays as the version's own; a removed id that is
-/// gone is ignored. Then an inherited widget that overlaps one of the version's own (as the page's
-/// no-overlap rule says; layers of one stack may overlap) is left out: it doesn't fit there.
+/// gone is ignored. The version's own items win: an inherited stack whose own cell clashes with one
+/// of them loses its cell and spans its widgets (<see cref="YieldCells"/>). Then an inherited widget
+/// that overlaps one of the version's own (as the page's no-overlap rule says; layers of one stack
+/// may overlap), and any widget that breaks a stack's own cell, an empty one too
+/// (<see cref="DashWidgetGroups.BreaksStackCell"/>), is left out: it doesn't fit there.
 /// </summary>
 public static class DashVariantDiff
 {
@@ -211,6 +214,57 @@ public static class DashVariantDiff
     public static T Detach<T>(T value) =>
         JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value)) ?? throw new InvalidOperationException("A copy of a dash came back empty.");
 
+    /// <summary>A copy of a stack without its own cell: it spans its widgets, as stacks did before they had one.</summary>
+    private static DashWidgetGroup WithoutCell(DashWidgetGroup group)
+    {
+        DashWidgetGroup loose = Detach(group);
+        loose.Col = null;
+        loose.Row = null;
+        loose.ColSpan = null;
+        loose.RowSpan = null;
+        return loose;
+    }
+
+    /// <summary>
+    /// The page's groups, each inherited stack whose cell clashes with an item in <paramref name="own"/>
+    /// (a widget, or a stack's cell: either way round) as a copy without its cell. Its widgets that
+    /// still clash are left out after.
+    /// </summary>
+    private static List<DashWidgetGroup> YieldCells(DashPage page, HashSet<string> own)
+    {
+        List<(string Id, DashWidgetGroups.GridCell Cell, DashWidgetGroup? Stack, Dictionary<string, string> Layers)> ownItems = [];
+        foreach (DashWidget widget in page.Widgets.Where(item => own.Contains(item.Id)))
+        {
+            ownItems.Add((widget.Id, new DashWidgetGroups.GridCell(widget.Col, widget.Row, widget.ColSpan, widget.RowSpan), null, DashWidgetGroups.StackLayers(page, widget)));
+        }
+
+        foreach (DashWidgetGroup group in page.Groups.Where(item => own.Contains(item.Id)))
+        {
+            if (DashWidgetGroups.Cell(group) is { } cell)
+            {
+                ownItems.Add((group.Id, cell, group, DashWidgetGroups.StackLayers(page, group)));
+            }
+        }
+
+        List<DashWidgetGroup> groups = [];
+        foreach (DashWidgetGroup group in page.Groups)
+        {
+            if (own.Contains(group.Id) || DashWidgetGroups.Cell(group) is not { } cell)
+            {
+                groups.Add(group);
+                continue;
+            }
+
+            Dictionary<string, string> layers = DashWidgetGroups.StackLayers(page, group);
+            bool clashes = ownItems.Any(item =>
+                DashWidgetGroups.BreaksCellOf(page, group, cell, item.Cell, item.Id, item.Layers) ||
+                (item.Stack is { } stack && DashWidgetGroups.BreaksCellOf(page, stack, item.Cell, cell, group.Id, layers)));
+            groups.Add(clashes ? WithoutCell(group) : group);
+        }
+
+        return groups;
+    }
+
     /// <summary>One page the version changes, as it shows; with the widgets left out for not fitting.</summary>
     private static (DashPage Page, List<DashWidget> LeftOut) ApplyPage(DashPage page, DashPageChanges changes)
     {
@@ -257,14 +311,18 @@ public static class DashVariantDiff
             };
         }
 
-        // The version's own widgets claim their cells first; an inherited one in the way is left out.
+        // The version's own items win over the cells of stacks it inherits. Then stacks claim their own
+        // cells and the version's own widgets theirs, before what it inherits; a widget in the way is left out.
         HashSet<string> own = new(ownWidgets.Select(widget => widget.Id), StringComparer.Ordinal);
+        next.Groups = YieldCells(next, [.. own, .. ownGroups.Select(group => group.Id)]);
         List<(DashWidget Widget, Dictionary<string, string> Layers)> kept = [];
         List<DashWidget> leftOut = [];
         foreach (DashWidget widget in next.Widgets.Where(item => own.Contains(item.Id)).Concat(next.Widgets.Where(item => !own.Contains(item.Id))))
         {
             Dictionary<string, string> layers = DashWidgetGroups.StackLayers(next, widget);
-            if (kept.Any(other => DashLayoutEditor.Intersects(other.Widget, widget) && !DashWidgetGroups.MayOverlap(layers, other.Layers)))
+            DashWidgetGroups.GridCell cell = new(widget.Col, widget.Row, widget.ColSpan, widget.RowSpan);
+            if (kept.Any(other => DashLayoutEditor.Intersects(other.Widget, widget) && !DashWidgetGroups.MayOverlap(layers, other.Layers)) ||
+                DashWidgetGroups.BreaksStackCell(next, cell, widget.Id, layers))
             {
                 leftOut.Add(widget);
             }
@@ -408,7 +466,8 @@ public static class DashVariantDiff
         HashSet<string> shownIds = new(ItemIds(shown), StringComparer.Ordinal);
         List<string> removed = [.. ItemIds(inherited).Where(id => !shownIds.Contains(id) && !leftOut.Contains(id))];
         List<DashWidget> widgets = [.. shown.Widgets.Where(widget => inherited.Widgets.FirstOrDefault(item => item.Id == widget.Id) is not { } was || !Same(was, widget))];
-        List<DashWidgetGroup> groups = [.. shown.Groups.Where(group => inherited.Groups.FirstOrDefault(item => item.Id == group.Id) is not { } was || !Same(was, group))];
+        // A stack shown without its cell is as YieldCells showed it, no change of the version's.
+        List<DashWidgetGroup> groups = [.. shown.Groups.Where(group => inherited.Groups.FirstOrDefault(item => item.Id == group.Id) is not { } was || !(Same(was, group) || Same(WithoutCell(was), group)))];
         changes.Removed = removed.Count > 0 ? removed : null;
         changes.Widgets = widgets.Count > 0 ? widgets : null;
         changes.Groups = groups.Count > 0 ? groups : null;

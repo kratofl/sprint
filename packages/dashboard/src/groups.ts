@@ -13,7 +13,13 @@
 // first layer that does, so an empty layer never blanks the stack. Layers of one stack are the only widgets
 // allowed to overlap (`mayOverlap`); everything else keeps the page's no-overlap rule. A hidden
 // widget or group is not drawn but still holds its place on the grid.
+//
+// A stack has a cell of its own (`stackCell`) once the designer has edited it: the area its layers
+// share, held even while every layer is empty. Its widgets stay inside it and nothing outside the
+// stack may use it (`pageOverlaps` in the desktop app, `DashLayoutValidator` in the host). Older
+// stacks have none and take the bounds of their widgets. The wheel draws widgets, never the cell.
 
+import type { GridSpan } from './grid'
 import type { DashPage, DashWidget, DashWidgetGroup } from './index'
 
 export type DashNode =
@@ -132,4 +138,11 @@ export function mayOverlap(a: ReadonlyMap<string, string>, b: ReadonlyMap<string
     if (other !== undefined && other !== layer) return true
   }
   return false
+}
+
+/** A stack's own cell, or null: not a stack, or a stack from before stacks had one (its cell is then the bounds of its widgets). */
+export function stackCell(group: DashWidgetGroup): GridSpan | null {
+  const { mode, col, row, colSpan, rowSpan } = group
+  if (mode !== 'oneAtATime' || col === undefined || row === undefined || colSpan === undefined || rowSpan === undefined) return null
+  return { col, row, colSpan, rowSpan }
 }

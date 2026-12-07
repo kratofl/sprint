@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Copy, Layers, LayoutDashboard, Link, Monitor, Move, Power, Ratio, RotateCw, ScanLine, Square, Trash2 } from 'lucide-react'
+import { Activity, Check, Copy, Layers, LayoutDashboard, Link, Monitor, Move, Power, Ratio, RotateCw, ScanLine, Square, Trash2 } from 'lucide-react'
 import type { DashAlertSettings } from '@sprint/dashboard'
 import type { ButtonFunction, DashMode, MultiDial, SprintCommand } from '../bridge'
 import { ConfirmDialog } from '../shell/ContentDialog'
@@ -336,8 +336,8 @@ function AddressRow({ address }: { address: string }) {
         }
       >
         {(labels) => (
-          <button type="button" className="button" onClick={copy} {...labels}>
-            <Copy /> {copied ? 'Copied' : 'Copy'}
+          <button type="button" className="icon-button" onClick={copy} {...labels} aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'}>
+            {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>
         )}
       </SettingRow>

@@ -90,12 +90,12 @@ function ReviewPanel({ layout, onReset, onOpenDashSettings }: { layout: DashLayo
       <div className="designer-group">
         <h3 className="designer-group-title">On every dash</h3>
         <p className="field-hint">Turning it on or off and how long it stays up are set for every dash on the Dashes page.</p>
-        <button type="button" className="button small" onClick={onOpenDashSettings}>
-          <Bell size={14} /> Open alerts
+        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenDashSettings}>
+          <Bell size={16} />
         </button>
       </div>
-      <button type="button" className="button subtle designer-review-reset" disabled={!hasOwnLapReview(layout)} onClick={onReset}>
-        <RotateCcw size={14} /> Reset to default
+      <button type="button" className="icon-button designer-review-reset" aria-label="Reset to default" title="Reset to default" disabled={!hasOwnLapReview(layout)} onClick={onReset}>
+        <RotateCcw size={16} />
       </button>
     </aside>
   )

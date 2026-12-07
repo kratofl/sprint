@@ -236,6 +236,13 @@ Variants: primary `brand-500` / `on-brand` · standard (`fill`) · subtle (text)
 Desktop uses `.button` + `primary` / `subtle` / `destructive`.
 
 - **MUST:** one primary per view or dialog · icon-only buttons get an `aria-label` · labels are verbs.
+- Actions in rows, cards, inspectors and flyouts are icon-only buttons (`.icon-button`, its label
+  as `aria-label` and tooltip; `.destructive` for delete or remove). A text button stays for the
+  view's one primary, a dialog's footer, the toolbar (the shell decides there), what resolves a
+  problem or empties a state (Try again, Assign, Clear filters, an empty state's action, an
+  infobar's actions, not its dismiss X), the only way to add or set up something that is not there yet (Add chart,
+  Pick…), committing an inline edit (Save, Send, Connect), a picker that shows its value, a choice
+  whose label is the content, and a way back named by its destination.
 - **NEVER:** glow, blurred or coloured shadows (the 1px edge is the only depth) · white text on `brand-500` · a primary button for a
   destructive action · a destructive button as the dialog default.
 - Placement: dialogs bottom-right · card headers top-right · toolbar actions are icon buttons,

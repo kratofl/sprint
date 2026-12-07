@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { DashColoursContext, defaultDashColours } from '@sprint/dashboard'
 import { useColourTheme } from '../shell/useColourTheme'
 import { parseSettings } from '../views/SettingsDomain'
@@ -241,13 +242,15 @@ function MainWall({ layout, link, data, save, change, error, onDismissError }: W
           <span className="infobar-message">{error ?? notice}</span>
           <button
             type="button"
-            className="button subtle small"
+            className="icon-button"
+            aria-label="Dismiss"
+            title="Dismiss"
             onClick={() => {
               setNotice(null)
               onDismissError()
             }}
           >
-            Dismiss
+            <X size={16} />
           </button>
         </div>
       )}
