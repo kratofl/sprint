@@ -337,7 +337,9 @@ the status bar, so page controls never compete with it.
 - Leading: the page's name as the title (on macOS while the sidebar is hidden, the button that
   brings it back first); on an item's page its path instead, "Analysis › Practice · 20:02 ⌄"
   (`shell/PageCrumbs.tsx`): the levels above are links back, the item is last and strongest, its
-  sibling switcher beside it. No back button on the sheet; Alt+Left / ⌘[ goes up a level.
+  sibling switcher beside it. Below a page's top level a back chevron leads, up one level as
+  Alt+Left / ⌘[ goes (`shell/pageUp.ts`), never to the page visited before. No back button on
+  the sheet itself.
 - Trailing: the page's actions, then search. `PageHeader` moves its CommandBar here: secondary
   actions show icon-only with their label as tooltip (ghost icon buttons in the brand look, shared
   capsules on macOS), groups are split by fixed space instead of dividers, and the one primary is a
