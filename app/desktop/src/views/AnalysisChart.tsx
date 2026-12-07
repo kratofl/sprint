@@ -9,7 +9,7 @@ import {
   formatScaleValue,
   formatTrackPositionCursor,
 } from './AnalysisDomain'
-import type { ChartCursorState, ChartPanel, ChartPanelReadout, ChartSeries, SeriesStroke, SeriesTone } from './AnalysisDomain'
+import type { ChartCursorState, ChartLegendEntry, ChartPanel, ChartPanelReadout, ChartSeries, SeriesStroke, SeriesTone } from './AnalysisDomain'
 import { LABEL_CHAR, WHOLE_LAP, ZOOM_STEP, acrossWindow, dragDelta, inWindow, isZoomed, panWindow, positionInWindow, samplesInWindow, stepCursor, wheelZoomFactor, windowTicks, uncrowded, zoomWindow } from './AnalysisPlot'
 import type { LapWindow } from './AnalysisPlot'
 
@@ -63,7 +63,7 @@ export type ChartMark = { position: number; label: string }
 /** A thin line down every panel where a pin sits over the stack: solid for this lap, dashed for the lap compared with. */
 export type ChartLine = { key: string; position: number; other: boolean }
 
-const toneColor = (tone: SeriesTone): string => (tone === 'neutral' ? 'var(--label)' : `var(--channel-${tone})`)
+const toneColor = (tone: SeriesTone): string => (tone === 'neutral' ? 'var(--label)' : tone === 'extra' ? 'var(--purple-500)' : `var(--channel-${tone})`)
 const dashFor = (stroke: SeriesStroke): string | undefined => (stroke === 'dashed' ? '5 4' : stroke === 'dotted' ? '1.5 3' : undefined)
 
 function buildLinePath(series: ChartSeries, scaleX: (x: number) => number, scaleY: (y: number) => number): string {
@@ -93,11 +93,9 @@ function buildAreaPath(series: ChartSeries, scaleX: (x: number) => number, scale
   return `${line} L${scaleX(last.x).toFixed(2)},${baselineY.toFixed(2)} L${scaleX(first.x).toFixed(2)},${baselineY.toFixed(2)} Z`
 }
 
-type LegendEntry = { name: string; tone: SeriesTone; stroke: SeriesStroke }
-
 /** Series names in series order, first occurrence only. Mirrors `ChartStackPainter.Entries`. */
-function legendEntries(series: readonly ChartSeries[]): LegendEntry[] {
-  const entries: LegendEntry[] = []
+function legendEntries(series: readonly ChartSeries[]): ChartLegendEntry[] {
+  const entries: ChartLegendEntry[] = []
   for (const item of series) {
     if (!entries.some((entry) => entry.name === item.name)) entries.push({ name: item.name, tone: item.tone, stroke: item.stroke })
   }
@@ -110,21 +108,54 @@ export function LineKey({ tone, stroke }: { tone: SeriesTone; stroke: SeriesStro
   return <span className={`analysis-line-key ${stroke}`} style={{ color: toneColor(tone) }} aria-hidden="true" />
 }
 
-/** Names each line of a panel that has more than one. Mirrors `ChartStackPainter.DrawLegend`. */
-function PanelLegend({ series }: { series: readonly ChartSeries[] }) {
-  const entries = legendEntries(series)
+/**
+ * Names each line of a panel that has more than one (the panel's own `legend` when it has one).
+ * With `onGrab`, an entry naming a channel is a handle: a drag on it takes that channel out.
+ * Mirrors `ChartStackPainter.DrawLegend`.
+ */
+function PanelLegend({ panel, onGrab }: { panel: ChartPanel; onGrab?: PanelExtras['onGrab'] }) {
+  const entries = panel.legend ?? legendEntries(panel.series)
   if (entries.length <= 1) return null
 
   return (
     <div className="analysis-chart-legend">
-      {entries.map((entry) => (
-        <span key={entry.name} className="analysis-chart-legend-item">
-          <LineKey tone={entry.tone} stroke={entry.stroke} />
-          {entry.name}
-        </span>
-      ))}
+      {entries.map((entry) => {
+        const key = <LineKey tone={entry.tone} stroke={entry.stroke} />
+        const grab = entry.grab
+        return grab && onGrab ? (
+          <button
+            key={entry.name}
+            type="button"
+            className="analysis-chart-legend-item grabbable analysis-chart-control"
+            title={`Drag ${entry.name} out of this chart`}
+            onPointerDown={(event) => onGrab(grab, event)}
+          >
+            {key}
+            {entry.name}
+          </button>
+        ) : (
+          <span key={entry.name} className="analysis-chart-legend-item">
+            {key}
+            {entry.name}
+          </span>
+        )
+      })}
     </div>
   )
+}
+
+/**
+ * What the lap page adds to a panel for arranging it: a class (its state while something is
+ * dragged), the chart it belongs to (`data-chart`, for hit-testing a drop), a handle before the
+ * title (`lead`), something over the panel (`overlay`: a drop's hint, the height handle) and a
+ * grab on a legend entry naming a channel.
+ */
+export type PanelExtras = {
+  className?: string
+  chart?: string
+  lead?: ReactNode
+  overlay?: ReactNode
+  onGrab?: (channel: string, event: ReactPointerEvent<HTMLElement>) => void
 }
 
 export function LapTraceChartPanel({
@@ -140,6 +171,7 @@ export function LapTraceChartPanel({
   actions,
   emptyText,
   body,
+  extras,
 }: {
   panel: ChartPanel
   width: number
@@ -156,19 +188,22 @@ export function LapTraceChartPanel({
   emptyText: string
   /** Drawn instead of lines, for a panel that is not a line chart (the Car settings lanes). */
   body: ReactNode
+  extras?: PanelExtras
 }) {
   const state = chartPanelState(panel)
+  const units = [panel.unit, panel.second?.unit].filter((unit): unit is string => typeof unit === 'string' && unit.length > 0)
 
   return (
-    <div className="analysis-chart-panel">
+    <div className={extras?.className ? `analysis-chart-panel ${extras.className}` : 'analysis-chart-panel'} data-chart={extras?.chart}>
       <div className="analysis-chart-head">
         <div className="analysis-chart-head-left">
+          {extras?.lead}
           <span className="analysis-chart-title">{panel.title}</span>
-          {state === 'Ready' && <PanelLegend series={panel.series} />}
+          {state === 'Ready' && <PanelLegend panel={panel} onGrab={extras?.onGrab} />}
           {note && <span className="analysis-chart-note">{note}</span>}
         </div>
         <div className="analysis-chart-head-right">
-          {panel.unit && <span className="analysis-chart-unit">{panel.unit}</span>}
+          {units.length > 0 && <span className="analysis-chart-unit">{units.join(' · ')}</span>}
           {actions}
         </div>
       </div>
@@ -179,6 +214,7 @@ export function LapTraceChartPanel({
       ) : (
         <ReadyChart panel={panel} width={width} height={height} view={view} cursorPosition={cursorPosition} readout={readout} marks={marks} lines={lines} />
       )}
+      {extras?.overlay}
     </div>
   )
 }
@@ -205,28 +241,40 @@ function ReadyChart({
   const clipId = useId()
   const plotHeight = height - MARGIN.top - MARGIN.bottom
   // The value axis stays the whole lap's while zoomed, so panning never rescales a line under the eye.
-  const values = panel.series.flatMap((series) => series.samples.map((sample) => sample.y))
+  // A second unit sharing the chart has its own scale, labelled down the right.
+  const valuesOf = (onSecond: boolean) => panel.series.filter((series) => (series.axis === 'second') === onSecond).flatMap((series) => series.samples.map((sample) => sample.y))
+  const firstValues = valuesOf(false)
+  const secondValues = valuesOf(true)
   // A finer step than the HUD's, so a line fills its panel: 0–300 km/h, not 0–400.
-  const scale = chartScaleFor(Math.min(...values), Math.max(...values), 4)
-  const span = scale.max - scale.min || 1
+  const scale = chartScaleFor(Math.min(...firstValues), Math.max(...firstValues), 4)
+  const second = secondValues.length > 0 ? chartScaleFor(Math.min(...secondValues), Math.max(...secondValues), 4) : null
   const scaleX = scaleXFor(width, view)
   // Only what the window shows is drawn, clipped to the plot so nothing runs into the axis labels.
   const drawn = panel.series.map((series) => ({ ...series, samples: samplesInWindow(series.samples, view) }))
   const shownMarks = marks.filter((mark) => inWindow(view, mark.position))
   const shownLines = lines.filter((line) => inWindow(view, line.position))
-  const scaleY = (y: number) => MARGIN.top + plotHeight - ((y - scale.min) / span) * plotHeight
-  const baselineY = scaleY(scale.min)
+  const yOn = (on: { min: number; max: number }) => (y: number) => MARGIN.top + plotHeight - ((y - on.min) / (on.max - on.min || 1)) * plotHeight
+  const scaleY = yOn(scale)
+  const scaleYOf = (series: { axis?: 'second' }) => (series.axis === 'second' && second ? yOn(second) : scaleY)
   // A gridline at every step, or every other one past five, so each label is a round value.
-  const steps = Math.round((scale.max - scale.min) / scale.step)
-  const every = steps > 4 ? 2 : 1
-  const ticks = Array.from({ length: Math.floor(steps / every) + 1 }, (_, index) => scale.max - index * every * scale.step)
+  const ticksOf = (on: { min: number; max: number; step: number }) => {
+    const steps = Math.round((on.max - on.min) / on.step)
+    const every = steps > 4 ? 2 : 1
+    return Array.from({ length: Math.floor(steps / every) + 1 }, (_, index) => on.max - index * every * on.step)
+  }
+  const ticks = ticksOf(scale)
+  const secondTone = panel.series.find((series) => series.axis === 'second')?.tone ?? 'neutral'
 
   // The readout carries more resolution than the axis: the axis states levels, the cursor
   // states the measurement the reader hovered for. Mirrors `ChartStackPainter.Decimals`.
-  const decimals = chartReadoutDecimals(scale.max - scale.min)
+  const decimalsOf = (onSecond: boolean) => chartReadoutDecimals(onSecond && second ? second.max - second.min : scale.max - scale.min)
   const showNames = panel.series.length > 1
   const cursorX = cursorPosition !== null ? scaleX(cursorPosition) : null
-  const readoutRows = (readout?.series ?? []).map((series) => ({ ...series, y: series.value !== null ? scaleY(series.value) : null }))
+  // A readout row is its series' (same order), so it reads against that series' scale.
+  const readoutRows = (readout?.series ?? []).map((row, index) => {
+    const onSecond = panel.series[index]?.axis === 'second'
+    return { ...row, onSecond, y: row.value !== null ? scaleYOf(panel.series[index] ?? {})(row.value) : null }
+  })
   const presentRow = readoutRows.find((row) => row.y !== null)
   const anchorY = presentRow?.y ?? MARGIN.top + plotHeight / 2
   // Beside the crosshair, flipping to its other side rather than running off the plot.
@@ -255,13 +303,13 @@ function ReadyChart({
         <g clipPath={`url(#${clipId})`}>
           {drawn.map((series) =>
             series.fillArea ? (
-              <path key={`${series.name}-fill`} d={buildAreaPath(series, scaleX, scaleY, baselineY)} fill={toneColor(series.tone)} fillOpacity={0.16} stroke="none" />
+              <path key={`${series.name}-fill`} d={buildAreaPath(series, scaleX, scaleYOf(series), scaleYOf(series)(series.axis === 'second' && second ? second.min : scale.min))} fill={toneColor(series.tone)} fillOpacity={0.16} stroke="none" />
             ) : null,
           )}
           {drawn.map((series) => (
             <path
               key={series.name}
-              d={buildLinePath(series, scaleX, scaleY)}
+              d={buildLinePath(series, scaleX, scaleYOf(series))}
               fill="none"
               stroke={toneColor(series.tone)}
               strokeWidth={series.stroke === 'dotted' ? 2 : 1.5}
@@ -270,6 +318,21 @@ function ReadyChart({
             />
           ))}
         </g>
+        {/* The second scale's labels sit inside the plot, so they go over the lines. */}
+        {second &&
+          ticksOf(second).map((tick) => (
+            <text
+              key={`second-${tick}`}
+              x={width - MARGIN.right - 2}
+              y={yOn(second)(tick)}
+              className="analysis-chart-axis-label second tabular"
+              style={{ fill: toneColor(secondTone) }}
+              textAnchor="end"
+              dominantBaseline="middle"
+            >
+              {formatScaleValue(tick, second.step)}
+            </text>
+          ))}
         {cursorX !== null && (
           <>
             <line x1={cursorX} x2={cursorX} y1={MARGIN.top} y2={MARGIN.top + plotHeight} className="analysis-chart-cursor-line" />
@@ -298,7 +361,7 @@ function ReadyChart({
               <LineKey tone={row.tone} stroke={row.stroke} />
               {/* The value leads and the series name follows: the reader already knows which
                   series they are on and came for the number. */}
-              <span className="analysis-chart-readout-value tabular">{row.value !== null ? formatChartReadoutValue(row.value, decimals) : '—'}</span>
+              <span className="analysis-chart-readout-value tabular">{row.value !== null ? formatChartReadoutValue(row.value, decimalsOf(row.onSecond)) : '—'}</span>
               {showNames && <span className="muted">{row.name}</span>}
             </div>
           ))}
@@ -400,6 +463,8 @@ export function LapTraceChartStack({
   onPick,
   view = WHOLE_LAP,
   onView,
+  extras,
+  heads = [],
 }: {
   panels: readonly ChartPanel[]
   heights?: readonly number[]
@@ -420,6 +485,10 @@ export function LapTraceChartStack({
   view?: LapWindow
   /** With it, the stack zooms and pans: Ctrl+wheel or a pinch, a drag once zoomed, a double-click, +/− and ←/→. */
   onView?: (view: LapWindow) => void
+  /** What the lap page adds to a panel (by index) to arrange it. */
+  extras?: (index: number) => PanelExtras
+  /** Rows drawn before the panel at `at` (a group's head); `at` past the last panel draws after them. */
+  heads?: readonly { at: number; key: string; node: ReactNode }[]
 }) {
   const [cursor, setCursorState] = useState<ChartCursorState>(CHART_CURSOR_NONE)
   const [panning, setPanning] = useState(false)
@@ -584,7 +653,8 @@ export function LapTraceChartStack({
     >
       {top?.(width.value)}
       {marks.length > 0 && <MarkRow width={width.value} view={view} marks={marks} />}
-      {panels.map((panel, index) => (
+      {panels.map((panel, index) => [
+        ...heads.filter((head) => head.at === index).map((head) => <div key={`head-${head.key}`} className="analysis-chart-control analysis-chart-head-row">{head.node}</div>),
         <LapTraceChartPanel
           key={panel.title}
           panel={panel}
@@ -599,15 +669,23 @@ export function LapTraceChartStack({
           actions={actions?.(index)}
           emptyText={emptyText}
           body={body?.(index, width.value, cursorPosition)}
-        />
-      ))}
+          extras={extras?.(index)}
+        />,
+      ])}
+      {heads
+        .filter((head) => head.at >= panels.length)
+        .map((head) => (
+          <div key={`head-${head.key}`} className="analysis-chart-control analysis-chart-head-row">
+            {head.node}
+          </div>
+        ))}
       <AxisRow width={width.value} view={view} cursorPosition={cursorPosition} trackLengthMeters={trackLengthMeters} />
     </div>
   )
 }
 
-/** A pointer over a panel's own controls (its ⋯ menu) or over the pins is not a reading. */
-const onControls = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.analysis-chart-head, .analysis-pins') !== null
+/** A pointer over a panel's own controls (its ⋯ menu, a handle, a group's head) or over the pins is not a reading. */
+const onControls = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.analysis-chart-head, .analysis-pins, .analysis-chart-control') !== null
 
 /** The stack's own content width in CSS pixels, updated on resize only, and the element measured. */
 function useMeasuredWidth(): { ref: (element: HTMLDivElement | null) => void; value: number; element: HTMLDivElement | null } {

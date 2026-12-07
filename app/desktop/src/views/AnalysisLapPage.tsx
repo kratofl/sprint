@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DashColoursContext } from '@sprint/dashboard'
-import { Check, ChevronDown, Crosshair, GitCompareArrows, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, Crosshair, GitCompareArrows, Layers, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
 import { tyreHeat } from '../colours'
 import { SCHEMATIC_WHEELS, SchematicCar, type Wheel } from '../pitwall/tiles/SchematicCar'
@@ -10,10 +10,29 @@ import { buildAddLapNote, buildDeleteLapNote, buildUpdateLapNote, formatGap, for
 import { CarName, TrackName } from './CarBadges'
 import type { CorpusLap, CorpusRun, CorpusSession, LapChannelTrace, LapNote, TraceGrid } from './AnalysisDomain'
 import { LapTraceChartStack, LineKey } from './AnalysisChart'
-import type { ChartMark } from './AnalysisChart'
+import type { ChartMark, PanelExtras } from './AnalysisChart'
 import { buildLapCharts, chartRecorded, cornerGapLabel, lapCorners, lapMapComparison, shadeAt, verdict } from './AnalysisLapCharts'
-import type { GainShade, LapMapComparison, LapPanelOf } from './AnalysisLapCharts'
-import { LAP_CHART_GROUPS, LAP_CHART_TITLES, TYRE_BANDS, moveChart, removeChart, storedLapLayout, toggleChart } from './AnalysisLapLayout'
+import type { GainShade, LapMapComparison, PanelOwner } from './AnalysisLapCharts'
+import { ChannelList, DragGhost, Grip, GroupHead, HeightHandle, useArrange } from './AnalysisLapArrange'
+import type { Arrange } from './AnalysisLapArrange'
+import {
+  LAP_CHART_TITLES,
+  TYRE_BANDS,
+  applyDrop,
+  chartAbove,
+  chartTitle,
+  clampHeight,
+  drawCheck,
+  findChart,
+  isChartId,
+  moveChart,
+  onPage,
+  removeChart,
+  setChartHeight,
+  splitChannel,
+  storedLapLayout,
+  toggleChannel,
+} from './AnalysisLapLayout'
 import type { LapChartId, LapLayout, MapView } from './AnalysisLapLayout'
 import { lapMeters, lapPins, placeLabel, settingChanges } from './AnalysisLapMarks'
 import { CarSettingsLanes, NoteBubble, NoteEditor, PinRows, pinLines, pinRowsHeight, popoverLeft } from './AnalysisLapPins'
@@ -297,7 +316,11 @@ function ComparePicker({
   )
 }
 
-/** The map and the car beside the charts, or the charts alone when both are off. Holds the stretch of the lap the charts show. */
+/**
+ * The channel list, the charts and, beside them, the map and the car (the charts alone take the
+ * room when both are off). Holds the stretch of the lap the charts show and the drag that
+ * arranges the page (`AnalysisLapArrange.tsx`).
+ */
 function LapBody({
   lap,
   onNote,
@@ -332,9 +355,31 @@ function LapBody({
   const hasMap = 'worldX' in trace.channels && 'worldZ' in trace.channels
   const showMap = layout.map && hasMap
   const carAt = cursor ?? here
+  const arrange = useArrange(layout, onLayout)
+  const side = showMap || layout.car
   return (
-    <div className={showMap || layout.car ? 'analysis-lap-body with-side' : 'analysis-lap-body'}>
-      {(showMap || layout.car) && (
+    <div className={['analysis-lap-body', side ? 'with-side' : '', layout.channels ? 'with-channels' : '', arrange.dragging ? 'arranging' : ''].filter(Boolean).join(' ')}>
+      <ChannelList trace={trace} hasMap={hasMap} layout={layout} onLayout={onLayout} arrange={arrange} />
+      <TelemetryCard
+        lap={lap}
+        onNote={onNote}
+        lapLabel={lapLabel}
+        otherLabel={otherLabel}
+        trace={trace}
+        compareWith={compareWith}
+        otherTrace={otherTrace}
+        marks={marks}
+        layout={layout}
+        onLayout={onLayout}
+        arrange={arrange}
+        view={view}
+        onView={setView}
+        onCursor={(position) => {
+          onCursor(position)
+          if (position !== null) setHere(position)
+        }}
+      />
+      {side && (
         <div className="analysis-lap-side">
           {showMap && (
             <TrackMapCard
@@ -351,25 +396,7 @@ function LapBody({
           {layout.car && <CarCard car={trace.car} position={carAt} place={placeLabel(carAt, lapMeters(trace, lap), marks)} layout={layout} onLayout={onLayout} />}
         </div>
       )}
-      <TelemetryCard
-        lap={lap}
-        onNote={onNote}
-        lapLabel={lapLabel}
-        otherLabel={otherLabel}
-        trace={trace}
-        compareWith={compareWith}
-        otherTrace={otherTrace}
-        marks={marks}
-        layout={layout}
-        onLayout={onLayout}
-        hasMap={hasMap}
-        view={view}
-        onView={setView}
-        onCursor={(position) => {
-          onCursor(position)
-          if (position !== null) setHere(position)
-        }}
-      />
+      {arrange.dragging && <DragGhost dragging={arrange.dragging} />}
     </div>
   )
 }
@@ -618,7 +645,7 @@ const whole = (value: number | null): string => (value === null ? '—' : String
  */
 function CarCard({ car, position, place, layout, onLayout }: { car: TraceGrid | null; position: number; place: string; layout: LapLayout; onLayout: (layout: LapLayout) => void }) {
   const value = (chart: LapChartId, text: string, label: string) => {
-    const on = layout.charts.includes(chart)
+    const on = onPage(layout).includes(chart)
     return (
       <button
         type="button"
@@ -626,7 +653,7 @@ function CarCard({ car, position, place, layout, onLayout }: { car: TraceGrid | 
         aria-pressed={on}
         aria-label={label}
         title={on ? `Remove the ${LAP_CHART_TITLES[chart]} chart` : `Show ${LAP_CHART_TITLES[chart]} as a chart`}
-        onClick={() => onLayout(toggleChart(layout, chart))}
+        onClick={() => onLayout(toggleChannel(layout, chart))}
       >
         {text}
       </button>
@@ -704,8 +731,10 @@ type NoteLayer =
   | { kind: 'edit'; note: LapNote; lap: CorpusLap; position: number }
 
 /**
- * The charts, each with its ⋯ menu, and "Add chart" for every other one. Over them, a row of pins
- * per lap; a click on the charts (or Enter at the keyboard cursor) writes a note there.
+ * The charts, each its own panel with a grip, a height handle and its ⋯ menu, groups framed under
+ * their heads. Over them, a row of pins per lap; a click on the charts (or Enter at the keyboard
+ * cursor) writes a note there. While something is dragged, each chart shows what a drop on it
+ * would do (`AnalysisLapArrange.tsx`).
  */
 function TelemetryCard({
   lap,
@@ -718,7 +747,7 @@ function TelemetryCard({
   marks,
   layout,
   onLayout,
-  hasMap,
+  arrange,
   view,
   onView,
   onCursor,
@@ -733,13 +762,15 @@ function TelemetryCard({
   marks: readonly ChartMark[]
   layout: LapLayout
   onLayout: (layout: LapLayout) => void
-  hasMap: boolean
+  arrange: Arrange
   /** The stretch of the lap every chart shows, and a change to it (zoom, pan, Whole lap). */
   view: LapWindow
   onView: (view: LapWindow) => void
   onCursor: (position: number | null) => void
 }) {
   const [layer, setLayer] = useState<NoteLayer | null>(null)
+  // A height being dragged: the chart (by its first channel) and the height so far.
+  const [sizing, setSizing] = useState<{ chart: LapChartId; height: number } | null>(null)
   const compared = compareWith && otherTrace && otherLabel ? { lap: compareWith, trace: otherTrace, label: otherLabel } : null
   const comparedTrace = compared?.trace ?? null
   const comparedLabel = compared?.label ?? null
@@ -750,6 +781,10 @@ function TelemetryCard({
   )
   const meters = lapMeters(trace, lap)
   const placeOf = (position: number) => placeLabel(position, meters, marks)
+  const heights = charts.heights.map((height, index) => {
+    const owner = charts.owners[index]
+    return sizing && owner.kind === 'chart' && owner.draws[0] === sizing.chart ? clampHeight(sizing.height) : height
+  })
 
   // Compared, each row is named (a friend by first name, to fit beside the axis); alone, the one
   // row needs no name. A row with no pin is left out.
@@ -762,12 +797,81 @@ function TelemetryCard({
   ].filter((row) => row.pins.length > 0)
   const lines = pinLines(rows)
 
-  // A split pedal chart is two panels of one chart: its menu sits on the first of them only.
+  // A chart of several panels (the four wheels, compared) has its menu and grip on the first only.
   const menuFor = (index: number) => {
-    const owner: LapPanelOf = charts.owners[index]
-    if (owner === 'delta' || charts.owners.indexOf(owner) !== index) return null
-    return <ChartMenu id={owner} layout={layout} onLayout={onLayout} comparing={compareWith !== null} />
+    const owner = charts.owners[index]
+    if (owner.kind !== 'chart' || !owner.first) return null
+    return <ChartMenu draws={owner.draws} layout={layout} onLayout={onLayout} comparing={compareWith !== null} />
   }
+
+  const dragging = arrange.dragging
+  const extras = (index: number): PanelExtras => {
+    const owner: PanelOwner = charts.owners[index]
+    if (owner.kind !== 'chart') return {}
+    const title = chartTitle(owner.draws)
+    const drop = dragging?.drop ?? null
+    const carriesThis = dragging !== null && dragging.carried.length > 0 && owner.draws.every((id) => dragging.carried.includes(id))
+    // Over the chart it carries, a drop changes nothing, so the chart offers nothing.
+    const target = drop && !carriesThis && (drop.kind === 'on' || drop.kind === 'group') && owner.draws.includes(drop.chart) ? drop : null
+    // A chart of several panels: the line before it over its first, the line after it under its last.
+    const next = charts.owners[index + 1]
+    const last = next?.kind !== 'chart' || next.draws[0] !== owner.draws[0]
+    const edge =
+      drop && (drop.kind === 'before' || drop.kind === 'after') && (drop.kind === 'before' ? owner.first : last) && 'chart' in drop.anchor && owner.draws.includes(drop.anchor.chart) ? drop.kind : null
+    const cannot = dragging !== null && dragging.grab.kind !== 'group' && !carriesThis && drawCheck(owner.draws, dragging.carried) !== null
+    const group = owner.group ? (layout.items.find((item) => item.kind === 'group' && item.id === owner.group) ?? null) : null
+    const groupName = group?.kind === 'group' ? group.name : null
+    const classes = [
+      owner.group ? 'in-group' : '',
+      owner.groupEnd ? 'group-end' : '',
+      carriesThis && dragging?.grab.kind === 'chart' ? 'lifted' : '',
+      cannot ? 'cannot-take' : '',
+      target?.kind === 'on' && dragging?.refused === null ? 'drop-on' : '',
+      target ? 'drop-target' : '',
+    ]
+    const name = dragging?.label ?? ''
+    const overlay = (
+      <>
+        {edge && <span className={`analysis-drop-line ${edge}`} aria-hidden="true" />}
+        {target && owner.first && dragging && (
+          <>
+            {target.kind === 'on' && dragging.refused ? (
+              <span className="analysis-drop-reason">
+                <Ban size={13} /> {dragging.refused}
+              </span>
+            ) : target.kind === 'on' ? (
+              <span className="analysis-drop-pill center">
+                <Plus size={13} /> Draw {name} on {title}
+              </span>
+            ) : null}
+            {dragging.grab.kind !== 'group' && (
+              <span className={target.kind === 'group' ? 'analysis-drop-foot active' : 'analysis-drop-foot'}>
+                <Layers size={13} /> {groupName ? `Add to ${groupName}` : `Group with ${title}`}
+              </span>
+            )}
+          </>
+        )}
+        {!dragging && owner.first && (
+          <HeightHandle
+            label={title}
+            height={heights[index]}
+            onSizing={(height) => setSizing(height === null ? null : { chart: owner.draws[0], height })}
+            onHeight={(height) => onLayout(setChartHeight(layout, owner.draws[0], height))}
+          />
+        )}
+      </>
+    )
+    return {
+      className: classes.filter(Boolean).join(' '),
+      chart: owner.draws.join(','),
+      lead: owner.first ? (
+        <Grip label={title} onPointerDown={(event) => arrange.start({ kind: 'chart', chart: owner.draws[0] }, title, event)} onMove={(direction) => onLayout(moveChart(layout, owner.draws[0], direction))} />
+      ) : null,
+      overlay,
+      onGrab: owner.draws.length > 1 ? (channel, event) => (isChartId(channel) ? arrange.start({ kind: 'channel', id: channel }, LAP_CHART_TITLES[channel], event) : undefined) : undefined,
+    }
+  }
+  const heads = charts.heads.map((head) => ({ at: head.at, key: head.group.id, node: <GroupHead group={head.group} layout={layout} onLayout={onLayout} arrange={arrange} /> }))
 
   // A click on the charts closes a note being read; with none open it starts one there. A note
   // being written keeps its place until it is saved or cancelled.
@@ -811,14 +915,12 @@ function TelemetryCard({
   }
 
   return (
-    <section className="card analysis-telemetry-card" aria-label="Telemetry">
-      <div className="card-header">
-        <h2 className="card-title">Telemetry</h2>
-        {isZoomed(view) && (
+    <section className="analysis-telemetry-card" aria-label="Telemetry">
+      {isZoomed(view) && (
+        <div className="analysis-telemetry-head">
           <button
             type="button"
-            className="icon-button"
-            aria-label="Whole lap"
+            className="button subtle"
             title="Whole lap (or double-click the charts)"
             onClick={(event) => {
               onView(WHOLE_LAP)
@@ -826,14 +928,14 @@ function TelemetryCard({
               event.currentTarget.closest('.analysis-telemetry-card')?.querySelector<HTMLElement>('.analysis-chart-stack')?.focus()
             }}
           >
-            <Maximize2 size={16} />
+            <Maximize2 /> Whole lap
           </button>
-        )}
-      </div>
-      {charts.panels.length > 0 ? (
+        </div>
+      )}
+      {charts.panels.length > 0 || charts.heads.length > 0 ? (
         <LapTraceChartStack
           panels={charts.panels}
-          heights={charts.heights}
+          heights={heights}
           notes={charts.notes}
           marks={marks}
           actions={menuFor}
@@ -844,6 +946,8 @@ function TelemetryCard({
           onPick={pick}
           view={view}
           onView={onView}
+          extras={extras}
+          heads={heads}
           top={(width) => (
             <div className="analysis-pins" style={{ height: pinRowsHeight(rows) }}>
               <PinRows
@@ -859,21 +963,21 @@ function TelemetryCard({
               {drawLayer(width)}
             </div>
           )}
-          body={(index, width, cursorPosition) =>
-            charts.owners[index] === 'settings' && charts.settings ? (
-              <CarSettingsLanes chart={charts.settings} width={width} height={charts.heights[index]} view={view} cursorPosition={cursorPosition} lines={lines} compared={compared !== null} />
+          body={(index, width, cursorPosition) => {
+            const owner = charts.owners[index]
+            return owner.kind === 'chart' && owner.draws[0] === 'settings' && charts.settings ? (
+              <CarSettingsLanes chart={charts.settings} width={width} height={heights[index]} view={view} cursorPosition={cursorPosition} lines={lines} compared={compared !== null} />
             ) : null
-          }
+          }}
         />
       ) : (
-        <p className="list-card-empty">No charts shown. Add one below.</p>
+        <p className="list-card-empty analysis-telemetry-empty">No charts on the page. Drag a channel here from the list, or click one.</p>
       )}
-      <AddChartButton trace={trace} hasMap={hasMap} layout={layout} onLayout={onLayout} />
     </section>
   )
 }
 
-const MENU_WIDTH = 230
+const MENU_WIDTH = 248
 
 /** Opens a menu from a small ⋯ button; `children` gets the close-then-act helper. */
 function useMenu(width: number) {
@@ -887,15 +991,26 @@ function useMenu(width: number) {
   return { menuAt, button, close, open }
 }
 
-/** A chart's ⋯: together or separate and what the car got (the pedals), which temperature (the tyres), move, remove. */
-function ChartMenu({ id, layout, onLayout, comparing }: { id: LapChartId; layout: LapLayout; onLayout: (layout: LapLayout) => void; comparing: boolean }) {
+/**
+ * A chart's ⋯: what the car got (throttle and brake), which temperature (the tyres), and the
+ * keyboard's way to arrange it — take a channel out of a shared chart, draw it on the chart
+ * above or group it with that one, take it out of its group, move it, remove it.
+ */
+function ChartMenu({ draws, layout, onLayout, comparing }: { draws: LapChartId[]; layout: LapLayout; onLayout: (layout: LapLayout) => void; comparing: boolean }) {
   const menu = useMenu(MENU_WIDTH)
-  const index = layout.charts.indexOf(id)
+  const first = draws[0]
+  const title = chartTitle(draws)
+  const found = findChart(layout, first)
+  const above = chartAbove(layout, first)
+  const aboveWhy = above ? drawCheck(above.draws, draws) : null
+  const siblings = found?.group ? found.group.charts : layout.items
+  const index = found ? siblings.findIndex((item) => item === found.chart) : -1
   const act = (next: LapLayout) => {
     menu.close()
     onLayout(next)
   }
   const check = (on: boolean) => <Check size={14} className={on ? undefined : 'analysis-menu-check-off'} />
+  const pedals = draws.includes('throttle') || draws.includes('brake')
 
   return (
     <>
@@ -903,7 +1018,7 @@ function ChartMenu({ id, layout, onLayout, comparing }: { id: LapChartId; layout
         ref={menu.button}
         type="button"
         className="icon-button analysis-chart-more"
-        aria-label={`${LAP_CHART_TITLES[id]} options`}
+        aria-label={`${title} options`}
         aria-haspopup="menu"
         aria-expanded={menu.menuAt !== null}
         onClick={(event) => menu.open(event.currentTarget.getBoundingClientRect())}
@@ -911,39 +1026,56 @@ function ChartMenu({ id, layout, onLayout, comparing }: { id: LapChartId; layout
         <MoreHorizontal size={16} />
       </button>
       {menu.menuAt && (
-        <MenuLayer anchor={menu.menuAt} label={LAP_CHART_TITLES[id]} width={MENU_WIDTH} onClose={menu.close}>
-          {id === 'pedals' && (
-            <>
-              <button type="button" role="menuitemradio" aria-checked={!layout.pedalsSeparate} className="menu-item" disabled={comparing} onClick={() => act({ ...layout, pedalsSeparate: false })}>
-                {check(!layout.pedalsSeparate && !comparing)} Together
-              </button>
-              <button type="button" role="menuitemradio" aria-checked={layout.pedalsSeparate} className="menu-item" disabled={comparing} onClick={() => act({ ...layout, pedalsSeparate: true })}>
-                {check(layout.pedalsSeparate || comparing)} Separate
-              </button>
-              <button type="button" role="menuitemcheckbox" aria-checked={layout.applied} className="menu-item analysis-menu-split" disabled={comparing} onClick={() => act({ ...layout, applied: !layout.applied })}>
-                {check(layout.applied && !comparing)} What the car got (ABS &amp; TC)
-              </button>
-            </>
+        <MenuLayer anchor={menu.menuAt} label={title} width={MENU_WIDTH} onClose={menu.close}>
+          {pedals && (
+            <button type="button" role="menuitemcheckbox" aria-checked={layout.applied} className="menu-item analysis-menu-split" disabled={comparing} onClick={() => act({ ...layout, applied: !layout.applied })}>
+              {check(layout.applied && !comparing)} What the car got (ABS &amp; TC)
+            </button>
           )}
-          {id === 'tyreTemp' &&
+          {draws.includes('tyreTemp') &&
             TYRE_BANDS.map((band) => (
               <button key={band} type="button" role="menuitemradio" aria-checked={layout.tyreBand === band} className="menu-item" onClick={() => act({ ...layout, tyreBand: band })}>
                 {check(layout.tyreBand === band)} {band === 'Core' ? 'Core' : `${band} of the tread`}
               </button>
             ))}
+          {draws.length > 1 &&
+            draws.map((id) => (
+              <button key={id} type="button" role="menuitem" className="menu-item" onClick={() => act(splitChannel(layout, id))}>
+                {check(false)} {LAP_CHART_TITLES[id]} as its own chart
+              </button>
+            ))}
           <button
             type="button"
             role="menuitem"
-            className={id === 'pedals' || id === 'tyreTemp' ? 'menu-item analysis-menu-split' : 'menu-item'}
-            disabled={index <= 0}
-            onClick={() => act(moveChart(layout, id, -1))}
+            className={pedals || draws.includes('tyreTemp') || draws.length > 1 ? 'menu-item analysis-menu-split' : 'menu-item'}
+            disabled={above === null || aboveWhy !== null}
+            title={aboveWhy ?? undefined}
+            onClick={() => above && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'on', chart: above.draws[0] }))}
           >
+            {check(false)} Draw on the chart above
+          </button>
+          {found?.group ? (
+            <button type="button" role="menuitem" className="menu-item" onClick={() => found.group && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'after', anchor: { group: found.group.id } }))}>
+              {check(false)} Take out of {found.group.name}
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              disabled={above === null}
+              onClick={() => above && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'group', chart: above.draws[0] }))}
+            >
+              {check(false)} Group with the chart above
+            </button>
+          )}
+          <button type="button" role="menuitem" className="menu-item analysis-menu-split" disabled={index <= 0} onClick={() => act(moveChart(layout, first, -1))}>
             {check(false)} Move up
           </button>
-          <button type="button" role="menuitem" className="menu-item" disabled={index < 0 || index >= layout.charts.length - 1} onClick={() => act(moveChart(layout, id, 1))}>
+          <button type="button" role="menuitem" className="menu-item" disabled={index < 0 || index >= siblings.length - 1} onClick={() => act(moveChart(layout, first, 1))}>
             {check(false)} Move down
           </button>
-          <button type="button" role="menuitem" className="menu-item destructive analysis-menu-split" onClick={() => act(removeChart(layout, id))}>
+          <button type="button" role="menuitem" className="menu-item destructive analysis-menu-split" onClick={() => act(removeChart(layout, first))}>
             {check(false)} Remove chart
           </button>
         </MenuLayer>
@@ -984,76 +1116,6 @@ function WidgetMenu({ label, removeLabel, onRemove }: { label: string; removeLab
         </MenuLayer>
       )}
     </>
-  )
-}
-
-const ADD_MENU = { width: 720, height: 236 }
-// The menu's four columns, by group of `LAP_CHART_GROUPS`: Driving · Engine & fuel, Brakes · Tyres, Beside the charts · Chassis, Grip.
-const ADD_COLUMNS: Record<string, number> = { Driving: 1, 'Engine & fuel': 2, Brakes: 2, Tyres: 3, Chassis: 4, Grip: 4 }
-
-/**
- * "Add chart": every chart by part of the car, each with a tick while it is on the page (a tick
- * adds it under the others, a second one takes it off), and the two cards beside the charts. A
- * chart this lap did not record cannot be added from it. The menu stays open, to tick several.
- */
-function AddChartButton({ trace, hasMap, layout, onLayout }: { trace: LapChannelTrace; hasMap: boolean; layout: LapLayout; onLayout: (layout: LapLayout) => void }) {
-  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null)
-  const button = useRef<HTMLButtonElement | null>(null)
-  const close = () => {
-    setMenuAt(null)
-    button.current?.focus()
-  }
-  const check = (on: boolean) => <Check size={14} className={on ? undefined : 'analysis-menu-check-off'} />
-  const item = (key: string, name: string, on: boolean, available: boolean, why: string, toggle: () => void) => (
-    <button key={key} type="button" role="menuitemcheckbox" aria-checked={on} className="menu-item" disabled={!on && !available} title={!on && !available ? why : undefined} onClick={toggle}>
-      {check(on)} {name}
-    </button>
-  )
-  // A group starts its column, or follows another group in it under a rule.
-  const head = (title: string, starts: boolean) => (
-    <div key={title} className={starts ? 'analysis-pick-head analysis-add-head starts' : 'analysis-pick-head analysis-add-head'}>
-      {title}
-    </div>
-  )
-  // In the order of the columns: the menu flows down one and on to the next, and so do the arrow keys.
-  const groups = [...LAP_CHART_GROUPS].sort((a, b) => (ADD_COLUMNS[a.title] ?? 1) - (ADD_COLUMNS[b.title] ?? 1))
-  const startsColumn = (title: string) => groups.find((group) => ADD_COLUMNS[group.title] === ADD_COLUMNS[title])?.title === title
-
-  return (
-    <div className="analysis-add-chart">
-      <button
-        ref={button}
-        type="button"
-        className="button subtle"
-        aria-haspopup="menu"
-        aria-expanded={menuAt !== null}
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect()
-          // Under the button, or over it when the page ends right below.
-          setMenuAt({ x: box.left, y: window.innerHeight - box.bottom < ADD_MENU.height + 12 ? Math.max(8, box.top - ADD_MENU.height - 4) : box.bottom + 4 })
-        }}
-      >
-        <Plus /> Add chart
-      </button>
-      {menuAt && (
-        <MenuLayer anchor={menuAt} label="Add chart" width={ADD_MENU.width} onClose={close}>
-          {groups.flatMap((group) => [
-            head(group.title, startsColumn(group.title)),
-            ...group.charts.map((chart) =>
-              item(chart.id, chart.name, layout.charts.includes(chart.id), chartRecorded(chart.id, trace), 'Not recorded for this lap', () => onLayout(toggleChart(layout, chart.id))),
-            ),
-            // The two cards beside the charts close the Tyres column.
-            ...(group.title === 'Tyres'
-              ? [
-                  head('Beside the charts', false),
-                  item('map', 'Track map', layout.map && hasMap, hasMap, 'This lap has no positions to draw', () => onLayout({ ...layout, map: !layout.map })),
-                  item('car', 'The car', layout.car, true, '', () => onLayout({ ...layout, car: !layout.car })),
-                ]
-              : []),
-          ])}
-        </MenuLayer>
-      )}
-    </div>
   )
 }
 
