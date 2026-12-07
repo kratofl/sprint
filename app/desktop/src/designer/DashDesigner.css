@@ -767,22 +767,12 @@ svg.designer-node-stack {
 
 /* The library's filter and its sections. */
 .designer-library-search {
-  position: relative;
   display: flex;
-  align-items: center;
   margin: 2px 2px 0;
-  color: var(--label-tertiary);
 }
 
-.designer-library-search svg {
-  position: absolute;
-  left: 9px;
-  pointer-events: none;
-}
-
-.designer-library-search .input {
-  width: 100%;
-  padding-left: 30px;
+.designer-library-search > .search-field {
+  flex: 1;
 }
 
 .designer-library-section {

@@ -320,7 +320,8 @@ button.titlebar-path-crumb:hover {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  /* The same gap as between the actions, so search sits in their rhythm. */
+  gap: 8px;
   min-width: 0;
   /* The OS caption buttons overlay the right edge. The titlebar-area env()
      values describe the space left for the app, so nothing lands under them.
@@ -2225,11 +2226,14 @@ button.titlebar-path-crumb:hover {
 
 /* ── ContentDialog (shell/ContentDialog.tsx renders this markup) ─────────────
    <div class="dialog-smoke"><div class="content-dialog" role="dialog" aria-modal="true">
-     <div class="content-dialog-body"><h2 class="content-dialog-title">…</h2>…</div>
+     <div class="content-dialog-head"><h2 class="content-dialog-title">…</h2>[X]</div>
+     <div class="content-dialog-body">…</div>
      <div class="content-dialog-footer">[primary][Cancel]</div>
    </div></div>
-   Solid, the largest radius, buttons trailing with the primary rightmost (the
-   footer reorders it; the DOM keeps it first). */
+   Solid, the largest radius. Head and footer stay put, hairlines between them and the body,
+   which alone scrolls. Everything sits 20px in from the dialog's edges: the title, the content,
+   the X's glyph (a 24px button with a 16px glyph, 16px in), the footer's buttons on both sides. Buttons trail with the primary rightmost (the footer reorders it; the
+   DOM keeps it first). */
 
 .dialog-smoke {
   position: fixed;
@@ -2254,21 +2258,18 @@ button.titlebar-path-crumb:hover {
   box-shadow: var(--shadow-dialog);
 }
 
-.content-dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px 20px 16px;
-  overflow-y: auto;
-}
-
 .content-dialog-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  padding: 14px 16px 14px 20px;
+  border-bottom: 1px solid var(--divider);
 }
 
 .content-dialog-title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font: 600 17px/22px var(--font-display);
 }
@@ -2277,6 +2278,25 @@ button.titlebar-path-crumb:hover {
 .content-dialog-back {
   margin-left: -8px;
   color: var(--label-secondary);
+}
+
+.content-dialog-close {
+  flex: none;
+  color: var(--label-secondary);
+}
+
+.content-dialog-close:hover {
+  color: var(--label);
+}
+
+.content-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
 }
 
 /* The dialog itself takes focus when no control asked for it; it shows no focus ring. */
@@ -2291,9 +2311,12 @@ button.titlebar-path-crumb:hover {
 
 .content-dialog-footer {
   display: flex;
+  flex: none;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 0 20px 20px;
+  padding: 20px;
+  border-top: 1px solid var(--divider);
 }
 
 .content-dialog-footer .button {
@@ -2622,8 +2645,8 @@ button.titlebar-path-crumb:hover {
   border-top-color: transparent;
 }
 
-/* A search field with its magnifier inside (ListTools, Settings' search): the label is the
-   `.input` box, the field inside draws nothing of its own. */
+/* A search field with its magnifier inside (shell/SearchField.tsx): the label is the `.input`
+   box, the field inside draws nothing of its own. */
 .search-field {
   display: flex;
   align-items: center;

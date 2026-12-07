@@ -75,7 +75,7 @@ export function ImportResultsDialog({
   }
 
   return (
-    <ContentDialog title="Import archived sessions" className="import-results-dialog" onCancel={close} footer={<Footer state={state} onImport={startImport} onClose={close} />}>
+    <ContentDialog title="Import archived sessions" className="import-results-dialog" onCancel={close} closeDisabled={!canClose(state)} footer={<Footer state={state} onImport={startImport} onClose={close} />}>
       <Body state={state} sourceName={sourceName} />
     </ContentDialog>
   )

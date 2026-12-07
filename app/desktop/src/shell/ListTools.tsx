@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowUpDown, Check, Search } from 'lucide-react'
+import { ArrowUpDown, Check } from 'lucide-react'
 import { MenuLayer, type MenuAnchor } from './Menu'
+import { SearchField } from './SearchField'
 
 /** One order a list can be shown in, as the sort menu names it ("Newest first"). */
 export type SortOption<S extends string> = { id: S; label: string }
@@ -43,21 +44,7 @@ export function ListTools<S extends string>({
   return (
     <div className="list-tools" role={search ? 'search' : undefined}>
       {search && (
-        <label className="input search-field list-tools-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            placeholder={search.placeholder}
-            aria-label={search.placeholder}
-            value={search.value}
-            onChange={(event) => search.onChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || search.value === '') return
-              event.stopPropagation()
-              search.onChange('')
-            }}
-          />
-        </label>
+        <SearchField className="list-tools-search" value={search.value} placeholder={search.placeholder} onChange={search.onChange} />
       )}
       {chips && (
         <div className="list-tools-chips" role="group" aria-label="Filters">

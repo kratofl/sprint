@@ -55,6 +55,7 @@ function LapImportDialog({ offer, adding, onAdd, onCancel }: { offer: LapFileOff
       title="Import a shared lap"
       className="lap-import-dialog"
       onCancel={onCancel}
+      closeDisabled={adding}
       footer={
         offer.alreadyPresent ? (
           // Nothing to decide: one way out, primary because it is the only thing to do.

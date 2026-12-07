@@ -198,6 +198,8 @@ grows past the screen once the corpus holds hundreds of entries.
   / full page for long flows (> 8 fields or more than one step). Stepped dialogs draw their steps
   with a step indicator, not a "Step 1 of 3" line.
 - Title = the task ("New plan", "Edit device") and follows the chosen record type.
+- The title and a close X (top right) stay put above the content, the buttons below it, each
+  split from it by a hairline; only the content scrolls (`shell/ContentDialog.tsx`).
 
 **Fields**
 
@@ -254,6 +256,8 @@ on Windows, ⌘K on macOS.
 - **NEVER:** a separate "Search" button · two fields that search the same thing. On desktop the
   toolbar's field is the palette and goes anywhere; a list page's strip field (`ListTools`) filters
   that list, and Settings' explorer field its sections.
+- Every search field in a page, flyout or dialog is `SearchField` (`shell/SearchField.tsx`): the
+  magnifier inside the field, never beside it.
 
 ### Text field
 

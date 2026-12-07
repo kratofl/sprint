@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, Paintbrush, Palette, Pencil, RefreshCw, Search, SlidersHorizontal, User } from 'lucide-react'
+import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, Paintbrush, Palette, Pencil, RefreshCw, SlidersHorizontal, User } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { Account, CloudState, CloudStorageMode, LiveUplink, LiveUplinkStatus, SprintCommand, SyncDirection, SyncReport, UpdateStatus } from '../bridge'
 import { syncReportText } from '../onboarding/summary'
@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../shell/ContentDialog'
 import { InlineName } from '../shell/InlineName'
 import { Explorer, ExplorerGroup, ExplorerRow } from '../shell/Explorer'
 import { PageHeader } from '../shell/PageHeader'
+import { SearchField } from '../shell/SearchField'
 import { SkeletonBar, SkeletonBox, SkeletonPage } from '../shell/Skeleton'
 import { platform } from '../platform'
 import { ProgressRing } from '../shell/ProgressRing'
@@ -178,25 +179,17 @@ function SettingsExplorer({
   return (
     <Explorer label="Settings">
       <div className="explorer-band">
-        <label className="input search-field settings-search">
-          <Search aria-hidden="true" />
-          <input
-            ref={search}
-            type="search"
-            placeholder="Search settings"
-            aria-label="Search settings"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && matching[0]) onOpen(matching[0].id)
-              if (event.key === 'Escape' && query) {
-                event.stopPropagation()
-                setQuery('')
-              }
-            }}
-          />
-          {!query && <kbd>{SEARCH_SHORTCUT}</kbd>}
-        </label>
+        <SearchField
+          className="settings-search"
+          inputRef={search}
+          placeholder="Search settings"
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && matching[0]) onOpen(matching[0].id)
+          }}
+          trailing={!query && <kbd>{SEARCH_SHORTCUT}</kbd>}
+        />
       </div>
       {groups.map((group) => (
         <Fragment key={group}>

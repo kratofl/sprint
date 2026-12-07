@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 
 // Everything Tab can land on inside the dialog, in DOM order.
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
@@ -9,9 +9,10 @@ const focusableIn = (root: HTMLElement): HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.getClientRects().length > 0)
 
 /**
- * Fluent ContentDialog on a smoke layer (`.dialog-smoke > .content-dialog` in styles.css): the
- * title, the content, then a footer of buttons in Fluent order — the primary action first, Cancel
- * last. While it is open it owns the keyboard: Escape calls `onCancel` (unless an expanded
+ * Fluent ContentDialog on a smoke layer (`.dialog-smoke > .content-dialog` in styles.css): a
+ * fixed head (title, close X), the content scrolling under it, then a fixed footer of buttons in
+ * Fluent order — the primary action first, Cancel last. The X calls `onCancel`. While it is open
+ * it owns the keyboard: Escape calls `onCancel` (unless an expanded
  * combobox inside has focus — that closes its own list first), Tab and Shift+Tab cycle
  * inside it, and on close focus returns to whatever had it before the dialog opened.
  *
@@ -21,7 +22,8 @@ const focusableIn = (root: HTMLElement): HTMLElement[] =>
  * `onSubmit` renders the dialog as a <form>, so Enter in a field submits it — the footer's
  * `type="submit"` button is the primary action. `closeOnSmokeClick` lets a click on the smoke
  * cancel too; Fluent dialogs normally ignore it, so a half-filled form is never lost by accident.
- * `onBack` puts a back arrow before the title, for a dialog with a second step.
+ * `onBack` puts a back arrow before the title, for a dialog with a second step. `closeDisabled`
+ * greys the X while the dialog cannot be left (an import running), as its footer's Cancel is.
  */
 export function ContentDialog({
   title,
@@ -33,6 +35,7 @@ export function ContentDialog({
   className,
   describedBy,
   closeOnSmokeClick = false,
+  closeDisabled = false,
   children,
 }: {
   title: string
@@ -45,7 +48,8 @@ export function ContentDialog({
   /** Id of the element that describes the dialog (a confirmation's message). */
   describedBy?: string
   closeOnSmokeClick?: boolean
-  children?: ReactNode
+  closeDisabled?: boolean
+  children: ReactNode
 }) {
   const titleId = useId()
   const dialogRef = useRef<HTMLElement | null>(null)
@@ -75,6 +79,8 @@ export function ContentDialog({
         // An open suggestion list inside the dialog takes Escape first (Fluent closes the
         // dropdown, not the dialog); its combobox handles the key itself.
         if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) return
+        // A typed search clears first (SearchField); the next Escape closes the dialog.
+        if (event.target instanceof HTMLInputElement && event.target.type === 'search' && event.target.value !== '') return
         event.preventDefault()
         event.stopPropagation()
         onCancel()
@@ -105,19 +111,20 @@ export function ContentDialog({
 
   const content = (
     <>
-      <div className="content-dialog-body">
-        <div className="content-dialog-head">
-          {onBack && (
-            <button type="button" className="icon-button content-dialog-back" aria-label="Back" onClick={onBack}>
-              <ChevronLeft size={16} />
-            </button>
-          )}
-          <h2 id={titleId} className="content-dialog-title">
-            {title}
-          </h2>
-        </div>
-        {children}
+      <div className="content-dialog-head">
+        {onBack && (
+          <button type="button" className="icon-button content-dialog-back" aria-label="Back" onClick={onBack}>
+            <ChevronLeft size={16} />
+          </button>
+        )}
+        <h2 id={titleId} className="content-dialog-title">
+          {title}
+        </h2>
+        <button type="button" className="icon-button content-dialog-close" aria-label="Close" title="Close (Esc)" disabled={closeDisabled} onClick={onCancel}>
+          <X size={16} />
+        </button>
       </div>
+      <div className="content-dialog-body">{children}</div>
       <div className="content-dialog-footer">{footer}</div>
     </>
   )

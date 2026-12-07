@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Check, ChevronDown, FileUp, GitCompareArrows, History } from 'lucide-react'
 import { Popover } from '../shell/Menu'
+import { SearchField } from '../shell/SearchField'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { viewLabel } from '../shell/nav'
 import { PageHeader } from '../shell/PageHeader'
@@ -556,14 +557,7 @@ function SetupPicker({
             if (moveInSearchList(event.currentTarget, event.key)) event.preventDefault()
           }}
         >
-          <input
-            type="search"
-            placeholder="Search setup, car or track"
-            aria-label="Search setups"
-            value={query}
-            autoFocus
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <SearchField placeholder="Search setup, car or track" label="Search setups" value={query} autoFocus onChange={setQuery} />
           <div className="setups-picker-list" role="listbox" aria-label={label}>
             {options.length === 0 && <p className="setups-none">No setups match.</p>}
             {options.map((setup) => {
