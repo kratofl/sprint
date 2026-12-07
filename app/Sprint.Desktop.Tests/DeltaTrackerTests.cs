@@ -102,6 +102,27 @@ public sealed class DeltaTrackerTests
     }
 
     [Fact]
+    public void A_lap_that_crosses_the_line_under_review_becomes_the_reference_only_once_forgiven()
+    {
+        foreach (bool forgiven in new[] { true, false })
+        {
+            DeltaTracker tracker = new DeltaTracker();
+            DateTimeOffset line = DateTimeOffset.UtcNow;
+            DriveLap(tracker, lap: 1, pace: 100);
+            TelemetryFrame crossing = Frame(pos: 0.001, lapTime: 0, lap: 2, lastLap: 100, valid: false, lastValid: false, at: line);
+            tracker.Augment(crossing with { Lap = crossing.Lap with { IsUnderReview = true } });
+            // The review outlasts the second a lap otherwise waits for its time.
+            TelemetryFrame reviewing = Frame(pos: 0.05, lapTime: 5, lap: 2, lastLap: 100, valid: false, lastValid: false, at: line.AddSeconds(5));
+            tracker.Augment(reviewing with { Lap = reviewing.Lap with { IsUnderReview = true } });
+            tracker.Augment(Frame(pos: 0.06, lapTime: 6, lap: 2, lastLap: 100, valid: forgiven, lastValid: forgiven, at: line.AddSeconds(6)));
+
+            TelemetryFrame result = tracker.Augment(Frame(pos: 0.5, lapTime: 55, lap: 2, lastLap: 100, at: line.AddSeconds(55)));
+
+            Assert.Equal(forgiven ? 100 : 0, result.Lap.TargetLapTime, precision: 6);
+        }
+    }
+
+    [Fact]
     public void Delta_is_negative_when_ahead_of_the_reference()
     {
         DeltaTracker tracker = new DeltaTracker();

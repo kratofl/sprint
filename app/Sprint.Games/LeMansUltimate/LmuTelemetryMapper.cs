@@ -35,18 +35,19 @@ internal sealed class LmuTelemetryMapper
     private float? _energyAtLapStart;
 
     // The lap last seen, whether it counted at that frame, and what that said about the lap
-    // finished before it (LastLapValid).
+    // finished before it (NoteLapValidity; a review open at the line can still forgive it).
     private int? _validityLap;
     private bool _validityLapValid = true;
     private bool _lastLapValid = true;
 
     // The track-limits review (LapUnderReview): the lap last seen and the game time it was first
     // seen at, the lap whose last frame counted, and the lap, game time and track-limit steps at
-    // which a running review began.
+    // which a running review began, and whether it began on the lap before (open at the line).
     private int? _seenLap;
     private double _seenLapAt;
     private int? _countingLap;
     private int? _reviewLap;
+    private bool _reviewCarried;
     private double _reviewSince;
     private int _reviewSteps;
 
@@ -130,6 +131,11 @@ internal sealed class LmuTelemetryMapper
         float virtualEnergy = Sanitize(telemetry.VirtualEnergy);
         // Countable by scoring and not invalidated by the game (track limits and the like).
         bool lapValid = scoring.CountLapFlag == 2 && !telemetry.LapInvalidated;
+        // In this order: a review still open at the line settles the finished lap that
+        // NoteLapValidity has just filed.
+        this.NoteLapValidity(telemetry.LapNumber, lapValid);
+        bool underReview = this.LapUnderReview(telemetry.LapNumber, scoring.CountLapFlag == 2, telemetry.LapInvalidated, scoring.InPits, telemetry.TrackLimitSteps, telemetry.ElapsedTime);
+        bool lastLapValid = this._lastLapValid;
         LmuCarIdentity car = new(
             telemetry.VehicleName,
             telemetry.VehicleModel,
@@ -207,8 +213,8 @@ internal sealed class LmuTelemetryMapper
                 LastLapSectorsSeconds = SectorDurations(scoring),
                 CurrentLapSectorsSeconds = CurrentSectorDurations(scoring),
                 IsValid = lapValid,
-                LastLapValid = this.LastLapValid(telemetry.LapNumber, lapValid),
-                IsUnderReview = this.LapUnderReview(telemetry.LapNumber, scoring.CountLapFlag == 2, telemetry.LapInvalidated, scoring.InPits, telemetry.TrackLimitSteps, telemetry.ElapsedTime),
+                LastLapValid = lastLapValid,
+                IsUnderReview = underReview,
                 TrackPosition = TrackPosition(
                     ProjectedLapDistance(scoring.LapDistance, telemetry.ElapsedTime - parsed.ScoringInfo.CurrentElapsedTime, Speed(telemetry.LocalVelocity)),
                     parsed.ScoringInfo.LapDistance)
@@ -536,9 +542,10 @@ internal sealed class LmuTelemetryMapper
     /// Whether the lap finished before <paramref name="lapNumber"/> counted. The crossing frame
     /// already describes the new lap, so the finished one keeps the validity last seen before the
     /// lap number went up by one (as LapHistoryRecorder judges it). Any other change of lap number
-    /// (a new session, laps missed out of the car) leaves nothing known, which reads as valid.
+    /// (a new session, laps missed out of the car) leaves nothing known, which reads as valid. A
+    /// review still open at the line can forgive the finished lap later (LapUnderReview).
     /// </summary>
-    private bool LastLapValid(int lapNumber, bool lapValid)
+    private void NoteLapValidity(int lapNumber, bool lapValid)
     {
         if (this._validityLap is int seen && lapNumber != seen)
         {
@@ -547,7 +554,6 @@ internal sealed class LmuTelemetryMapper
 
         this._validityLap = lapNumber;
         this._validityLapValid = lapValid;
-        return this._lastLapValid;
     }
 
     /// <summary>
@@ -558,17 +564,31 @@ internal sealed class LmuTelemetryMapper
     /// counted (an out lap, or one after a breach late in the lap before, which shows within
     /// <see cref="ScoringLagSeconds"/> of the line), the flag dropping in the pit lane, and LMU
     /// invalidating the lap outright (mLapInvalidated).
+    /// <para>
+    /// A review still running at the line goes on into the next lap, timed from the breach: LMU
+    /// starts the lap after a late breach uncounted, and its flag coming up is the finished lap
+    /// forgiven too (<see cref="_lastLapValid"/>). No recording has caught LMU forgiving a lap
+    /// after the line yet; this follows the carry-over the recordings do show.
+    /// </para>
     /// </summary>
     private bool LapUnderReview(int lapNumber, bool counts, bool invalidated, bool inPits, int trackLimitSteps, double elapsed)
     {
         if (this._seenLap != lapNumber)
         {
+            bool carries = this._reviewLap is int open && lapNumber == open + 1;
+            this._reviewLap = carries ? lapNumber : null;
+            this._reviewCarried = carries;
             this._seenLap = lapNumber;
             this._seenLapAt = elapsed;
         }
 
         if (counts && !invalidated)
         {
+            if (this._reviewCarried && this._reviewLap == lapNumber)
+            {
+                this._lastLapValid = true;
+            }
+
             // Only counting on track matters: an out lap the game counts in the pit lane has nothing to lose yet.
             this._countingLap = inPits ? null : lapNumber;
             this._reviewLap = null;
@@ -587,6 +607,7 @@ internal sealed class LmuTelemetryMapper
         if (starts)
         {
             this._reviewLap = lapNumber;
+            this._reviewCarried = false;
             this._reviewSince = elapsed;
             this._reviewSteps = trackLimitSteps;
             return true;

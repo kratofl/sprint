@@ -178,7 +178,7 @@ public sealed class DeltaTracker
         {
             // Lap boundary: finish the just-completed lap BEFORE recording the new
             // lap's first sample (CurrentLapTime is already reseeded on this frame).
-            this._pending = this.FinishedLap(lap.LastLapValid, frame.Timestamp);
+            this._pending = this.FinishedLap(lap.LastLapValid, lap.IsUnderReview, frame.Timestamp);
             this.BeginLap(lap.CurrentLap, inPits);
         }
 
@@ -304,11 +304,12 @@ public sealed class DeltaTracker
     /// its trace does not span the lap, or the game said at the line that it did not count
     /// (<paramref name="lapValid"/>, as LapHistoryRecorder judges it). Not the frames on the way:
     /// LMU reports a lap invalid for stretches of a clean lap, and latching that kept every lap out
-    /// and the target fixed.
+    /// and the target fixed. A lap that crossed the line <paramref name="underReview"/> waits for
+    /// the verdict as well (<see cref="LapState.IsUnderReview"/>).
     /// </summary>
-    private PendingLap? FinishedLap(bool lapValid, DateTimeOffset crossedAt)
+    private PendingLap? FinishedLap(bool lapValid, bool underReview, DateTimeOffset crossedAt)
     {
-        if (!lapValid
+        if (!(lapValid || underReview)
             || this._current.Count < CompleteMinSamples
             || this._current[0].Pos > CompleteStartMax
             || this._current[^1].Pos < CompleteEndMin)
@@ -316,7 +317,7 @@ public sealed class DeltaTracker
             return null;
         }
 
-        return new PendingLap(this._current.ToArray(), crossedAt);
+        return new PendingLap(this._current.ToArray(), crossedAt, crossedAt, underReview);
     }
 
     /// <summary>Notes when the game reports a new lap time.</summary>
@@ -336,13 +337,32 @@ public sealed class DeltaTracker
     /// <see cref="CrossingSkew"/> of the line, before or after it, as LapHistoryRecorder files laps.
     /// The crossing frame can still carry the lap before's time, which would pair this lap's trace
     /// with another lap's time. A lap that gets no time in that window was not timed (an out lap)
-    /// and is dropped. Then only the first reference or a strictly faster lap is adopted.
+    /// and is dropped. Then only the first reference or a strictly faster lap is adopted. A lap
+    /// that crossed the line under review is held until the verdict, dropped if the game takes it
+    /// away, and given the same window from a forgiving one.
     /// </summary>
     private void SettlePendingLap(TelemetryFrame frame)
     {
         if (this._pending is not { } pending)
         {
             return;
+        }
+
+        if (pending.UnderReview)
+        {
+            if (frame.Lap.IsUnderReview)
+            {
+                return;
+            }
+
+            if (!frame.Lap.LastLapValid)
+            {
+                this._pending = null;
+                return;
+            }
+
+            pending = pending with { UnderReview = false, WaitsFrom = frame.Timestamp };
+            this._pending = pending;
         }
 
         double lapTime = frame.Lap.LastLapTime;
@@ -357,7 +377,7 @@ public sealed class DeltaTracker
                 this._referenceTotal = lapTime;
             }
         }
-        else if (frame.Timestamp - pending.CrossedAt > CrossingSkew)
+        else if (frame.Timestamp - pending.WaitsFrom > CrossingSkew)
         {
             this._pending = null;
         }
@@ -431,6 +451,6 @@ public sealed class DeltaTracker
 
     private static double Sanitize(double value) => double.IsFinite(value) ? value : 0;
 
-    /// <summary>A finished lap's trace, and when it crossed the line.</summary>
-    private sealed record PendingLap((double Pos, double Time)[] Trace, DateTimeOffset CrossedAt);
+    /// <summary>A finished lap waiting for its time from <see cref="WaitsFrom"/> (the line, or a forgiving verdict) and, while <see cref="UnderReview"/>, for the verdict.</summary>
+    private sealed record PendingLap((double Pos, double Time)[] Trace, DateTimeOffset CrossedAt, DateTimeOffset WaitsFrom, bool UnderReview);
 }

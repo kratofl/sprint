@@ -969,6 +969,44 @@ public sealed class LeMansUltimateTelemetryTests
     }
 
     [Fact]
+    public void Lmu_mapper_carries_a_review_open_at_the_line_into_the_next_lap_and_settles_the_finished_one_by_its_verdict()
+    {
+        LmuTelemetryMapper mapper = new(() => DateTimeOffset.UnixEpoch);
+        TelemetryFrame At(int lap, double elapsed, byte countLapFlag = 2, byte steps = 0)
+        {
+            LmuParsedFrame frame = CreateInCarParsedFrame(lapNumber: lap);
+            return mapper.Map(frame with
+            {
+                Scoring = frame.Scoring! with { CountLapFlag = countLapFlag },
+                Telemetry = frame.Telemetry! with { ElapsedTime = elapsed, TrackLimitSteps = steps },
+            });
+        }
+
+        (bool Review, bool LastLapValid) Read(TelemetryFrame frame) => (frame.Lap.IsUnderReview, frame.Lap.LastLapValid);
+
+        // Forgiven after the line: the next lap starts uncounted, then counts, and so does the lap before.
+        At(3, 100);
+        At(3, 195, countLapFlag: 1);
+        Assert.Equal((true, false), Read(At(4, 197, countLapFlag: 1)));
+        Assert.Equal((true, false), Read(At(4, 199, countLapFlag: 1)));
+        Assert.Equal((false, true), Read(At(4, 200)));
+        Assert.Equal((false, true), Read(At(4, 230)));
+        // Lost after the line: steps go up, both laps stay uncounted.
+        At(5, 300, countLapFlag: 1, steps: 0);
+        Assert.Equal((false, true), Read(At(5, 310)));
+        At(5, 395, countLapFlag: 1);
+        Assert.Equal((true, false), Read(At(6, 397, countLapFlag: 1)));
+        Assert.Equal((false, false), Read(At(6, 398, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(6, 420, countLapFlag: 1, steps: 2)));
+        // No verdict: twelve seconds from the breach and the finished lap is lost.
+        At(7, 500, steps: 2);
+        At(7, 595, countLapFlag: 1, steps: 2);
+        Assert.Equal((true, false), Read(At(8, 606.9, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(8, 607, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(8, 620, steps: 2)));
+    }
+
+    [Fact]
     public void Lmu_source_reads_the_hybrid_lights_lift_cue_strategy_and_track_limit_budget()
     {
         byte[] buffer = InCarBuffer(playerIndex: 0);

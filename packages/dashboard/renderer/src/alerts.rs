@@ -621,8 +621,9 @@ struct Readings {
     oil_temp: Option<f64>,
     fuel: f64,
     fuel_per_lap: f64,
-    /// The lap being driven; whether it counted on track at some point; whether it was then lost
-    /// on track (`lap_lost`).
+    /// The lap being driven; whether it counted on track at some point, or was under review there
+    /// (a review open at the line starts the next lap uncounted, and its verdict can lose that
+    /// lap); whether it was then lost on track (`lap_lost`).
     lap: f64,
     lap_counted: bool,
     lap_lost: bool,
@@ -645,7 +646,7 @@ impl Readings {
             fuel: frame.car.fuel,
             fuel_per_lap: frame.car.fuel_per_lap,
             lap: frame.lap.current_lap,
-            lap_counted: (frame.lap.is_valid && on_track(frame)) || same_lap.is_some_and(|p| p.lap_counted),
+            lap_counted: ((frame.lap.is_valid || frame.lap.is_under_review) && on_track(frame)) || same_lap.is_some_and(|p| p.lap_counted),
             lap_lost: lap_lost(frame, same_lap),
         }
     }
@@ -1463,6 +1464,22 @@ mod tests {
         let banner = popup(tracker.evaluate(&l, &lap(false, false), &P, None, Units::Metric));
         assert_eq!((banner.title.as_str(), banner.value.as_str()), ("LAP", "INVALID"), "the verdict");
         assert!(tracker.lap_lost());
+    }
+
+    #[test]
+    fn a_review_still_open_at_the_line_loses_the_next_lap_on_its_verdict() {
+        let l = one(json!({ "type": "lap_invalid" }));
+        let lap = |number: f64, valid: bool, review: bool| {
+            driving(|f| {
+                (f.lap.current_lap, f.lap.is_valid, f.lap.is_under_review, f.car.in_pit_lane) = (number, valid, review, Some(false));
+            })
+        };
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &lap(3.0, true, false), &P, None, Units::Metric);
+        tracker.evaluate(&l, &lap(3.0, false, true), &P, None, Units::Metric);
+        assert_eq!(tracker.evaluate(&l, &lap(4.0, false, true), &P, None, Units::Metric), None, "still reviewing past the line");
+        let banner = popup(tracker.evaluate(&l, &lap(4.0, false, false), &P, None, Units::Metric));
+        assert_eq!((banner.title.as_str(), banner.value.as_str()), ("LAP", "INVALID"), "the verdict");
     }
 
     #[test]
