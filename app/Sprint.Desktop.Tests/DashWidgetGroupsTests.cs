@@ -111,6 +111,43 @@ public class DashWidgetGroupsTests
         Assert.All(layout.Pages[0].Widgets, widget => Assert.Equal((2, 1), (widget.ColSpan, widget.RowSpan)));
     }
 
+    [Fact]
+    public void A_stack_cell_round_trips_and_is_left_out_when_the_stack_has_none()
+    {
+        DashWidgetGroup plain = new() { Id = "stack", Name = "Stack", Mode = DashGroupMode.OneAtATime };
+        string written = JsonSerializer.Serialize(plain);
+        Assert.DoesNotContain("\"col\"", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("Span", written, StringComparison.Ordinal);
+
+        DashWidgetGroup celled = new() { Id = "stack", Name = "Stack", Mode = DashGroupMode.OneAtATime, Col = 12, Row = 6, ColSpan = 5, RowSpan = 4 };
+        DashWidgetGroup back = JsonSerializer.Deserialize<DashWidgetGroup>(JsonSerializer.Serialize(celled)) ?? throw new InvalidOperationException();
+        Assert.Equal(new DashWidgetGroups.GridCell(12, 6, 5, 4), DashWidgetGroups.Cell(back));
+    }
+
+    [Fact]
+    public void A_stack_cell_holds_its_widgets_and_nothing_else_may_use_it_even_while_empty()
+    {
+        DashLayout layout = LayoutWith(
+            [Widget("a", null)],
+            [new DashWidgetGroup { Id = "stack", Mode = DashGroupMode.OneAtATime, Col = 10, Row = 4, ColSpan = 5, RowSpan = 4 }, new DashWidgetGroup { Id = "layer", Parent = "stack" }]);
+        Assert.True(DashLayoutValidator.IsValid(layout));
+
+        DashWidget widget = layout.Pages[0].Widgets[0];
+        widget.Col = 11;
+        widget.Row = 5;
+        Assert.False(DashLayoutValidator.IsValid(layout));
+
+        widget.Group = "layer";
+        Assert.True(DashLayoutValidator.IsValid(layout));
+
+        widget.Col = 13;
+        Assert.False(DashLayoutValidator.IsValid(layout));
+
+        widget.Col = 11;
+        layout.Pages[0].Groups[0].RowSpan = null;
+        Assert.False(DashLayoutValidator.IsValid(layout));
+    }
+
     private static DashLayout Deserialize(string json) =>
         JsonSerializer.Deserialize<DashLayout>(json) ?? throw new InvalidOperationException("Not a dash.");
 

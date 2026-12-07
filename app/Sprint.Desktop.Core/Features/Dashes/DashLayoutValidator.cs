@@ -33,6 +33,8 @@ public static class DashLayoutValidator
     /// <summary>
     /// Every widget is a known type inside the grid, the groups form a tree, and no two widgets
     /// share a cell unless they sit in different layers of one stack (<see cref="DashWidgetGroups"/>).
+    /// A stack's own cell is whole and inside the grid, holds the stack's widgets, and is shared
+    /// by nothing outside the stack on those same terms.
     /// </summary>
     private static bool PageIsValid(DashPage page, int cols, int rows)
     {
@@ -52,9 +54,19 @@ public static class DashLayoutValidator
             }
         }
 
-        if (!DashWidgetGroups.IsWellFormed(page))
+        if (!DashWidgetGroups.IsWellFormed(page) || !page.Groups.All(DashWidgetGroups.HasWholeCellOrNone))
         {
             return false;
+        }
+
+        foreach (DashWidgetGroup group in page.Groups)
+        {
+            if (DashWidgetGroups.Cell(group) is { } cell &&
+                (cell.Col < 0 || cell.Row < 0 || cell.ColSpan <= 0 || cell.RowSpan <= 0 || cell.Col + cell.ColSpan > cols || cell.Row + cell.RowSpan > rows ||
+                 DashWidgetGroups.BreaksStackCell(page, cell, group.Id, DashWidgetGroups.StackLayers(page, group))))
+            {
+                return false;
+            }
         }
 
         List<Dictionary<string, string>> layers = page.Widgets.Select(widget => DashWidgetGroups.StackLayers(page, widget)).ToList();
@@ -66,6 +78,12 @@ public static class DashLayoutValidator
                 {
                     return false;
                 }
+            }
+
+            DashWidget widget = page.Widgets[first];
+            if (DashWidgetGroups.BreaksStackCell(page, new DashWidgetGroups.GridCell(widget.Col, widget.Row, widget.ColSpan, widget.RowSpan), widget.Id, layers[first]))
+            {
+                return false;
             }
         }
 

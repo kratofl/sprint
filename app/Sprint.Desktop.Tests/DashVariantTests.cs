@@ -163,6 +163,96 @@ public sealed class DashVariantTests
     }
 
     [Fact]
+    public void AnInheritedWidgetInTheCellOfAVersionsEmptyStack_IsLeftOutAndListed()
+    {
+        DashLayout dash = Dash();
+        dash.Pages[0].Widgets.Add(new DashWidget { Id = "spotter", Type = "spotter_bar", Col = 6, Row = 2, ColSpan = 2, RowSpan = 2 });
+        DashVariant hypercar = new()
+        {
+            Scope = new DashVariantScope { Game = "LeMansUltimate", CarClass = "Hypercar" },
+            Changes = new DashVariantChanges
+            {
+                Pages = new()
+                {
+                    ["p"] = new DashPageChanges
+                    {
+                        Groups =
+                        [
+                            new DashWidgetGroup { Id = "stack", Name = "Stack", Mode = DashGroupMode.OneAtATime, Col = 5, Row = 0, ColSpan = 5, RowSpan = 4 },
+                            new DashWidgetGroup { Id = "layer", Name = "Layer 1", Parent = "stack" },
+                        ],
+                    },
+                },
+            },
+        };
+        dash.Variants = [hypercar];
+
+        Assert.False(HasWidget(DashVariants.Shown(dash, hypercar), "p", "spotter"));
+        Assert.Equal("spotter", Assert.Single(DashVariants.Conflicts(dash, hypercar)).Widget.Id);
+        Assert.True(DashLayoutValidator.IsValid(dash));
+    }
+
+    [Fact]
+    public void AVersionsOwnWidgetUnderAStackOfTheDash_Stays_AndTheStackGivesUpItsCellThere()
+    {
+        DashLayout dash = Dash();
+        dash.Pages[0].Groups =
+        [
+            new DashWidgetGroup { Id = "stack", Name = "Stack", Mode = DashGroupMode.OneAtATime, Col = 5, Row = 0, ColSpan = 5, RowSpan = 4 },
+            new DashWidgetGroup { Id = "layer", Name = "Layer 1", Parent = "stack" },
+        ];
+        DashWidget own = new() { Id = "x", Type = "delta", Col = 6, Row = 2, ColSpan = 2, RowSpan = 2 };
+        DashVariant hypercar = new()
+        {
+            Scope = new DashVariantScope { Game = "LeMansUltimate", CarClass = "Hypercar" },
+            Changes = new DashVariantChanges { Pages = new() { ["p"] = new DashPageChanges { Widgets = [own] } } },
+        };
+        dash.Variants = [hypercar];
+
+        DashLayout shown = DashVariants.Shown(dash, hypercar);
+        Assert.True(HasWidget(shown, "p", "x"));
+        Assert.Empty(DashVariants.Conflicts(dash, hypercar));
+        Assert.True(DashLayoutValidator.IsValid(dash));
+
+        // Diffed again, the version keeps its widget and takes nothing of the stack as its own.
+        DashPageChanges again = Assert.Single(DashVariantDiff.Diff(dash, shown, DashVariants.Conflicts(dash, hypercar)).Pages ?? []).Value;
+        Assert.Equal("x", Assert.Single(again.Widgets ?? []).Id);
+        Assert.Null(again.Groups);
+    }
+
+    [Fact]
+    public void AVersionsOwnStackUnderAStackOfTheDash_KeepsTheDashValid()
+    {
+        DashLayout dash = Dash();
+        dash.Pages[0].Groups =
+        [
+            new DashWidgetGroup { Id = "stack", Name = "Stack", Mode = DashGroupMode.OneAtATime, Col = 5, Row = 0, ColSpan = 5, RowSpan = 4 },
+            new DashWidgetGroup { Id = "layer", Name = "Layer 1", Parent = "stack" },
+        ];
+        DashVariant hypercar = new()
+        {
+            Scope = new DashVariantScope { Game = "LeMansUltimate", CarClass = "Hypercar" },
+            Changes = new DashVariantChanges
+            {
+                Pages = new()
+                {
+                    ["p"] = new DashPageChanges
+                    {
+                        Groups =
+                        [
+                            new DashWidgetGroup { Id = "mine", Name = "Mine", Mode = DashGroupMode.OneAtATime, Col = 6, Row = 2, ColSpan = 4, RowSpan = 4 },
+                            new DashWidgetGroup { Id = "mine-layer", Name = "Layer 1", Parent = "mine" },
+                        ],
+                    },
+                },
+            },
+        };
+        dash.Variants = [hypercar];
+
+        Assert.True(DashLayoutValidator.IsValid(dash));
+    }
+
+    [Fact]
     public void IsValid_RefusesAVariantWithNoScope_AScopeTwice_OrAWidgetOffTheGrid()
     {
         Assert.True(DashLayoutValidator.IsValid(Dash(Variant("Class", carClass: "Hypercar"), Variant("Car", car: "Hypercar BMW"))));

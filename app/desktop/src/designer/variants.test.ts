@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import type { DashLayout, DashPage, DashWidget } from '@sprint/dashboard'
 import type { DashScope } from './dashScope'
 import { diffChanges, sameValue } from './variantChanges'
+import { addStack } from './groupOps'
+import { pageFits } from '../views/DashesDomain'
 import { backToInherited, bringBack, changedScope, dropVariant, editAt, itemChanges, leaveOut, ownVariant, scopeOfVariant, scopeView, shownLayout, shownVariant } from './variants'
 
 const page = (name: string): DashPage => ({ id: 'p', name, widgets: [] })
@@ -110,6 +112,37 @@ test("a widget from the dash that doesn't fit the version is left out, listed, a
   const back = backToInherited(crowded, HYPERCAR, 'driving', 'fuel')
   assert.equal(ownVariant(back, HYPERCAR), null)
   assert.deepEqual(ids(shownLayout(back, HYPERCAR)), ['tc', 'abs', 'fuel', 'spotter'])
+})
+
+test("a widget from the dash in the cell of a version's empty stack is left out like any other that doesn't fit", () => {
+  const stacked = editAt(race, HYPERCAR, (layout) => addStack(layout, 'driving', { col: 6, row: 0 }, null)?.layout ?? null) ?? race
+  const crowded = editAt(stacked, scope({}), (layout) => onPage(layout, (widgets) => [...widgets, widget('spotter', 'spotter_bar', 8, 2)])) ?? stacked
+  assert.deepEqual(scopeView(crowded, HYPERCAR).conflicts.map((conflict) => conflict.widget.id), ['spotter'])
+  assert.ok(!ids(shownLayout(crowded, HYPERCAR)).includes('spotter'), 'the wheel does not draw it')
+  assert.ok(ids(shownLayout(crowded, scope({}))).includes('spotter'), 'the dash keeps it')
+})
+
+test("a version's own widget under a stack the dash adds later stays; the stack gives up its cell there", () => {
+  const own = editAt(race, HYPERCAR, (layout) => onPage(layout, (widgets) => [...widgets, widget('x', 'delta', 7, 2)])) ?? race
+  const stacked = editAt(own, scope({}), (layout) => addStack(layout, 'driving', { col: 6, row: 0 }, null)?.layout ?? null)
+  assert.ok(stacked, 'the dash takes the stack')
+  assert.equal(scopeView(stacked, HYPERCAR).conflicts.length, 0)
+  const shown = shownLayout(stacked, HYPERCAR).pages[0]
+  assert.ok(shown.widgets.some((item) => item.id === 'x'))
+  assert.ok(pageFits(shown, stacked))
+  // A later edit in the version keeps its widget and takes nothing of the stack as its own.
+  const renamed = editAt(stacked, HYPERCAR, rename('Mine')) ?? stacked
+  assert.ok(ids(shownLayout(renamed, HYPERCAR)).includes('x'))
+  assert.equal(ownVariant(renamed, HYPERCAR)?.changes.pages?.driving?.groups, undefined)
+})
+
+test("a version's own stack under a stack the dash adds later keeps the version's page valid", () => {
+  const own = editAt(race, HYPERCAR, (layout) => addStack(layout, 'driving', { col: 7, row: 2 }, null)?.layout ?? null)
+  assert.ok(own, 'the version takes its stack')
+  const stacked = editAt(own, scope({}), (layout) => addStack(layout, 'driving', { col: 6, row: 0 }, null)?.layout ?? null)
+  assert.ok(stacked, 'the dash takes the stack')
+  assert.ok(pageFits(shownLayout(stacked, HYPERCAR).pages[0], stacked))
+  assert.ok(editAt(stacked, HYPERCAR, rename('Mine')), 'the version can still be edited')
 })
 
 // The same fixture DashVariantTests reads, so the designer and the host lay versions on alike.

@@ -107,8 +107,22 @@
   min-height: 24px;
 }
 
-.designer-panel-head .icon-button {
-  margin: -4px -4px -4px 0;
+/* An inspector's own actions at the head's right (InspectorHead.tsx): icon buttons, delete last,
+   then a divider and the X that deselects. */
+.designer-head-actions {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 2px;
+  margin: -2px -4px -2px 0;
+}
+
+.designer-head-split {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--divider);
 }
 
 .designer-panel-title {
@@ -342,12 +356,6 @@ svg.designer-node-stack {
   color: var(--label);
 }
 
-.designer-button-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .designer-segmented-full {
   display: flex;
   width: 100%;
@@ -416,12 +424,13 @@ svg.designer-node-stack {
   border-left: 1px solid var(--layer-stroke);
 }
 
-/* The page panel (PageInspector.tsx): the name with its pen, which page it is, and at the foot
-   Clear and Delete. */
+/* The page panel (PageInspector.tsx): the name with its pen and which page it is, Clear and
+   Delete at the head's right. */
 .designer-page-head {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .designer-page-count {
@@ -457,12 +466,6 @@ svg.designer-node-stack {
   flex: none;
   margin: 0 4px;
   background: var(--divider);
-}
-
-.designer-page-actions {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider);
 }
 
 /* ── Page picker (PagePicker.tsx): the left pane's head ─────────────────── */
@@ -648,7 +651,7 @@ svg.designer-node-stack {
   margin: -4px 0 0;
 }
 
-.designer-inspector-delete {
+.designer-add-layer {
   align-self: flex-start;
 }
 
@@ -1198,6 +1201,34 @@ svg.designer-node-stack {
   padding: 0 5px;
 }
 
+/* While a widget is dragged into the stack its tabs grow into drop targets, "New layer" last. */
+.designer-layer-tabs.is-drop {
+  z-index: 2;
+  gap: 4px;
+  padding: 4px;
+}
+
+.designer-layer-tabs.is-drop .designer-layer-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px dashed transparent;
+  font-size: 12px;
+}
+
+.designer-layer-tabs.is-drop .designer-layer-tab:not([aria-selected='true']) {
+  border-color: color-mix(in srgb, var(--blue-500) 60%, transparent);
+}
+
+.designer-layer-tabs.is-drop .designer-layer-tab.is-target {
+  border-style: solid;
+  border-color: var(--blue-500);
+  background: color-mix(in srgb, var(--blue-500) 18%, transparent);
+  color: var(--label);
+}
+
 /* The bar over a multi-selection: how many, and Group. */
 .designer-selection-bar {
   z-index: 3;
@@ -1283,12 +1314,63 @@ svg.designer-node-stack {
   background: var(--brand-500);
 }
 
-/* Over another widget with Alt: dropping stacks the two there, in the stacks' blue. */
+/* Over another widget with Alt: dropping stacks the two there, in the stacks' blue. Also where a
+   widget dragged into a stack lands, and a new stack from the library. */
 .designer-ghost.is-stack {
   display: grid;
   place-items: center;
   border-color: var(--blue-500);
   background: color-mix(in srgb, var(--blue-500) 18%, transparent);
+}
+
+.designer-ghost.is-stack.is-invalid {
+  border-color: var(--red-500);
+  background: color-mix(in srgb, var(--red-500) 18%, transparent);
+}
+
+/* A widget dragged into a stack: the rest of the dash dimmed, bezel and all, the stack's cell cut
+   out (the hole's shadow is the scrim). Its tabs, the ghost and the tooltip stay on top. */
+.designer-stack-scrim {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 28px;
+  pointer-events: none;
+}
+
+.designer-stack-scrim-hole {
+  position: absolute;
+  border-radius: 2px;
+  /* A veil in the window's own colour, so the rest of the dash fades in either theme (a black
+     smoke barely shows over a dark dash). */
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--window) 72%, transparent);
+}
+
+/* What a widget dragged into a stack goes into, at the pointer. */
+.designer-drop-tip {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--acrylic-stroke);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-flyout);
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.designer-drop-tip svg {
+  color: var(--blue-500);
+}
+
+.designer-drop-tip.is-invalid svg {
+  color: var(--red-500);
 }
 
 .designer-ghost-label {
@@ -1307,6 +1389,7 @@ svg.designer-node-stack {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .designer-inspector .designer-panel-intro p.field-hint {

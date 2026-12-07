@@ -1,6 +1,6 @@
-import { groupParents, nodeWidgets, pageTree, shownChild, stackLayers, type DashGroupNode, type DashNode } from '@sprint/dashboard'
+import { groupParents, nodeWidgets, pageTree, shownChild, stackCell, stackLayers, type DashGroupNode, type DashNode } from '@sprint/dashboard'
 import type { DashGroupMode, DashLayout, DashPage, DashWidget, DashWidgetGroup, DashWidgetType } from '@sprint/dashboard'
-import { findPage, isValidRect, newWidget, nextId, nextName, pageFits, pageIdTaken, type GridRect, type WidgetTarget } from '../views/DashesDomain'
+import { findPage, isValidRect, newWidget, newWidgetRect, nextId, nextName, pageFits, pageIdTaken, pageOverlaps, type GridRect, type WidgetTarget } from '../views/DashesDomain'
 
 /**
  * The designer's group edits: grouping, ungrouping, moving in the tree, stacks and their layers,
@@ -10,9 +10,12 @@ import { findPage, isValidRect, newWidget, nextId, nextName, pageFits, pageIdTak
  * in `@sprint/dashboard`) is refused.
  *
  * Tree edits re-arrange `pageTree` and write it back (`writeTree`), which keeps every group's
- * widgets together in `page.widgets` — the order the tree is read from. An edit that takes widgets
- * out of a stack drops the stack once no layer of it holds a widget (`pruneEmptyStacks`): the
- * canvas reaches a stack through its widgets' cell, so an empty one could never be reached again.
+ * widgets together in `page.widgets` — the order the tree is read from.
+ *
+ * A stack has a cell of its own (`stackCell`): every edit that makes, moves, resizes or fills a
+ * stack writes it, and the stack keeps it while empty, until it is deleted. A stack from an older
+ * dash has none until such an edit (its cell is the bounds of its widgets); it is dropped once no
+ * layer of it holds a widget (`pruneEmptyStacks`), as the canvas could never reach it again.
  */
 
 /** A node anywhere in the tree, or null. */
@@ -49,15 +52,17 @@ export function parentGroup(nodes: readonly DashNode[], id: string): DashGroupNo
 /** Every node in sidebar order, depth first. */
 export const flattenTree = (nodes: readonly DashNode[]): DashNode[] => nodes.flatMap((node) => (node.kind === 'group' ? [node, ...flattenTree(node.children)] : [node]))
 
-/** The grid rectangle around a set of widgets; null for none (an empty group has no place). */
-export function boundsOf(widgets: readonly DashWidget[]): GridRect | null {
-  if (widgets.length === 0) return null
-  const col = Math.min(...widgets.map((widget) => widget.col))
-  const row = Math.min(...widgets.map((widget) => widget.row))
-  const right = Math.max(...widgets.map((widget) => widget.col + widget.colSpan))
-  const bottom = Math.max(...widgets.map((widget) => widget.row + widget.rowSpan))
+/** The grid rectangle around a set of rectangles (widgets, cells); null for none (an empty group has no place). */
+export function boundsOf(rects: readonly GridRect[]): GridRect | null {
+  if (rects.length === 0) return null
+  const col = Math.min(...rects.map((rect) => rect.col))
+  const row = Math.min(...rects.map((rect) => rect.row))
+  const right = Math.max(...rects.map((rect) => rect.col + rect.colSpan))
+  const bottom = Math.max(...rects.map((rect) => rect.row + rect.rowSpan))
   return { col, row, colSpan: right - col, rowSpan: bottom - row }
 }
+
+const isRect = (rect: GridRect | null): rect is GridRect => rect !== null
 
 /** The selected nodes that are not inside another selected node, in sidebar order. */
 export function topmost(nodes: readonly DashNode[], ids: readonly string[]): DashNode[] {
@@ -66,8 +71,8 @@ export function topmost(nodes: readonly DashNode[], ids: readonly string[]): Das
   return visit(nodes)
 }
 
-/** Every widget under the selected nodes, each once. */
-export const selectionWidgets = (nodes: readonly DashNode[], ids: readonly string[]): DashWidget[] => topmost(nodes, ids).flatMap(nodeWidgets)
+/** The grid rectangle around the selected nodes (a stack by its cell); null when none has a place. */
+export const selectionRect = (nodes: readonly DashNode[], ids: readonly string[]): GridRect | null => boundsOf(topmost(nodes, ids).map(nodeRect).filter(isRect))
 
 // ── Writing a re-arranged tree back ─────────────────────────────────────
 
@@ -121,16 +126,29 @@ const siblingsOf = (roots: DashNode[], parent: DashGroupNode | null): DashNode[]
 /** Whether a stack's layer is a group with no widget in it yet: the canvas shows a placeholder in its place. */
 export const isEmptyLayer = (layer: DashNode | null | undefined): boolean => layer?.kind === 'group' && nodeWidgets(layer).length === 0
 
-/** Takes every stack without a widget in any of its layers out of the tree, with its empty layers. */
+/** Takes every stack without a cell of its own nor a widget in any of its layers out of the tree, with its empty layers. */
 function pruneEmptyStacks(nodes: DashNode[], parent: DashGroupNode | null = null): void {
   for (let index = nodes.length - 1; index >= 0; index--) {
     const node = nodes[index]
     if (node?.kind !== 'group') continue
     pruneEmptyStacks(node.children, node)
-    if (node.group.mode !== 'oneAtATime' || nodeWidgets(node).length > 0) continue
+    if (node.group.mode !== 'oneAtATime' || stackCell(node.group) || nodeWidgets(node).length > 0) continue
     nodes.splice(index, 1)
     if (parent?.group.shownFirst === node.id) parent.group = withoutShownFirst(parent.group)
   }
+}
+
+/** The group with `cell` as its own cell. */
+function withCell(group: DashWidgetGroup, cell: GridRect): DashWidgetGroup {
+  return { ...group, col: cell.col, row: cell.row, colSpan: cell.colSpan, rowSpan: cell.rowSpan }
+}
+
+/** A name for a stack's next layer: "Layer 1", "Layer 2", … the first its layers do not use. */
+function layerName(stack: DashGroupNode): string {
+  const taken = new Set(stack.children.map((child) => (child.kind === 'group' ? child.group.name : '')))
+  let number = stack.children.length + 1
+  while (taken.has(`Layer ${number}`)) number++
+  return `Layer ${number}`
 }
 
 /** Swaps the group object of a node in place (tree nodes are fresh per `pageTree` call). */
@@ -196,12 +214,14 @@ export function stackOnto(layout: DashLayout, pageId: string, id: string, target
     const parent = parentGroup(roots, targetId)
     if (parent?.group.mode === 'oneAtATime') {
       parent.children.push(dropped)
+      const cell = nodeRect(parent)
+      if (cell) parent.group = withCell(parent.group, cell)
       stackId = parent.id
       pruneEmptyStacks(roots)
       return true
     }
     const siblings = siblingsOf(roots, parent)
-    const stack: DashGroupNode = { kind: 'group', id: newStackId, group: { id: newStackId, name: groupName(page, 'Stack'), mode: 'oneAtATime' }, children: [target, dropped] }
+    const stack: DashGroupNode = { kind: 'group', id: newStackId, group: { id: newStackId, name: groupName(page, 'Stack'), mode: 'oneAtATime', col, row, colSpan, rowSpan }, children: [target, dropped] }
     siblings.splice(siblings.indexOf(target), 1, stack)
     if (parent?.group.shownFirst === targetId) parent.group = { ...parent.group, shownFirst: newStackId }
     pruneEmptyStacks(roots)
@@ -232,6 +252,8 @@ function wrapNodes(layout: DashLayout, pageId: string, ids: readonly string[], m
       detach(roots, item.id)
       node.children.push(item)
     }
+    const cell = mode === 'oneAtATime' ? nodeRect(node) : null
+    if (cell) node.group = withCell(node.group, cell)
     if (parent?.group.shownFirst !== undefined && chosen.some((item) => item.id === parent.group.shownFirst)) {
       parent.group = { ...parent.group, shownFirst: id }
     }
@@ -323,12 +345,6 @@ export function renameGroup(layout: DashLayout, pageId: string, groupId: string,
   return editTree(layout, pageId, (roots) => patchGroup(roots, groupId, (item) => ({ ...item, name: trimmed })))
 }
 
-/** "All together" or "One at a time". Back to together is refused while its layers overlap. */
-export function setGroupMode(layout: DashLayout, pageId: string, groupId: string, mode: DashGroupMode): DashLayout | null {
-  if (findPage(layout, pageId)?.groups?.find((group) => group.id === groupId)?.mode === mode) return null
-  return editTree(layout, pageId, (roots) => patchGroup(roots, groupId, (group) => ({ ...group, mode })))
-}
-
 /** Sprint's group frame round a group's widgets, on or off (off is not written); null when nothing changes. */
 export function setGroupFramed(layout: DashLayout, pageId: string, groupId: string, framed: boolean): DashLayout | null {
   if ((findPage(layout, pageId)?.groups?.find((group) => group.id === groupId)?.framed === true) === framed) return null
@@ -352,55 +368,201 @@ export function setShownFirst(layout: DashLayout, pageId: string, groupId: strin
   })
 }
 
-/** Adds an empty layer (a plain group) to a stack. */
+/** Adds an empty layer (a plain group, "Layer 2"…) to a stack. */
 export function addLayer(layout: DashLayout, pageId: string, stackId: string): { layout: DashLayout; layerId: string } | null {
   const page = findPage(layout, pageId)
-  const stack = page?.groups?.find((group) => group.id === stackId)
-  if (!page || !stack || stack.mode !== 'oneAtATime') return null
-  const layerId = nextId('layer', (candidate) => pageIdTaken(page, candidate))
-  const layer: DashWidgetGroup = { id: layerId, name: groupName(page, 'Layer'), parent: stackId, mode: 'together' }
-  return { layout: replacePage(layout, pageId, { ...page, groups: [...(page.groups ?? []), layer] }), layerId }
-}
-
-/**
- * A widget from the library added to a stack, filling the stack's cell (the bounds of all its
- * layers): into `layerId` while that layer is empty, else as a new layer of its own (a widget
- * directly in the stack). Returns the new widget.
- */
-export function addToStack(layout: DashLayout, pageId: string, stackId: string, layerId: string | undefined, type: DashWidgetType): { layout: DashLayout; widget: DashWidget } | null {
-  const page = findPage(layout, pageId)
   if (!page) return null
-  const made: { widget?: DashWidget } = {}
+  const layerId = nextId('layer', (candidate) => pageIdTaken(page, candidate))
   const next = editTree(layout, pageId, (roots) => {
     const stack = findNode(roots, stackId)
     const cell = stack ? nodeRect(stack) : null
     if (stack?.kind !== 'group' || stack.group.mode !== 'oneAtATime' || !cell) return false
-    const layer = stack.children.find((child) => child.id === layerId)
-    const into = layer?.kind === 'group' && isEmptyLayer(layer) ? layer : stack
-    const widget = newWidget(page, type, cell, into.id)
-    into.children.push({ kind: 'widget', id: widget.id, widget })
-    made.widget = widget
+    stack.group = withCell(stack.group, cell)
+    stack.children.push({ kind: 'group', id: layerId, group: { id: layerId, name: layerName(stack), mode: 'together' }, children: [] })
     return true
   })
-  return next && made.widget ? { layout: next, widget: made.widget } : null
+  return next ? { layout: next, layerId } : null
+}
+
+/** A new stack's size: five cells by four, as far as the grid goes. */
+export const STACK_SPAN = { colSpan: 5, rowSpan: 4 }
+
+/**
+ * Where a new stack goes in `group` (null: on the page). Dropped on cell `at`: five cells by four
+ * from there (pulled back inside the grid) when that is free, else the biggest free rect up to that
+ * size over the cell, so a drop never jumps somewhere else. Added without `at`: the first free spot
+ * (row by row) of the biggest such size. Null when there is no room.
+ */
+export function stackRect(layout: DashLayout, pageId: string, at: { col: number; row: number } | null, group: string | null): GridRect | null {
+  const page = findPage(layout, pageId)
+  if (!page) return null
+  const free = (rect: GridRect): boolean => isValidRect(rect, layout.gridCols, layout.gridRows) && !pageOverlaps(page, rect, '', group)
+  const most = { colSpan: Math.min(STACK_SPAN.colSpan, layout.gridCols), rowSpan: Math.min(STACK_SPAN.rowSpan, layout.gridRows) }
+  const spans: Array<{ colSpan: number; rowSpan: number }> = []
+  for (let colSpan = 1; colSpan <= most.colSpan; colSpan++) for (let rowSpan = 1; rowSpan <= most.rowSpan; rowSpan++) spans.push({ colSpan, rowSpan })
+  spans.sort((a, b) => b.colSpan * b.rowSpan - a.colSpan * a.rowSpan || b.colSpan - a.colSpan)
+  if (at) {
+    const preferred = { col: Math.max(0, Math.min(at.col, layout.gridCols - most.colSpan)), row: Math.max(0, Math.min(at.row, layout.gridRows - most.rowSpan)), ...most }
+    if (free(preferred)) return preferred
+    for (const span of spans) {
+      for (let up = 0; up < span.rowSpan; up++) {
+        for (let back = 0; back < span.colSpan; back++) {
+          const rect = { col: at.col - back, row: at.row - up, ...span }
+          if (free(rect)) return rect
+        }
+      }
+    }
+    return null
+  }
+  for (const span of spans) {
+    for (let row = 0; row + span.rowSpan <= layout.gridRows; row++) {
+      for (let col = 0; col + span.colSpan <= layout.gridCols; col++) {
+        const rect = { col, row, ...span }
+        if (free(rect)) return rect
+      }
+    }
+  }
+  return null
 }
 
 /**
- * A widget dragged onto an empty layer's placeholder: it moves into that layer and fills the
- * stack's cell. Null when the layer is not an empty layer of a stack.
+ * A new stack from the library, in `group` (null: on the page) where `stackRect` puts it, with one
+ * empty layer, Layer 1, waiting for widgets. Null when there is no room.
  */
-export function putInLayer(layout: DashLayout, pageId: string, widgetId: string, layerId: string): DashLayout | null {
+export function addStack(layout: DashLayout, pageId: string, at: { col: number; row: number } | null, group: string | null): { layout: DashLayout; stackId: string } | null {
+  const page = findPage(layout, pageId)
+  const rect = stackRect(layout, pageId, at, group)
+  if (!page || !rect) return null
+  const stackId = nextId('stack', (candidate) => pageIdTaken(page, candidate))
+  const layerId = nextId('layer', (candidate) => pageIdTaken(page, candidate))
+  const stack: DashWidgetGroup = { id: stackId, name: groupName(page, 'Stack'), mode: 'oneAtATime', ...rect }
+  if (group !== null) stack.parent = group
+  const layer: DashWidgetGroup = { id: layerId, name: 'Layer 1', parent: stackId, mode: 'together' }
+  const next = editPage(layout, pageId, (current) => ({ ...current, groups: [...(current.groups ?? []), stack, layer] }))
+  return next ? { layout: next, stackId } : null
+}
+
+/** `rect` moved, and cut down where it is bigger, to lie inside `cell`. */
+function clampInto(rect: GridRect, cell: GridRect): GridRect {
+  const colSpan = Math.min(rect.colSpan, cell.colSpan)
+  const rowSpan = Math.min(rect.rowSpan, cell.rowSpan)
+  return {
+    col: Math.max(cell.col, Math.min(rect.col, cell.col + cell.colSpan - colSpan)),
+    row: Math.max(cell.row, Math.min(rect.row, cell.row + cell.rowSpan - rowSpan)),
+    colSpan,
+    rowSpan,
+  }
+}
+
+/** A stack's cell while `widgetId` leaves it: its own, else the bounds of its other widgets. */
+function cellWithout(stack: DashGroupNode, widgetId: string): GridRect | null {
+  return stackCell(stack.group) ?? boundsOf(nodeWidgets(stack).filter((widget) => widget.id !== widgetId))
+}
+
+/**
+ * Where widget `widgetId` ('' or a new widget's id) of `size` lands in layer `layerId` of `stack`:
+ * the whole cell while the layer is empty, else `at` pulled into the cell, else the first spot in
+ * the cell (row by row) clear of the layer's widgets. Null when the layer is not a group of the
+ * stack, or, without `at`, has no room. A spot at `at` may still overlap: the edit refuses it.
+ */
+export function layerLanding(page: DashPage, stack: DashGroupNode, layerId: string, widgetId: string, size: { colSpan: number; rowSpan: number }, at?: GridRect): GridRect | null {
+  const cell = cellWithout(stack, widgetId)
+  const layer = stack.children.find((child) => child.id === layerId)
+  if (!cell || layer?.kind !== 'group') return null
+  if (isEmptyLayer(layer)) return { ...cell }
+  const colSpan = Math.min(size.colSpan, cell.colSpan)
+  const rowSpan = Math.min(size.rowSpan, cell.rowSpan)
+  if (at) return clampInto({ ...at, colSpan, rowSpan }, cell)
+  for (let row = cell.row; row + rowSpan <= cell.row + cell.rowSpan; row++) {
+    for (let col = cell.col; col + colSpan <= cell.col + cell.colSpan; col++) {
+      const rect = { col, row, colSpan, rowSpan }
+      if (!pageOverlaps(page, rect, widgetId, layerId)) return rect
+    }
+  }
+  return null
+}
+
+/**
+ * Puts `widget` (on the page already, or a new one) into stack `stackId`: into layer `layerId`
+ * where `layerLanding` puts it, or into a new layer filling the cell (`layerId` null). It leaves
+ * the group it was in, and the stack keeps its cell. Refused when it would overlap a widget of
+ * that layer. Returns the layer and the widget as placed.
+ */
+function landInStack(layout: DashLayout, pageId: string, stackId: string, layerId: string | null, widget: DashWidget, at: GridRect | undefined): { layout: DashLayout; layerId: string; widget: DashWidget } | null {
+  const page = findPage(layout, pageId)
+  const stack = page ? findNode(pageTree(page), stackId) : null
+  if (!page || stack?.kind !== 'group' || stack.group.mode !== 'oneAtATime') return null
+  const cell = cellWithout(stack, widget.id)
+  const rect = layerId === null ? cell : layerLanding(page, stack, layerId, widget.id, widget, at)
+  if (!cell || !rect) return null
+  const intoId = layerId ?? nextId('layer', (candidate) => candidate === widget.id || pageIdTaken(page, candidate))
+  const placed: DashWidget = { ...widget, col: rect.col, row: rect.row, colSpan: rect.colSpan, rowSpan: rect.rowSpan, group: intoId }
+  const next = editTree(layout, pageId, (roots) => {
+    const target = findNode(roots, stackId)
+    if (target?.kind !== 'group') return false
+    const from = parentGroup(roots, widget.id)
+    detach(roots, widget.id)
+    if (from?.group.shownFirst === widget.id) from.group = withoutShownFirst(from.group)
+    const node: DashNode = { kind: 'widget', id: placed.id, widget: placed }
+    target.group = withCell(target.group, cell)
+    if (layerId === null) {
+      target.children.push({ kind: 'group', id: intoId, group: { id: intoId, name: layerName(target), mode: 'together' }, children: [node] })
+    } else {
+      const layer = target.children.find((child) => child.id === layerId)
+      if (layer?.kind !== 'group') return false
+      layer.children.push(node)
+    }
+    pruneEmptyStacks(roots)
+    return true
+  })
+  return next ? { layout: next, layerId: intoId, widget: placed } : null
+}
+
+/**
+ * A widget from the library added to a stack: into layer `layerId` at `at` (pulled into the cell),
+ * without `at` at the first free spot at a new widget's size, filling the cell while the layer is
+ * empty; or into a new layer filling the cell (`layerId` null). Returns the new widget and its layer.
+ */
+export function addToStack(layout: DashLayout, pageId: string, stackId: string, layerId: string | null, type: DashWidgetType, at?: GridRect): { layout: DashLayout; widget: DashWidget; layerId: string } | null {
+  const page = findPage(layout, pageId)
+  if (!page) return null
+  return landInStack(layout, pageId, stackId, layerId, newWidget(page, type, newWidgetRect(layout, type, 0, 0), null), at)
+}
+
+/**
+ * A single widget dragged into a stack it is not in: into layer `layerId` at `at` (pulled into the
+ * cell; without `at` the first free spot at its size; the whole cell while the layer is empty), or
+ * into a new layer filling the cell (`layerId` null). Returns the layer it went into.
+ */
+export function moveIntoStack(layout: DashLayout, pageId: string, widgetId: string, stackId: string, layerId: string | null, at?: GridRect): { layout: DashLayout; layerId: string } | null {
+  const widget = findPage(layout, pageId)?.widgets.find((item) => item.id === widgetId)
+  const result = widget ? landInStack(layout, pageId, stackId, layerId, widget, at) : null
+  return result ? { layout: result.layout, layerId: result.layerId } : null
+}
+
+/** The innermost stack a node is in, or null when it is in none. */
+export function stackAround(nodes: readonly DashNode[], id: string): DashGroupNode | null {
+  const above = (nodePath(nodes, id) ?? []).slice(0, -1).reverse()
+  return above.find((node): node is DashGroupNode => node.kind === 'group' && node.group.mode === 'oneAtATime') ?? null
+}
+
+/**
+ * A single widget dragged out of the stack it is in (`stackAround`) to `rect`, the inverse of
+ * `moveIntoStack`: it leaves the stack, and its layer, for the group the stack is in (or the
+ * page), just after the stack. The stack keeps its cell. Refused when it would overlap.
+ */
+export function moveOutOfStack(layout: DashLayout, pageId: string, widgetId: string, rect: GridRect): DashLayout | null {
   return editTree(layout, pageId, (roots) => {
-    const stack = parentGroup(roots, layerId)
-    const layer = findNode(roots, layerId)
-    const cell = stack ? boundsOf(nodeWidgets(stack).filter((widget) => widget.id !== widgetId)) : null
-    if (stack?.group.mode !== 'oneAtATime' || layer?.kind !== 'group' || !isEmptyLayer(layer) || !cell) return false
+    const node = findNode(roots, widgetId)
+    const stack = stackAround(roots, widgetId)
+    if (node?.kind !== 'widget' || !stack) return false
     const from = parentGroup(roots, widgetId)
-    const node = detach(roots, widgetId)
-    if (node?.kind !== 'widget') return false
+    const outer = parentGroup(roots, stack.id)
+    detach(roots, widgetId)
     if (from?.group.shownFirst === widgetId) from.group = withoutShownFirst(from.group)
-    node.widget = { ...node.widget, ...cell }
-    layer.children.push(node)
+    node.widget = { ...node.widget, col: rect.col, row: rect.row, colSpan: rect.colSpan, rowSpan: rect.rowSpan }
+    const siblings = siblingsOf(roots, outer)
+    siblings.splice(siblings.indexOf(stack) + 1, 0, node)
     pruneEmptyStacks(roots)
     return true
   })
@@ -442,31 +604,59 @@ export function deleteNodes(layout: DashLayout, pageId: string, ids: readonly st
 
 // ── Geometry of a selection ─────────────────────────────────────────────
 
-function moveWidgets(page: DashPage, moved: ReadonlySet<string>, place: (widget: DashWidget) => GridRect): DashPage {
-  return { ...page, widgets: page.widgets.map((widget) => (moved.has(widget.id) ? { ...widget, ...place(widget) } : widget)) }
+/** The stacks among `nodes` and inside them. */
+const stacksIn = (nodes: readonly DashNode[]): DashGroupNode[] => flattenTree(nodes).filter((node): node is DashGroupNode => node.kind === 'group' && node.group.mode === 'oneAtATime')
+
+/**
+ * The page with the widgets in `widgets` and the cells of `stacks` placed anew by `place`. A stack
+ * without a cell of its own gets one here, from its rect before the edit.
+ */
+function placeNodes(page: DashPage, widgets: ReadonlySet<string>, stacks: readonly DashGroupNode[], place: (rect: GridRect) => GridRect): DashPage {
+  const cells = new Map<string, GridRect>()
+  for (const stack of stacks) {
+    const cell = nodeRect(stack)
+    if (cell) cells.set(stack.id, place(cell))
+  }
+  const next: DashPage = { ...page, widgets: page.widgets.map((widget) => (widgets.has(widget.id) ? { ...widget, ...place(widget) } : widget)) }
+  if (page.groups) {
+    next.groups = page.groups.map((group) => {
+      const cell = cells.get(group.id)
+      return cell ? withCell(group, cell) : group
+    })
+  }
+  return next
 }
 
-/** Moves the selection by whole cells, every layer of a stack with it. */
+/** Moves the selection by whole cells, every layer of a stack and its cell with it. */
 export function translateNodes(layout: DashLayout, pageId: string, ids: readonly string[], deltaCol: number, deltaRow: number): DashLayout | null {
   if (deltaCol === 0 && deltaRow === 0) return null
   return editPage(layout, pageId, (page) => {
-    const moved = new Set(selectionWidgets(pageTree(page), ids).map((widget) => widget.id))
-    if (moved.size === 0) return null
-    return moveWidgets(page, moved, (widget) => ({ col: widget.col + deltaCol, row: widget.row + deltaRow, colSpan: widget.colSpan, rowSpan: widget.rowSpan }))
+    const chosen = topmost(pageTree(page), ids)
+    const stacks = stacksIn(chosen)
+    const moved = new Set(chosen.flatMap(nodeWidgets).map((widget) => widget.id))
+    if (moved.size === 0 && stacks.length === 0) return null
+    return placeNodes(page, moved, stacks, (rect) => ({ col: rect.col + deltaCol, row: rect.row + deltaRow, colSpan: rect.colSpan, rowSpan: rect.rowSpan }))
   })
 }
 
 /** Where an edge at `value` lands when the span `[from, from + fromSpan)` is scaled onto `[to, to + toSpan)`. */
 const scaleEdge = (value: number, from: number, fromSpan: number, to: number, toSpan: number): number => to + Math.round(((value - from) * toSpan) / fromSpan)
 
-/** The rectangle of a node (its bounds, for a group); null for an empty group. */
+/**
+ * The rectangle of a node: a widget's own, a stack's cell (`stackCell`), else the bounds of a
+ * group's children; null for a group with nothing placed.
+ */
 export function nodeRect(node: DashNode): GridRect | null {
-  return node.kind === 'widget' ? node.widget : boundsOf(nodeWidgets(node))
+  if (node.kind === 'widget') {
+    const { col, row, colSpan, rowSpan } = node.widget
+    return { col, row, colSpan, rowSpan }
+  }
+  return stackCell(node.group) ?? boundsOf(node.children.map(nodeRect).filter(isRect))
 }
 
 /**
- * Gives a node a new rectangle. A group scales its widgets with it, still on the grid; refused when
- * that would make two of them overlap.
+ * Gives a node a new rectangle. A group scales its widgets (and the cells of stacks in it) with
+ * it, still on the grid; a stack's cell becomes `rect`. Refused when that would make two of them overlap.
  */
 export function setNodeRect(layout: DashLayout, pageId: string, id: string, rect: GridRect): DashLayout | null {
   if (!isValidRect(rect, layout.gridCols, layout.gridRows)) return null
@@ -475,11 +665,11 @@ export function setNodeRect(layout: DashLayout, pageId: string, id: string, rect
     const from = node ? nodeRect(node) : null
     if (!node || !from) return null
     const moved = new Set(nodeWidgets(node).map((widget) => widget.id))
-    return moveWidgets(page, moved, (widget) => {
-      const col = Math.min(scaleEdge(widget.col, from.col, from.colSpan, rect.col, rect.colSpan), rect.col + rect.colSpan - 1)
-      const row = Math.min(scaleEdge(widget.row, from.row, from.rowSpan, rect.row, rect.rowSpan), rect.row + rect.rowSpan - 1)
-      const right = scaleEdge(widget.col + widget.colSpan, from.col, from.colSpan, rect.col, rect.colSpan)
-      const bottom = scaleEdge(widget.row + widget.rowSpan, from.row, from.rowSpan, rect.row, rect.rowSpan)
+    return placeNodes(page, moved, stacksIn([node]), (item) => {
+      const col = Math.min(scaleEdge(item.col, from.col, from.colSpan, rect.col, rect.colSpan), rect.col + rect.colSpan - 1)
+      const row = Math.min(scaleEdge(item.row, from.row, from.rowSpan, rect.row, rect.rowSpan), rect.row + rect.rowSpan - 1)
+      const right = scaleEdge(item.col + item.colSpan, from.col, from.colSpan, rect.col, rect.colSpan)
+      const bottom = scaleEdge(item.row + item.rowSpan, from.row, from.rowSpan, rect.row, rect.rowSpan)
       return { col, row, colSpan: Math.max(1, right - col), rowSpan: Math.max(1, bottom - row) }
     })
   })
@@ -494,7 +684,7 @@ export function duplicateNodes(layout: DashLayout, pageId: string, ids: readonly
   if (!page) return null
   const roots = pageTree(page)
   const chosen = topmost(roots, ids)
-  const bounds = boundsOf(chosen.flatMap(nodeWidgets))
+  const bounds = boundsOf(chosen.map(nodeRect).filter(isRect))
   const last = chosen[chosen.length - 1]
   if (!bounds || !last) return null
 
@@ -512,7 +702,9 @@ export function duplicateNodes(layout: DashLayout, pageId: string, ids: readonly
     const id = claim(node.id)
     const children = node.children.map((child) => copy(child, deltaCol, deltaRow))
     const shown = node.group.shownFirst === undefined ? -1 : node.children.findIndex((child) => child.id === node.group.shownFirst)
-    const group: DashWidgetGroup = { ...node.group, id, name: groupName(page, node.group.name) }
+    const own = stackCell(node.group)
+    const named: DashWidgetGroup = { ...node.group, id, name: groupName(page, node.group.name) }
+    const group = own ? withCell(named, { ...own, col: own.col + deltaCol, row: own.row + deltaRow }) : named
     const shownCopy = children[shown]
     if (shownCopy) group.shownFirst = shownCopy.id
     else delete group.shownFirst
@@ -607,6 +799,29 @@ export function stackAtCell(stacks: readonly DashGroupNode[], col: number, row: 
   return found
 }
 
+/** A stack's layer tab under the pointer while a widget is dragged: a layer, or its "New layer" (`layer` null). */
+export type StackTab = { stack: string; layer: string | null }
+
+/** Where a widget dragged over a stack goes: into `layer`, or a new layer (null); `onTab` when it is over the stack's tab. */
+export type StackDrop = { stack: DashGroupNode; layer: string | null; onTab: boolean }
+
+/**
+ * Where a single widget (`widgetId`; null for one from the library) dragged to grid cell `cell`
+ * goes into a stack: the stack whose tab is under the pointer (`tab`), else the innermost of
+ * `stacks` (`shownStacks`) whose cell holds `cell`, into the layer the designer arranges there — a
+ * new layer when that one is a widget of its own (older stacks). Null over no stack, and over a
+ * stack the widget is in already: there it moves as usual.
+ */
+export function stackDrop(stacks: readonly DashGroupNode[], arranged: ReadonlyMap<string, string>, cell: { col: number; row: number }, tab: StackTab | null, widgetId: string | null): StackDrop | null {
+  const holds = (stack: DashGroupNode): boolean => widgetId !== null && findNode(stack.children, widgetId) !== null
+  const tabbed = tab ? stacks.find((stack) => stack.id === tab.stack) : undefined
+  if (tab && tabbed) return holds(tabbed) ? null : { stack: tabbed, layer: tab.layer, onTab: true }
+  const stack = stackAtCell(stacks, cell.col, cell.row)
+  if (!stack || holds(stack)) return null
+  const open = stack.children.find((child) => child.id === arranged.get(stack.id))
+  return { stack, layer: open?.kind === 'group' ? open.id : null, onTab: false }
+}
+
 /**
  * Whether a widget sits in the layer the designer arranges in every stack above it. Under an empty
  * layer the wheel draws another one (`shownChild`); the designer covers that with the empty layer's
@@ -631,8 +846,8 @@ export type AddTarget = { kind: 'stack'; stack: DashGroupNode; layer: DashNode |
 
 /**
  * Where a widget added from the library goes. With a stack, a layer of one or anything inside one
- * selected: into the innermost such stack, filling its cell (`addToStack`), next to the layer the
- * designer arranges there (`shown`). Else into the selected group (or the selected widget's group),
+ * selected: into the innermost such stack (`addToStack`), into the layer the designer arranges
+ * there (`shown`). Else into the selected group (or the selected widget's group),
  * inside that group's region when there is room.
  */
 export function addTarget(nodes: readonly DashNode[], selection: readonly string[], shown: ReadonlyMap<string, string>): AddTarget {

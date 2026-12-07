@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Undo2 } from 'lucide-react'
 import { pageTree, resolvePreviewFrame, type DashGroupNode, type DashLayout, type DashNode, type DashWidget, type DashPreviewState, type DashWidgetType, type GridSpan } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
-import { addWidget, addWidgetAt } from '../views/DashesDomain'
-import { DesignerCanvas, dropCell, type DragState, type PointerPos } from './DesignerCanvas'
+import { addWidget, addWidgetAt, newWidgetRect, type GridRect } from '../views/DashesDomain'
+import { DesignerCanvas, dropCell, type DragState, type LibraryItem, type PointerPos } from './DesignerCanvas'
 import { swapWidgets } from '../views/DashesDomain'
 import { GroupInspector, SelectionInspector } from './GroupInspector'
 import { PageInspector, type ModeActions } from './PageInspector'
@@ -12,6 +13,7 @@ import { WidgetInspector } from './WidgetInspector'
 import { WidgetLibrary } from './WidgetLibrary'
 import {
   addLayer,
+  addStack,
   addTarget,
   addToStack,
   arrangedLayers,
@@ -21,17 +23,19 @@ import {
   flattenTree,
   groupNodes,
   isEmptyLayer,
+  moveIntoStack,
   moveNode,
   parentGroup,
   setHidden,
   shownStacks,
-  stackAtCell,
+  stackDrop,
   stackOnto,
   topmost,
   translateNodes,
   ungroup,
   withLayersShown,
   type AddTarget,
+  type StackTab,
 } from './groupOps'
 import { nodeName } from './NodeLabel'
 import { NodeMenu } from './NodeMenu'
@@ -47,11 +51,12 @@ import type { DesignerDocApi, Mutate } from './useDesignerDoc'
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-/** The library's foot line while a stack takes what is added: into its empty layer, or as a new layer. */
+/** The library's foot line while a stack takes what is added: into the layer it shows, or a new layer. */
 function stackHint(target: Extract<AddTarget, { kind: 'stack' }>): string {
-  return target.layer && isEmptyLayer(target.layer)
+  if (target.layer?.kind !== 'group') return `Click a widget to add it as a layer of ${target.stack.group.name}, or drag it onto the stack.`
+  return isEmptyLayer(target.layer)
     ? `Click a widget to put it in ${nodeName(target.layer)}, or drag it onto the stack.`
-    : `Click a widget to add it as a layer of ${target.stack.group.name}, or drag it onto the stack.`
+    : `Click a widget to add it to ${nodeName(target.layer)}, or drag it onto the stack or one of its tabs.`
 }
 
 /**
@@ -292,42 +297,93 @@ export function LayoutSection({
     )
   }
 
+  /** Shows a stack's layer on the canvas and selects `ids`, after something went into it. */
+  const showLayer = (stackId: string, layerId: string, ids: string[]): void => {
+    setPicked(new Map(picked).set(stackId, layerId))
+    setSelection(ids)
+  }
+
   /**
    * Adds a widget from the library and selects it: clicked (`cell` null) into the target, dropped
-   * onto `cell`. Into a stack (the target, or the stack under the drop) it fills the stack's cell
-   * and its layer shows. The widget is made inside the edit, so its id is free across the dash's
-   * versions too (variants.ts `editAt`).
+   * onto `cell` (`tab`: the stack tab under the pointer). Into a stack — the target, or the one it
+   * was dropped on (`stackDrop`) — it goes into a layer (a click: the one shown, else a new one when
+   * that is full) and that layer shows. The widget is made inside the edit, so its id is free
+   * across the dash's versions too (variants.ts `editAt`).
    */
-  const addAndSelect = (type: DashWidgetType, cell: { col: number; row: number } | null): void => {
-    const stack = cell ? stackAtCell(stacks, cell.col, cell.row) : target.kind === 'stack' ? target.stack : null
-    const made: { widget?: DashWidget } = {}
+  const addAndSelect = (type: DashWidgetType, cell: { col: number; row: number } | null, tab: StackTab | null): void => {
+    const drop = cell ? stackDrop(stacks, arranged, cell, tab, null) : null
+    const clicked = !cell && target.kind === 'stack' ? target : null
+    const shownLayer = clicked?.layer?.kind === 'group' ? clicked.layer.id : null
+    const made: { widget?: DashWidget; layer?: string } = {}
     const done = apply((current) => {
-      const result = stack
-        ? addToStack(current, pageId, stack.id, arranged.get(stack.id), type)
-        : cell
-          ? addWidgetAt(current, pageId, type, cell.col, cell.row, placeGroup)
-          : addWidget(current, pageId, type, target.kind === 'group' ? target.target : undefined)
-      if (result) made.widget = result.widget
+      // A stack names the layer the widget went into.
+      const result: { layout: DashLayout; widget: DashWidget; layerId?: string } | null = drop
+        ? addToStack(current, pageId, drop.stack.id, drop.layer, type, drop.onTab || !cell ? undefined : newWidgetRect(current, type, cell.col, cell.row))
+        : clicked
+          ? (shownLayer !== null ? addToStack(current, pageId, clicked.stack.id, shownLayer, type) : null) ?? addToStack(current, pageId, clicked.stack.id, null, type)
+          : cell
+            ? addWidgetAt(current, pageId, type, cell.col, cell.row, placeGroup)
+            : addWidget(current, pageId, type, target.kind === 'group' ? target.target : undefined)
+      if (result) {
+        made.widget = result.widget
+        made.layer = result.layerId
+      }
       return result?.layout ?? null
     })
     const widget = made.widget
+    const stack = drop?.stack ?? clicked?.stack
     if (!done || !widget) {
+      const layer = drop?.layer ? drop.stack.children.find((child) => child.id === drop.layer) : undefined
       flashValidation(
-        stack
-          ? `It doesn't fit in ${stack.group.name} — a widget outside the stack sits in its cell.`
-          : cell
-            ? "It doesn't fit there — drop it onto free space big enough for it."
-            : 'There is no free space on this page for another widget.',
+        layer
+          ? `There's no room for it in ${nodeName(layer)}.`
+          : stack
+            ? `Can't add it to ${stack.group.name}.`
+            : cell
+              ? "It doesn't fit there — drop it onto free space big enough for it."
+              : 'There is no free space on this page for another widget.',
       )
       return
     }
-    if (stack) setPicked(new Map(picked).set(stack.id, widget.group === stack.id ? widget.id : (widget.group ?? widget.id)))
-    setSelection([widget.id])
+    if (stack && made.layer) showLayer(stack.id, made.layer, [widget.id])
+    else setSelection([widget.id])
   }
 
-  const onDrop = (type: DashWidgetType, pointer: PointerPos): void => {
+  /** A widget on the dash dropped into a stack it is not in; it moves there and its layer shows. */
+  const dropInStack = (id: string, stackId: string, layerId: string | null, at: GridRect | undefined): void => {
+    const made: { layer?: string } = {}
+    const done = apply((current) => {
+      const result = moveIntoStack(current, pageId, id, stackId, layerId, at)
+      if (result) made.layer = result.layerId
+      return result?.layout ?? null
+    })
+    const layer = layerId === null ? undefined : findNode(tree, layerId)
+    if (done && made.layer) showLayer(stackId, made.layer, [id])
+    else flashValidation(layer ? `There's no room for it in ${nodeName(layer)}.` : "Can't put it in that stack.")
+  }
+
+  /** A stack from the library: dropped on `cell`, or added with a click (`cell` null); it is selected, its empty layer showing. */
+  const addStackAndSelect = (cell: { col: number; row: number } | null): void => {
+    applyAndSelect(
+      (current) => {
+        const result = addStack(current, pageId, cell, placeGroup)
+        return result ? { layout: result.layout, value: result.stackId } : null
+      },
+      (stackId) => [stackId],
+      cell ? "It doesn't fit there — drop it onto free space." : 'There is no free space on this page for a stack.',
+    )
+  }
+
+  const onAdd = (item: LibraryItem): void => {
+    if (item.kind === 'stack') addStackAndSelect(null)
+    else addAndSelect(item.type, null, null)
+  }
+
+  const onDrop = (item: LibraryItem, pointer: PointerPos, tab: StackTab | null): void => {
     if (!canvas || !page) return
-    addAndSelect(type, dropCell(layout, pointer, canvas.width, canvas.height))
+    const cell = dropCell(layout, pointer, canvas.width, canvas.height)
+    if (item.kind === 'stack') addStackAndSelect(cell)
+    else addAndSelect(item.type, cell, tab)
   }
 
   // The designer's keys, from anywhere in the window but a text field.
@@ -422,6 +478,7 @@ export function LayoutSection({
           onGroup={groupSelection}
           onStackOnto={stackWidgetOnto}
           onSwap={swapWidget}
+          onDropInStack={dropInStack}
           onMenu={openMenu}
           placeGroup={placeGroup}
           dragState={dragState}
@@ -449,8 +506,9 @@ export function LayoutSection({
           canvasHeight={canvas?.height ?? 0}
           dragState={dragState}
           setDragState={setDragState}
-          onAdd={(type) => addAndSelect(type, null)}
+          onAdd={onAdd}
           onDrop={onDrop}
+          layoutItems={!overlay}
           hint={target.kind === 'stack' ? stackHint(target) : undefined}
           lapReview={overlay?.lapReview}
           head={!overlay && <PagePicker layout={layout} pageId={page.id} onSelectPage={selectPage} apply={apply} modes={modes.modes} />}
@@ -483,8 +541,8 @@ export function LayoutSection({
               <div className="designer-version-note">
                 <span>{versionChange === 'added' ? 'Added in this version' : 'Changed in this version'}</span>
                 {versionChange === 'changed' && (
-                  <button type="button" className="button small subtle" onClick={() => version.backToInherited(pageId, only.id)}>
-                    {`Back to ${version.inheritedName}`}
+                  <button type="button" className="icon-button" aria-label={`Back to ${version.inheritedName}`} title={`Back to ${version.inheritedName}`} onClick={() => version.backToInherited(pageId, only.id)}>
+                    <Undo2 size={16} />
                   </button>
                 )}
               </div>

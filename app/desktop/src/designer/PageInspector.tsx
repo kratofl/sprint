@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Flag, LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Eraser, Flag, LogOut, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { DashLayout, DashPage, DashPageJump } from '@sprint/dashboard'
 import type { DashMode } from '../bridge'
 import { ConfirmDialog } from '../shell/ContentDialog'
@@ -29,8 +29,7 @@ const JUMPS: readonly { id: DashPageJump | null; label: string; hint: string }[]
  * The page's own panel, on the right of the Layout section while nothing is selected: where the
  * wheel cycles it — every session (what every page starts as), or only the picked sessions and
  * the driver's own modes — and when the wheel jumps to it by itself. The idle page has neither.
- * Below, on a dash with its own track sizes, the grid every page shares: even columns or rows (the
- * grips on the bezel size them one by one).
+ * Clear and Delete (or Remove, for the idle page) sit in its head.
  */
 export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layout: DashLayout; page: DashPage; isIdlePage: boolean; apply: Apply; modes: ModeActions }) {
   const index = layout.pages.findIndex((candidate) => candidate.id === page.id)
@@ -42,9 +41,33 @@ export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layo
 
   return (
     <aside className="designer-pane designer-inspector" aria-label={`${page.name} page`}>
-      <div className="designer-page-head">
-        <InlineName key={page.id} name={page.name} label="Page name" onRename={(name) => apply((current) => renamePage(current, page.id, name))} />
-        <span className="muted designer-page-count">{isIdlePage ? 'Idle page' : `Page ${index + 1} of ${layout.pages.length}`}</span>
+      <div className="designer-panel-head">
+        <div className="designer-page-head">
+          <InlineName key={page.id} name={page.name} label="Page name" onRename={(name) => apply((current) => renamePage(current, page.id, name))} />
+          <span className="muted designer-page-count">{isIdlePage ? 'Idle page' : `Page ${index + 1} of ${layout.pages.length}`}</span>
+        </div>
+        {/* No X: nothing is selected. Undo brings back what these take away. */}
+        <div className="designer-head-actions">
+          <button type="button" className="icon-button" aria-label="Clear page" title="Clear page: its widgets go, the page stays" disabled={empty} onClick={() => apply((current) => clearPage(current, page.id))}>
+            <Eraser size={16} />
+          </button>
+          {isIdlePage ? (
+            <button type="button" className="icon-button destructive" aria-label="Remove idle page" title="Remove idle page" onClick={() => apply((current) => removeIdlePage(current))}>
+              <Trash2 size={16} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="icon-button destructive"
+              aria-label="Delete page"
+              disabled={layout.pages.length <= 1}
+              title={layout.pages.length <= 1 ? 'Delete page: a dash keeps at least one page.' : 'Delete page'}
+              onClick={() => apply((current) => deletePage(current, page.id))}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
       {isIdlePage ? (
@@ -101,30 +124,6 @@ export function PageInspector({ layout, page, isIdlePage, apply, modes }: { layo
           </div>
         </>
       )}
-
-      <div className="designer-group designer-page-actions">
-        <div className="designer-button-row">
-          <button type="button" className="button small" disabled={empty} onClick={() => apply((current) => clearPage(current, page.id))}>
-            Clear page
-          </button>
-          {isIdlePage ? (
-            <button type="button" className="button small destructive" onClick={() => apply((current) => removeIdlePage(current))}>
-              <Trash2 /> Remove idle page
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="button small destructive"
-              disabled={layout.pages.length <= 1}
-              title={layout.pages.length <= 1 ? 'A dash keeps at least one page.' : undefined}
-              onClick={() => apply((current) => deletePage(current, page.id))}
-            >
-              <Trash2 /> Delete page
-            </button>
-          )}
-        </div>
-        <p className="field-hint">Clear removes its widgets; the page stays. Undo brings either back.</p>
-      </div>
     </aside>
   )
 }

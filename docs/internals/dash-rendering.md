@@ -184,6 +184,11 @@ are not.
   A layer with no widget never blanks a stack: `shown_child` (and `shownChild` in `groups.ts`)
   shows the first layer that has some instead, so an empty layer the designer just added, or made
   first, leaves the wheel as it was.
+- **A stack's cell is never drawn.** `col`…`rowSpan` on a one-at-a-time group are its own cell:
+  where the designer places it, kept while every layer is empty, holding its widgets and taken
+  for everything outside the stack (`pageOverlaps` in the app, `DashLayoutValidator` in the host).
+  The renderer ignores the fields. A stack from an older dash has none until it is edited and
+  takes the bounds of its widgets.
 - **The display list is the tested seam.** Layout, values, colors and clips are asserted on
   `DrawOp`s, without drawing a pixel; only what the raster adds (box snapping, radii, borders,
   text coverage) is tested on pixels. Put new behaviour where a display-list test can see it.
