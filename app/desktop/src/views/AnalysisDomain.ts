@@ -494,9 +494,10 @@ export type ChartInterpolation = 'Linear' | 'Stepped'
 
 /**
  * Which colour a line wears: each telemetry channel keeps its own everywhere (`--channel-*`),
- * `other` is the second lap of a comparison, `neutral` a line that is no channel (time gained).
+ * `other` is the second lap of a comparison, `neutral` a line that is no channel (time gained),
+ * `extra` a channel without a colour of its own sharing a chart with another (purple).
  */
-export type SeriesTone = 'speed' | 'throttle' | 'brake' | 'steering' | 'gear' | 'other' | 'neutral' | WheelTone
+export type SeriesTone = 'speed' | 'throttle' | 'brake' | 'steering' | 'gear' | 'other' | 'neutral' | 'extra' | WheelTone
 
 /** A wheel's line: each corner of the car keeps one colour in every chart of the four (`--channel-fl` …). */
 export type WheelTone = 'fl' | 'fr' | 'rl' | 'rr'
@@ -511,7 +512,12 @@ export type ChartSeries = {
   fillArea: boolean
   tone: SeriesTone
   stroke: SeriesStroke
+  /** Drawn against the chart's second scale (`ChartPanel.second`), on the right; the first scale otherwise. */
+  axis?: 'second'
 }
+
+/** A line named in a chart's legend; `grab` names the channel a drag on it takes out of the chart. */
+export type ChartLegendEntry = { name: string; tone: SeriesTone; stroke: SeriesStroke; grab?: string }
 
 /** The tone a trace channel wears; channels with no colour of their own are neutral. */
 export function channelTone(channelId: string): SeriesTone {
@@ -535,7 +541,11 @@ export function channelTone(channelId: string): SeriesTone {
 
 export type ChartPanelState = 'Ready' | 'InsufficientData' | 'Empty'
 
-export type ChartPanel = { title: string; unit: string | null; series: ChartSeries[] }
+/**
+ * A chart: its lines against one scale, or two when channels of two units share it (`second`, its
+ * scale on the right). `legend` names the lines when the series' own names would not say it well.
+ */
+export type ChartPanel = { title: string; unit: string | null; series: ChartSeries[]; second?: { unit: string | null }; legend?: ChartLegendEntry[] }
 
 /** Mirrors `ChartPanel.State`. */
 export function chartPanelState(panel: ChartPanel): ChartPanelState {

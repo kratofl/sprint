@@ -26,6 +26,10 @@ any other lap, your own, imported or one a friend sent as a lap file, and see wh
 loses, corner by corner. A wheel button set to Mark this spot leaves a note on the lap where you
 pressed it, to read and rewrite here afterwards.
 
+Arrange the charts your way: drag a channel from the list onto a chart to draw it there (two units
+to a chart at most), between charts for a new one, or onto a chart's foot to group them under a
+name. Sprint keeps the arrangement for every lap.
+
 In practice, compare runs rather than laps. A session shows each drive out of the garage with its
 pace, how evenly you drove it, how much it dropped off and what it used, over the laps that count
 (no out-laps, in-laps or spins). Compare runs puts runs side by side, from any of your sessions with
