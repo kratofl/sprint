@@ -345,6 +345,9 @@ struct PendingLap {
     targets: Option<DashTargets>,
     /// Out laps are tracked only to absorb their lap time, never reported.
     report: bool,
+    /// The lap crossed the line under review: it waits for the verdict, whose `last_lap_valid`
+    /// says whether it counted, and its time is waited for from then on.
+    reviewed: bool,
     since: f64,
     /// The last lap time the frame already held at the line when it had been there longer than
     /// `LAP_TIME_LEAD_MS`: an older lap's, never this one's. `None` when it is fresh enough.
@@ -357,6 +360,7 @@ struct SeenLap {
     current_lap: f64,
     is_valid: bool,
     is_out_lap: bool,
+    is_under_review: bool,
     targets: Option<DashTargets>,
 }
 
@@ -395,7 +399,13 @@ impl LapSummaryWatcher {
             self.context = Some(context);
         }
         let lap = &frame.lap;
-        let seen = SeenLap { current_lap: lap.current_lap, is_valid: lap.is_valid, is_out_lap: lap.is_out_lap, targets: targets.copied() };
+        let seen = SeenLap {
+            current_lap: lap.current_lap,
+            is_valid: lap.is_valid,
+            is_out_lap: lap.is_out_lap,
+            is_under_review: lap.is_under_review,
+            targets: targets.copied(),
+        };
         let prev = self.prev.replace(seen);
         let Some(prev) = prev else {
             self.best = lap.best_lap_time;
@@ -429,6 +439,7 @@ impl LapSummaryWatcher {
                 top_speed: frame.lap.last_lap_top_speed_ms.filter(|speed| *speed > 0.0),
                 targets: prev.targets,
                 report: !prev.is_out_lap,
+                reviewed: prev.is_under_review || lap.is_under_review,
                 since: now,
                 stale: (now - self.lap_time_since > LAP_TIME_LEAD_MS).then_some(lap.last_lap_time),
             });
@@ -437,7 +448,15 @@ impl LapSummaryWatcher {
             self.lap_start_energy = Some(energy);
         }
 
-        let pending = self.pending?;
+        let mut pending = self.pending?;
+        if pending.reviewed {
+            if lap.is_under_review {
+                self.pending = Some(PendingLap { since: now, ..pending });
+                return None;
+            }
+            pending = PendingLap { valid: lap.last_lap_valid, reviewed: false, ..pending };
+            self.pending = Some(pending);
+        }
         let lap_time = lap.last_lap_time;
         // Never a time already matched, nor one the frame held since before the line: after a lap
         // whose time was missed, that is the lap before's, and taking it would leave every review
@@ -791,6 +810,21 @@ pub(crate) mod tests {
         watcher.observe(&at(2.0, 205.0, 76.0, plain), 150.0, None);
         let next = watcher.observe(&at(3.0, 209.0, 72.0, plain), 200.0, None);
         assert!((next.and_then(|s| s.lap_delta).unwrap_or(0.0) + 1.0).abs() < 1e-9, "compared with 210, not the invalid 205");
+    }
+
+    #[test]
+    fn a_lap_that_crosses_the_line_under_review_is_reported_on_the_verdict() {
+        let review = |f: &mut TelemetryFrame| (f.lap.is_valid, f.lap.is_under_review, f.lap.last_lap_valid) = (false, true, false);
+        let verdict = |valid: bool| move |f: &mut TelemetryFrame| (f.lap.is_valid, f.lap.last_lap_valid) = (valid, valid);
+        for valid in [true, false] {
+            let mut watcher = LapSummaryWatcher::default();
+            watcher.observe(&at(2.0, 200.0, 60.0, review), 0.0, None);
+            assert_eq!(watcher.observe(&at(3.0, 200.0, 56.0, review), 100.0, None), None);
+            assert_eq!(watcher.observe(&at(3.0, 205.0, 56.0, review), 300.0, None), None, "timed, still under review");
+            assert_eq!(watcher.observe(&at(3.0, 205.0, 56.0, review), 9000.0, None), None, "a review outlasts the wait for a time");
+            let summary = watcher.observe(&at(3.0, 205.0, 56.0, verdict(valid)), 9100.0, None);
+            assert_eq!(summary.map(|s| (s.lap, s.lap_time, s.valid)), Some((2.0, 205.0, valid)));
+        }
     }
 
     #[test]

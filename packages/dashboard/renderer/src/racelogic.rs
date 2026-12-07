@@ -1,7 +1,6 @@
-// The small state machine behind the RaceLogic-style purpose display. Port of
-// `RaceLogicLapTimerPresenter` in `packages/dashboard/src/raceLogicLapTimer.ts`: it builds a
-// reference truthfully, switches to predictive delta-T, and briefly freezes a completed lap at
-// the lap boundary. Time comes in as epoch milliseconds; nothing here reads a clock.
+// The small state machine behind the RaceLogic-style purpose display: it builds a reference
+// truthfully, switches to predictive delta-T, and briefly freezes a completed lap at the lap
+// boundary. Time comes in as epoch milliseconds; nothing here reads a clock.
 
 use crate::format::{format_lap, to_fixed};
 use crate::model::{LapState, TelemetryFrame};
@@ -42,6 +41,8 @@ fn format_race_logic_delta(delta: f64) -> String {
 #[derive(Clone, Debug, Default)]
 pub struct RaceLogicLapTimerPresenter {
     observed_lap: Option<f64>,
+    /// Whether the lap last seen is an out lap: it has no time of its own to freeze.
+    observed_out_lap: bool,
     result_until: f64,
     result_lap_time: f64,
     result_delta: f64,
@@ -60,12 +61,15 @@ fn lap_status(lap: &LapState, counting: &'static str) -> &'static str {
 impl RaceLogicLapTimerPresenter {
     pub fn present(&mut self, frame: &TelemetryFrame, timestamp_ms: f64) -> RaceLogicLapTimerView {
         let lap = &frame.lap;
-        if self.observed_lap.is_some_and(|observed| lap.current_lap > observed) && lap.last_lap_time > 0.0 {
+        // An out lap ends with the lap before's time still in the frame, or none: never its own.
+        let finished = self.observed_lap.is_some_and(|observed| lap.current_lap > observed) && !self.observed_out_lap;
+        if finished && lap.last_lap_time > 0.0 {
             self.result_lap_time = lap.last_lap_time;
             self.result_delta = if lap.target_lap_time > 0.0 { lap.last_lap_time - lap.target_lap_time } else { 0.0 };
             self.result_until = timestamp_ms + RESULT_DURATION_MS;
         }
         self.observed_lap = Some(lap.current_lap);
+        self.observed_out_lap = lap.is_out_lap;
 
         if self.is_holding(timestamp_ms) {
             let referenced = lap.target_lap_time > 0.0;
@@ -164,6 +168,17 @@ mod tests {
         presenter.present(&frame(1.0, 0.0, 0.0), 0.0);
         assert_eq!(presenter.present(&frame(2.0, 0.0, 0.0), 10.0).mode, RaceLogicLapTimerMode::Rolling, "no lap time published yet");
         assert_eq!(presenter.present(&frame(2.0, 95.0, 0.0), 20.0).mode, RaceLogicLapTimerMode::Rolling, "the time arrived after the boundary frame");
+    }
+
+    #[test]
+    fn an_out_lap_ends_without_freezing_the_lap_befores_time() {
+        let mut presenter = RaceLogicLapTimerPresenter::default();
+        let mut out_lap = frame(4.0, 91.234, 90.0);
+        out_lap.lap.is_out_lap = true;
+        presenter.present(&out_lap, 1000.0);
+        assert_eq!(presenter.present(&frame(5.0, 91.234, 90.0), 2000.0).mode, RaceLogicLapTimerMode::Predictive);
+        assert!(!presenter.is_holding(2000.0));
+        assert_eq!(presenter.present(&frame(6.0, 89.5, 90.0), 3000.0).mode, RaceLogicLapTimerMode::LapResult, "the first timed lap freezes again");
     }
 
     #[test]

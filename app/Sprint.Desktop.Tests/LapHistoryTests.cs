@@ -319,6 +319,29 @@ public sealed class LapHistoryTests
     }
 
     [Fact]
+    public void ALapThatCrossesTheLineUnderReviewIsFiledWithItsVerdict()
+    {
+        foreach (bool forgiven in new[] { true, false })
+        {
+            CollectingLapHistoryStore store = new();
+            LapHistoryRecorder recorder = NewRecorder(store);
+            TelemetryFrame Reviewing(TelemetryFrame frame) => frame with { Lap = frame.Lap with { IsUnderReview = true, LastLapValid = false } };
+
+            recorder.Ingest(At(0, Frame(SessionType.Practice, lap: 1)));
+            recorder.Ingest(At(130, Reviewing(Frame(SessionType.Practice, lap: 1, isValid: false))));
+            recorder.Ingest(At(131, Reviewing(Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0, isValid: false))));
+            // The verdict comes long after the second a lap otherwise waits for its time.
+            recorder.Ingest(At(136, Reviewing(Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0, isValid: false))));
+            Assert.All(store.Sessions, session => Assert.Empty(session.Laps));
+            TelemetryFrame verdict = Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0, isValid: forgiven);
+            recorder.Ingest(At(137, verdict with { Lap = verdict.Lap with { LastLapValid = forgiven } }));
+
+            LapHistoryRecord lap = Assert.Single(Assert.Single(store.Sessions).Laps);
+            Assert.Equal((1, 131.0, forgiven), (lap.LapNumber, lap.LapTimeSeconds, lap.IsValid));
+        }
+    }
+
+    [Fact]
     public void ALapTimeThatReachesScoringAfterTheLineIsStillTheOneFiled()
     {
         CollectingLapHistoryStore store = new();

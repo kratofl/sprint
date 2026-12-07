@@ -548,7 +548,8 @@ public sealed record LapState
 
     /// <summary>
     /// Whether the last completed lap counted: <see cref="IsValid"/> as it stood just before the
-    /// line. True until a lap has been completed.
+    /// line. True until a lap has been completed. A lap that crossed the line under review reads
+    /// false until the review ends, and true then if the game forgave it.
     /// </summary>
     public bool LastLapValid { get; init; } = true;
 
@@ -556,6 +557,9 @@ public sealed record LapState
     /// The game is still judging whether a moment costs the lap (LMU reviews a track-limits breach
     /// for a few seconds and often forgives it). <see cref="IsValid"/> is false meanwhile; the lap
     /// is lost only once the review ends with it still false. False where the game has no review.
+    /// A review still running at the line goes on into the next lap, which LMU holds uncounted
+    /// until it decides: its verdict is the finished lap's too, so whatever files a lap that crossed
+    /// the line under review waits for the review to end and takes <see cref="LastLapValid"/>.
     /// </summary>
     public bool IsUnderReview { get; init; }
 

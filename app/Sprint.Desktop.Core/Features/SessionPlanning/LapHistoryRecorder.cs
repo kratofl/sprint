@@ -155,7 +155,7 @@ public sealed class LapHistoryRecorder
             // the position has already wrapped and the lap timer has reseeded, so this frame's
             // sample belongs to the lap that is starting, not the one that just ended. A
             // crossing still waiting from the lap before never got a time, and is replaced.
-            this._pending = new PendingLap(completed, [.. this._samples], frame.Timestamp, this.TakeMarkers(completed.LapNumber));
+            this._pending = new PendingLap(completed, [.. this._samples], frame.Timestamp, frame.Timestamp, frame.Lap.IsUnderReview, this.TakeMarkers(completed.LapNumber));
         }
 
         // After the crossing: this frame belongs to the lap that is starting.
@@ -408,13 +408,27 @@ public sealed class LapHistoryRecorder
     /// <see cref="CrossingSkew"/> of the line, before or after it. The frame on the crossing
     /// itself can still carry the lap before's time, and filing that would give every lap its
     /// predecessor's time. A crossing that gets no new time in that window was not timed (an
-    /// out lap, say) and is dropped rather than filed under a guess.
+    /// out lap, say) and is dropped rather than filed under a guess. A lap that crossed the line
+    /// under review waits for the verdict, takes its validity from it (LapState.LastLapValid) and
+    /// gets the same window from then on.
     /// </summary>
     private void SettlePendingLap(LapHistorySession session, TelemetryFrame frame)
     {
         if (this._pending is not { } pending)
         {
             return;
+        }
+
+        if (pending.UnderReview)
+        {
+            if (frame.Lap.IsUnderReview)
+            {
+                return;
+            }
+
+            pending.Record.IsValid = frame.Lap.LastLapValid;
+            pending = pending with { UnderReview = false, WaitsFrom = frame.Timestamp };
+            this._pending = pending;
         }
 
         bool timed = this._lapTimeChangedAt is { } changedAt
@@ -426,7 +440,7 @@ public sealed class LapHistoryRecorder
             this._lapTimeChangedAt = null;
             this.FileLap(session, pending, frame.Lap);
         }
-        else if (frame.Timestamp - pending.CrossedAt > CrossingSkew)
+        else if (frame.Timestamp - pending.WaitsFrom > CrossingSkew)
         {
             this._pending = null;
         }
@@ -658,6 +672,10 @@ public sealed class LapHistoryRecorder
     private void InOrder(Action work) =>
         this._writes = this._writes.ContinueWith(_ => work(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
-    /// <summary>A finished lap waiting for its time, with the samples it was driven through and the driver's markers on it.</summary>
-    private sealed record PendingLap(LapHistoryRecord Record, LapTraceSample[] Samples, DateTimeOffset CrossedAt, double[] Markers);
+    /// <summary>
+    /// A finished lap waiting for its time from <c>WaitsFrom</c> (the line, or the verdict of a review
+    /// open at it) and, while <c>UnderReview</c>, for that verdict; with the samples it was driven
+    /// through and the driver's markers on it.
+    /// </summary>
+    private sealed record PendingLap(LapHistoryRecord Record, LapTraceSample[] Samples, DateTimeOffset CrossedAt, DateTimeOffset WaitsFrom, bool UnderReview, double[] Markers);
 }
