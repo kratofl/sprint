@@ -230,7 +230,7 @@ impl Renderer {
         let scene = self.scene.as_ref().ok_or_else(|| RenderError("no scene set".to_owned()))?;
         let frame = model::parse_frame(frame_json)?;
         let view = dash::draws_race_logic_lap_timer(scene).then(|| RaceLogicLapTimerPresenter::default().present(&frame, now_ms));
-        let overlays = Overlays { banner, lap_timer: view.as_ref(), lap_lost: !frame.lap.is_valid };
+        let overlays = Overlays { banner, lap_timer: view.as_ref(), lap_lost: !frame.lap.is_valid && !frame.lap.is_under_review };
         dash::build_display_list(&self.fonts, scene, &frame, overlays, &mut self.ops)?;
         self.raster.draw(&self.fonts, &self.ops, scene.scale);
         Ok(RenderInfo { time_dependent: false })

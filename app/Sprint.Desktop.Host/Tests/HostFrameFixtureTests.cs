@@ -133,6 +133,8 @@ public sealed class HostFrameFixtureTests
             ClassBestLapTime = 102.5,
             IsValid = false,
             LastLapValid = false,
+            IsUnderReview = true,
+            IsOutLap = true,
             TrackPosition = 0.4375f,
             LastFiveLapsAverage = 104.5,
             LastTenLapsAverage = 104.75,

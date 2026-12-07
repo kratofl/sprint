@@ -244,7 +244,6 @@ export function SessionPlannerView({
                 <Download /> Import results
               </button>
             )}
-            <span className="command-spacer" />
             <button type="button" className="button subtle" onClick={() => setSettingsOpen(true)}>
               <Settings /> Planner settings
             </button>

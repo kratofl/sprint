@@ -561,8 +561,8 @@ impl FlagKind {
     }
 }
 
-/// LMU's eight dent places (`Damage::dents`), clockwise from the front as the damage widget reads them.
-const DENT_PLACES: [&str; 8] = ["FRONT", "FRONT RIGHT", "RIGHT", "REAR RIGHT", "REAR", "REAR LEFT", "LEFT", "FRONT LEFT"];
+/// LMU's eight dent places (`Damage::dents`), from the front round the left as the damage widget reads them.
+const DENT_PLACES: [&str; 8] = ["FRONT", "FRONT LEFT", "LEFT", "REAR LEFT", "REAR", "REAR RIGHT", "RIGHT", "FRONT RIGHT"];
 
 /// The four wheels in the frame's tyre order.
 const WHEEL_PLACES: [&str; 4] = ["FRONT LEFT", "FRONT RIGHT", "REAR LEFT", "REAR RIGHT"];
@@ -663,9 +663,10 @@ impl Readings {
 /// Whether the lap being driven was lost on track: it counted on track earlier on this lap
 /// (`same_lap`, the last reading when it is of this lap) and stopped counting there; lost until it
 /// counts again. A lap that never counted on track (an out lap, which the game counts in the pit
-/// lane only to drop it there) is never lost: there was nothing to lose.
+/// lane only to drop it there) is never lost: there was nothing to lose. Nor is one the game is
+/// still reviewing (`is_under_review`): it is lost once the verdict comes, or counts again.
 fn lap_lost(frame: &TelemetryFrame, same_lap: Option<&Readings>) -> bool {
-    !frame.lap.is_valid && same_lap.is_some_and(|p| p.lap_lost || (on_track(frame) && p.lap_counted))
+    !frame.lap.is_valid && !frame.lap.is_under_review && same_lap.is_some_and(|p| p.lap_lost || (on_track(frame) && p.lap_counted))
 }
 
 /// Driving and out of the pit lane.
@@ -1445,6 +1446,26 @@ mod tests {
     }
 
     #[test]
+    fn a_lap_under_review_is_lost_only_on_the_verdict() {
+        let l = one(json!({ "type": "lap_invalid" }));
+        let lap = |valid: bool, review: bool| {
+            driving(|f| {
+                (f.lap.current_lap, f.lap.is_valid, f.lap.is_under_review, f.car.in_pit_lane) = (3.0, valid, review, Some(false));
+            })
+        };
+        let mut tracker = DashAlertTracker::default();
+        tracker.evaluate(&l, &lap(true, false), &P, None, Units::Metric);
+        assert_eq!(tracker.evaluate(&l, &lap(false, true), &P, None, Units::Metric), None, "reviewing");
+        assert!(!tracker.lap_lost());
+        tracker.evaluate(&l, &lap(true, false), &P, None, Units::Metric);
+        assert!(!tracker.lap_lost(), "forgiven");
+        tracker.evaluate(&l, &lap(false, true), &P, None, Units::Metric);
+        let banner = popup(tracker.evaluate(&l, &lap(false, false), &P, None, Units::Metric));
+        assert_eq!((banner.title.as_str(), banner.value.as_str()), ("LAP", "INVALID"), "the verdict");
+        assert!(tracker.lap_lost());
+    }
+
+    #[test]
     fn damage_names_the_worst_new_dent_and_a_part_coming_off() {
         let l = one(json!({ "type": "damage" }));
         let hit = |dents: [f64; 8], detached: bool| {
@@ -1454,9 +1475,9 @@ mod tests {
         };
         let mut tracker = DashAlertTracker::default();
         tracker.evaluate(&l, &hit([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], false), &P, None, Units::Metric);
-        let light = popup(tracker.evaluate(&l, &hit([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], false), &P, None, Units::Metric));
+        let light = popup(tracker.evaluate(&l, &hit([1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], false), &P, None, Units::Metric));
         assert_eq!((light.value.as_str(), light.detail.as_deref(), light.color), ("FRONT LEFT", Some("LIGHT"), P.warning));
-        let heavy = popup(tracker.evaluate(&l, &hit([1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0, 1.0], true), &P, None, Units::Metric));
+        let heavy = popup(tracker.evaluate(&l, &hit([1.0, 1.0, 0.0, 0.0, 2.0, 0.0, 1.0, 0.0], true), &P, None, Units::Metric));
         assert_eq!((heavy.value.as_str(), heavy.detail.as_deref(), heavy.color), ("REAR", Some("HEAVY · PART OFF"), P.critical));
         tracker.acknowledge();
         assert_eq!(tracker.evaluate(&l, &hit([0.0; 8], false), &P, None, Units::Metric), None, "a repaired car is no damage");

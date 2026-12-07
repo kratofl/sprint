@@ -101,6 +101,7 @@ fn every_field_of_the_hosts_frame_reaches_the_model() {
             class_best_lap: Some(102.5),
             is_valid: false,
             last_lap_valid: false,
+            is_under_review: true,
             track_position: 0.4375,
             last_five_laps_average: Some(104.5),
             last_ten_laps_average: Some(104.75),
@@ -112,7 +113,7 @@ fn every_field_of_the_hosts_frame_reaches_the_model() {
             sector1_time: 0.0,
             sector2_time: 0.0,
             is_in_lap: false,
-            is_out_lap: false,
+            is_out_lap: true,
         },
         flags: Flags { yellow: true, double_yellow: true, red: true, safety_car: true, vsc: true, checkered: true },
         electronics: Electronics {

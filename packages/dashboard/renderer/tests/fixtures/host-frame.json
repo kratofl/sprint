@@ -212,6 +212,8 @@
     "classBestLapTime": 102.5,
     "isValid": false,
     "lastLapValid": false,
+    "isUnderReview": true,
+    "isOutLap": true,
     "trackPosition": 0.4375,
     "lastFiveLapsAverage": 104.5,
     "lastTenLapsAverage": 104.75,

@@ -561,6 +561,9 @@ pub struct LapState {
     pub is_valid: bool,
     /// Whether the last completed lap counted; true until one has been completed.
     pub last_lap_valid: bool,
+    /// The game is still judging whether a breach costs the lap (`is_valid` is false meanwhile);
+    /// the lap is lost only once the review ends with it still invalid.
+    pub is_under_review: bool,
     pub track_position: f64,
     /// The average of the driver's last five and last ten valid laps, the all-time best at this
     /// track in this car, and what a pit stop costs, seconds (the host works them out); `None`
@@ -598,6 +601,7 @@ impl Default for LapState {
             is_out_lap: false,
             is_valid: true,
             last_lap_valid: true,
+            is_under_review: false,
             track_position: 0.0,
             last_five_laps_average: None,
             last_ten_laps_average: None,
@@ -754,9 +758,10 @@ pub struct TelemetryFrame {
 }
 
 /// What has happened to the car's body: dent severity (0 none, 1 some, 2 more) at eight places in
-/// LMU's `mDentSeverity` order, as the pit wall reads it: clockwise from the front. A straight hit
-/// into a wall dents place 0 alone in every recording, a spin backwards into one place 4; which way
-/// round is still assumed.
+/// LMU's `mDentSeverity` order, as the pit wall reads it: from the front round the left side, then
+/// the rear and the right (counter-clockwise seen from above). LMU documents no order: a straight
+/// hit into a wall dents place 0 alone, and of two hard front-corner hits at Imola (2026-12-06) the
+/// one that threw the car left dented place 7 and the one that threw it right place 1.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Damage {
     pub dents: [f64; 8],
@@ -1004,9 +1009,10 @@ fn narrow_lap(f: Fields) -> LapState {
         session_best_lap: f.opt_num("sessionBestLapTime"),
         class_best_lap: f.opt_num("classBestLapTime"),
         is_in_lap: false,
-        is_out_lap: false,
+        is_out_lap: f.flag("isOutLap", false),
         is_valid: f.flag("isValid", true),
         last_lap_valid: f.flag("lastLapValid", true),
+        is_under_review: f.flag("isUnderReview", false),
         track_position: f.num("trackPosition", 0.0),
         last_five_laps_average: f.opt_num("lastFiveLapsAverage"),
         last_ten_laps_average: f.opt_num("lastTenLapsAverage"),

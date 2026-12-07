@@ -22,9 +22,10 @@ export const ticksIn = (range: { min: number; max: number }, step: number): numb
 }
 
 /**
- * The eight dent zones round the car, in LMU's `mDentSeverity` order: clockwise from the front: a straight hit into a wall dents place 0 alone in every recording, a spin backwards into one place 4; which way round is still assumed.
+ * The eight dent zones round the car, in LMU's `mDentSeverity` order: from the front round the
+ * left side (how that was worked out: `Damage` in packages/dashboard/renderer/src/model.rs).
  */
-export const DENT_ZONES = ['front', 'frontRight', 'right', 'rearRight', 'rear', 'rearLeft', 'left', 'frontLeft'] as const
+export const DENT_ZONES = ['front', 'frontLeft', 'left', 'rearLeft', 'rear', 'rearRight', 'right', 'frontRight'] as const
 export type DentZone = (typeof DENT_ZONES)[number]
 
 export type DamageRow = { label: string; severity: 0 | 1 | 2; word: string }

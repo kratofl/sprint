@@ -94,6 +94,7 @@ public sealed class DeltaTracker
     private int _lapNumber;
     private double _prevPos;     // previous frame's track position (line-crossing detection)
     private double _lastDelta;   // last computed delta, held through a region desync at the line
+    private bool _outLap;        // the lap began in the pit lane or the garage (LapState.IsOutLap)
 
     // A lap finished at the line that counted, waiting for the game's time for it.
     private PendingLap? _pending;
@@ -106,9 +107,10 @@ public sealed class DeltaTracker
     private bool _inCar;
 
     /// <summary>
-    /// Return <paramref name="frame"/> with computed <see cref="LapState.Delta"/> and
-    /// <see cref="LapState.TargetLapTime"/> when a reference lap exists and the car is
-    /// on track; otherwise return it unchanged. Never mutates the input.
+    /// Return <paramref name="frame"/> with <see cref="LapState.IsOutLap"/> while in the car, and
+    /// with computed <see cref="LapState.Delta"/> and <see cref="LapState.TargetLapTime"/> when a
+    /// reference lap exists (the delta 0 on an out lap, which has no time to compare); out of the
+    /// car it is returned unchanged. Never mutates the input.
     /// </summary>
     public TelemetryFrame Augment(TelemetryFrame frame)
     {
@@ -165,16 +167,19 @@ public sealed class DeltaTracker
         bool posWrapped = this._haveLap && pos + WrapJumpThreshold < this._prevPos;
         bool lineSkew = this._haveLap && lapAdvanced != posWrapped;
 
+        // A lap that begins in the pits (leaving the garage, or crossing the line in the pit
+        // lane) is an out lap: its time includes the pit lane, so its delta would mean nothing.
+        bool inPits = frame.Car.InPitLane == true || frame.Car.InGarage == true;
         if (!this._haveLap)
         {
-            this.BeginLap(lap.CurrentLap);
+            this.BeginLap(lap.CurrentLap, inPits);
         }
         else if (lapAdvanced)
         {
             // Lap boundary: finish the just-completed lap BEFORE recording the new
             // lap's first sample (CurrentLapTime is already reseeded on this frame).
             this._pending = this.FinishedLap(lap.LastLapValid, frame.Timestamp);
-            this.BeginLap(lap.CurrentLap);
+            this.BeginLap(lap.CurrentLap, inPits);
         }
 
         this.SettlePendingLap(frame);
@@ -199,21 +204,26 @@ public sealed class DeltaTracker
         (double Pos, double Time)[]? reference = planWins ? this._planReference : this._reference;
         if (reference is null)
         {
-            return frame; // nothing to compare against yet
+            return frame with { Lap = lap with { IsOutLap = this._outLap } }; // nothing to compare against yet
         }
 
         double referenceTotal = planWins ? this._planReferenceTotal : this._referenceTotal;
 
         // Hold the last delta through the 1–2 frame line desync rather than emitting a
-        // ~full-lap spike; otherwise compute the position-relative gap.
-        if (!lineSkew)
+        // ~full-lap spike; otherwise compute the position-relative gap. An out lap has none,
+        // and leaves none to hold into the first timed lap.
+        if (this._outLap)
+        {
+            this._lastDelta = 0;
+        }
+        else if (!lineSkew)
         {
             this._lastDelta = Sanitize(NonNegative(lap.CurrentLapTime) - ReferenceTimeAt(reference, referenceTotal, pos));
         }
 
         return frame with
         {
-            Lap = lap with { Delta = this._lastDelta, TargetLapTime = referenceTotal }
+            Lap = lap with { Delta = this._lastDelta, TargetLapTime = referenceTotal, IsOutLap = this._outLap }
         };
     }
 
@@ -281,10 +291,11 @@ public sealed class DeltaTracker
         this._planReferenceTotal = reference.LapTimeSeconds;
     }
 
-    private void BeginLap(int lapNumber)
+    private void BeginLap(int lapNumber, bool outLap)
     {
         this._haveLap = true;
         this._lapNumber = lapNumber;
+        this._outLap = outLap;
         this._current.Clear();
     }
 

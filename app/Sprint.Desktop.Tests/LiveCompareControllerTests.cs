@@ -159,6 +159,20 @@ public sealed class LiveCompareControllerTests
     }
 
     [Fact]
+    public void AnOutLapHasNoDeltaUntilTheFirstTimedLap()
+    {
+        LiveCompareController controller = Loaded();
+        TelemetryFrame outLap = Frame(position: 0.5, lapTime: 130);
+        controller.Ingest(outLap with { Lap = outLap.Lap with { IsOutLap = true } });
+
+        Assert.Null(controller.Delta());
+        Assert.Null(controller.Snapshot()!.DeltaSeconds);
+
+        controller.Ingest(Frame(position: 0.01, lap: 2, lapTime: 0.5));
+        Assert.NotNull(controller.Delta());
+    }
+
+    [Fact]
     public void TheDeltaIsReadFromTheTargetsOwnElapsedTimeChannel()
     {
         // The target lap is linear to 100 s, so at half distance it had taken 50 s. The driver

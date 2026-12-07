@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { Check, ChevronRight, Crosshair, FolderOpen, GitCompareArrows, Move, Play, Route, Square, X } from 'lucide-react'
+import { Check, ChevronRight, Crosshair, FolderOpen, GitCompareArrows, Move, Play, Route, Settings, Square, X } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
+import { ContentDialog } from '../shell/ContentDialog'
 import { PageHeader } from '../shell/PageHeader'
 import { SkeletonBar, SkeletonListCard, SkeletonPage } from '../shell/Skeleton'
 import { usePageUp } from '../shell/pageUp'
@@ -10,7 +11,7 @@ import { CarName, TrackName } from './CarBadges'
 import type { CorpusLap, LapFileNotice } from './AnalysisDomain'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import { useLapFileImport } from './LapImportDialog'
-import { ListRow, SettingsList } from './SettingsLayout'
+import { ListRow } from './SettingsLayout'
 import {
   HUD_METERS_AHEAD,
   HUD_METERS_BEHIND,
@@ -38,17 +39,18 @@ type Send = (command: SprintCommand) => Promise<void>
 
 /**
  * On track: training against an older lap, yours or a friend's (docs/internals/live-compare.md).
- * Three pages: the list (the lap being chased, the laps on this track in this car and the HUD's range), one lap opened from
+ * Three pages: the list (the lap being chased and the laps on this track in this car; the HUD's settings behind the toolbar), one lap opened from
  * them (Chase this lap is picked there), and two laps compared (OnTrackPages.tsx). The HUD itself is never drawn here: Arrange HUD puts its windows up
  * on the monitor, unlocked, where they are moved, sized, added and removed; Start training puts
  * them up click-through. All of it is host state (`state.compare`); this view renders it and
- * sends `compare.*`. Which page is open is the only local state.
+ * sends `compare.*`. Which page is open and whether the HUD settings are open is the only local state.
  */
 export function OnTrackView({ runtime, send }: { runtime: RuntimeState; send: Send }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<LapFileNotice | null>(null)
   const lapFileImport = useLapFileImport(setNotice)
   const [opened, setOpened] = useState<OnTrackPage>(LIST_PAGE)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const compare: CompareState | null = runtime.kind === 'ready' ? parseCompareState(runtime.sprint) : null
   const page = compare ? resolvePage(compare, opened) : LIST_PAGE
   usePageUp(page.kind === 'list' ? null : 'All laps', () => setOpened(LIST_PAGE))
@@ -112,6 +114,9 @@ export function OnTrackView({ runtime, send }: { runtime: RuntimeState; send: Se
               onClick={() => void run(buildHudToggle())}
             >
               {compare.hudOpen ? <Square /> : <Play />} {compare.hudOpen ? 'Stop training' : 'Start training'}
+            </button>
+            <button type="button" className="button subtle" onClick={() => setSettingsOpen(true)}>
+              <Settings /> HUD settings
             </button>
           </>
         )}
@@ -195,8 +200,10 @@ export function OnTrackView({ runtime, send }: { runtime: RuntimeState; send: Se
         <>
           <ChasingCard compare={compare} onCourse={(course) => void run(buildSelectCourse(course))} />
           <LapsCard compare={compare} onOpen={(open) => setOpened({ kind: 'lap', lap: lapKeyOf(open) })} onImport={lapFileImport.open} />
-          <HudRange compare={compare} onRange={(behind, ahead) => void run(buildHudRange(behind, ahead))} />
         </>
+      )}
+      {settingsOpen && (
+        <HudSettingsDialog compare={compare} onRange={(behind, ahead) => void run(buildHudRange(behind, ahead))} onClose={() => setSettingsOpen(false)} />
       )}
       {lapFileImport.dialog}
     </div>
@@ -367,35 +374,48 @@ function LapsCard({ compare, onOpen, onImport }: { compare: CompareState; onOpen
 }
 
 /**
- * How much track each HUD chart shows around the car. A change reaches the HUD from its next
- * frame, while training too; the presets stay inside the host's limits.
+ * The HUD's settings, behind the button in the toolbar as the planner's are: how much track each
+ * HUD chart shows around the car. A change applies at once and reaches the HUD from its next
+ * frame, while training too, so the dialog only closes; the presets stay inside the host's limits.
  */
-function HudRange({ compare, onRange }: { compare: CompareState; onRange: (metersBehind: number, metersAhead: number) => void }) {
+function HudSettingsDialog({ compare, onRange, onClose }: { compare: CompareState; onRange: (metersBehind: number, metersAhead: number) => void; onClose: () => void }) {
   return (
-    <SettingsList title="HUD">
-      <ListRow id="ontrack-hud-ahead" label="Track ahead of the car" detail="How early the target’s next braking zone slides into view.">
-        {(labels) => (
-          <select {...labels} value={compare.metersAhead} onChange={(event) => onRange(compare.metersBehind, Number(event.target.value))}>
-            {presetChoices(HUD_METERS_AHEAD, compare.metersAhead).map((meters) => (
-              <option key={meters} value={meters}>
-                {formatRange(meters)}
-              </option>
-            ))}
-          </select>
-        )}
-      </ListRow>
-      <ListRow id="ontrack-hud-behind" label="Track behind the car" detail="How much of the stretch you just drove stays in view.">
-        {(labels) => (
-          <select {...labels} value={compare.metersBehind} onChange={(event) => onRange(Number(event.target.value), compare.metersAhead)}>
-            {presetChoices(HUD_METERS_BEHIND, compare.metersBehind).map((meters) => (
-              <option key={meters} value={meters}>
-                {formatRange(meters)}
-              </option>
-            ))}
-          </select>
-        )}
-      </ListRow>
-    </SettingsList>
+    <ContentDialog
+      title="HUD settings"
+      className="ontrack-settings-dialog"
+      closeOnSmokeClick
+      onCancel={onClose}
+      footer={
+        <button type="button" className="button" onClick={onClose} autoFocus>
+          Close
+        </button>
+      }
+    >
+      <div className="ontrack-settings">
+        <ListRow id="ontrack-hud-ahead" label="Track ahead of the car" detail="How early the target’s next braking zone slides into view.">
+          {(labels) => (
+            <select {...labels} value={compare.metersAhead} onChange={(event) => onRange(compare.metersBehind, Number(event.target.value))}>
+              {presetChoices(HUD_METERS_AHEAD, compare.metersAhead).map((meters) => (
+                <option key={meters} value={meters}>
+                  {formatRange(meters)}
+                </option>
+              ))}
+            </select>
+          )}
+        </ListRow>
+        <ListRow id="ontrack-hud-behind" label="Track behind the car" detail="How much of the stretch you just drove stays in view.">
+          {(labels) => (
+            <select {...labels} value={compare.metersBehind} onChange={(event) => onRange(Number(event.target.value), compare.metersAhead)}>
+              {presetChoices(HUD_METERS_BEHIND, compare.metersBehind).map((meters) => (
+                <option key={meters} value={meters}>
+                  {formatRange(meters)}
+                </option>
+              ))}
+            </select>
+          )}
+        </ListRow>
+      </div>
+    </ContentDialog>
   )
 }
 

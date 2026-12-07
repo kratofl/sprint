@@ -115,6 +115,7 @@ function baseFrame(): TelemetryFrame {
       isOutLap: false,
       isValid: true,
       lastLapValid: true,
+      isUnderReview: false,
       trackPosition: 0.46,
       lastFiveLapsAverage: 104.236,
       lastTenLapsAverage: 104.518,

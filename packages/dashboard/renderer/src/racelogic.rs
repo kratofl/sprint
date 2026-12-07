@@ -4,7 +4,7 @@
 // the lap boundary. Time comes in as epoch milliseconds; nothing here reads a clock.
 
 use crate::format::{format_lap, to_fixed};
-use crate::model::TelemetryFrame;
+use crate::model::{LapState, TelemetryFrame};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RaceLogicLapTimerMode {
@@ -47,6 +47,16 @@ pub struct RaceLogicLapTimerPresenter {
     result_delta: f64,
 }
 
+/// The status line for the lap being driven: `counting` while it counts, LAP REVIEW while the
+/// game judges a breach, INVALID LAP once it is lost.
+fn lap_status(lap: &LapState, counting: &'static str) -> &'static str {
+    match (lap.is_valid, lap.is_under_review) {
+        (true, _) => counting,
+        (false, true) => "LAP REVIEW",
+        (false, false) => "INVALID LAP",
+    }
+}
+
 impl RaceLogicLapTimerPresenter {
     pub fn present(&mut self, frame: &TelemetryFrame, timestamp_ms: f64) -> RaceLogicLapTimerView {
         let lap = &frame.lap;
@@ -68,11 +78,12 @@ impl RaceLogicLapTimerPresenter {
             };
         }
 
-        if lap.target_lap_time <= 0.0 {
+        // An out lap has nothing to predict: it rolls like a lap with no reference.
+        if lap.target_lap_time <= 0.0 || lap.is_out_lap {
             return RaceLogicLapTimerView {
                 mode: RaceLogicLapTimerMode::Rolling,
                 primary: format_lap(lap.current_lap_time),
-                status: if lap.is_valid { "BUILDING REFERENCE" } else { "INVALID LAP" }.to_owned(),
+                status: if lap.is_out_lap { "OUT LAP" } else { lap_status(lap, "BUILDING REFERENCE") }.to_owned(),
                 delta: 0.0,
                 show_delta_bar: false,
             };
@@ -81,7 +92,7 @@ impl RaceLogicLapTimerPresenter {
         RaceLogicLapTimerView {
             mode: RaceLogicLapTimerMode::Predictive,
             primary: format_race_logic_delta(lap.delta),
-            status: if lap.is_valid { "PREDICTIVE" } else { "INVALID LAP" }.to_owned(),
+            status: lap_status(lap, "PREDICTIVE").to_owned(),
             delta: lap.delta,
             show_delta_bar: true,
         }
@@ -119,6 +130,12 @@ mod tests {
         invalid.lap.is_valid = false;
         let predictive = presenter.present(&invalid, 10.0);
         assert_eq!((predictive.mode, predictive.primary.as_str(), predictive.status.as_str()), (RaceLogicLapTimerMode::Predictive, "-0.25", "INVALID LAP"));
+        invalid.lap.is_under_review = true;
+        assert_eq!(presenter.present(&invalid, 10.0).status, "LAP REVIEW");
+        let mut out_lap = frame(1.0, 0.0, 90.0);
+        out_lap.lap.is_out_lap = true;
+        let rolling = presenter.present(&out_lap, 10.0);
+        assert_eq!((rolling.mode, rolling.status.as_str()), (RaceLogicLapTimerMode::Rolling, "OUT LAP"));
         assert!(predictive.show_delta_bar);
     }
 

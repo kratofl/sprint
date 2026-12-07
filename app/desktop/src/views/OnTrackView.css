@@ -448,3 +448,9 @@
     flex-wrap: wrap;
   }
 }
+
+/* The HUD's settings (the toolbar's HUD settings): grouped-list rows, flush with the dialog's
+   title, as the planner's are. */
+.ontrack-settings .settings-list-row {
+  padding-inline: 0;
+}

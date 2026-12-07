@@ -119,6 +119,7 @@ export interface LapState {
   isOutLap: boolean
   isValid: boolean
   lastLapValid: boolean // whether the last completed lap counted; true until one has been
+  isUnderReview: boolean // the game still judging a breach (isValid false meanwhile)
   trackPosition: number
   // From the player's own laps, seconds; null until known.
   lastFiveLapsAverage: number | null // average of the last five valid laps this session
