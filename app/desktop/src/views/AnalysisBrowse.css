@@ -11,9 +11,10 @@
 }
 
 /* Under the tool row (ListTools) the panes run the sheet's full width, as Setups' do: the car pane
-   edged on its right, the picked car's circuits beside it. */
+   edged on its right, the picked car's circuits beside it. The pane lines up with the tool row: it
+   ends where the search field ends and its content starts where the field starts (20px in). */
 .analysis-page > .browse {
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   gap: 0;
   margin-inline: -20px;
 }
@@ -49,11 +50,19 @@
 }
 
 .analysis-page .browse-game {
-  padding: 12px 12px 6px;
+  padding: 12px 12px 6px 20px;
 }
 
 .analysis-page .browse-caption {
-  padding-left: 12px;
+  padding-left: 20px;
+}
+
+.analysis-page .browse-pane-head {
+  padding-left: 20px;
+}
+
+.analysis-page .browse-class-cars {
+  margin-left: 26px;
 }
 
 .analysis-page .browse-detail {

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Dev orchestration: compile the Electron main/preload sources, start Vite,
-// then launch Electron pointed at the Vite dev server. Everything this script
+// Dev orchestration: compile the Electron main/preload sources, build the native
+// host, start Vite, then launch Electron pointed at the Vite dev server. Everything this script
 // spawns is tracked by PID and torn down on exit, together with its own
 // children (e.g. the dotnet native host Electron starts) -- never killed by name.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -27,13 +27,33 @@ function stopChildren() {
 // and a background group that touches the terminal's stdin is stopped (SIGTTIN).
 const childStdio = ['ignore', 'inherit', 'inherit']
 
-function runToCompletion(scriptPath, args) {
+function runToCompletion(command, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(nodeBin, [scriptPath, ...args], { ...treeSpawnOptions, cwd: desktopRoot, stdio: childStdio })
+    const child = spawn(command, args, { ...treeSpawnOptions, cwd: desktopRoot, stdio: childStdio })
     children.push(child)
     child.once('error', reject)
-    child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${scriptPath} exited with code ${code}`))))
+    child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${[command, ...args].join(' ')} exited with code ${code}`))))
   })
+}
+
+const X86_DOTNET = 'C:\\Program Files (x86)\\dotnet\\dotnet.exe'
+
+/** The dotnet with an SDK, picked the way Electron picks it (`resolveDotnetCommand` in electron/main.ts). */
+function dotnetCommand() {
+  if (process.env.SPRINT_DOTNET_EXE) return process.env.SPRINT_DOTNET_EXE
+  const probe = spawnSync('dotnet', ['--list-sdks'], { windowsHide: true, encoding: 'utf8' })
+  if (probe.status === 0 && probe.stdout.trim().length > 0) return 'dotnet'
+  return process.platform === 'win32' && existsSync(X86_DOTNET) ? X86_DOTNET : 'dotnet'
+}
+
+/**
+ * Builds the host before Electron starts it. Electron's `dotnet run` gives the host 30 seconds to
+ * report ready, and a rebuild after a contract change can take longer than that on a busy machine,
+ * which left the app without a host. Built here, Electron's run only finds it up to date.
+ */
+function buildHost() {
+  const project = path.resolve(desktopRoot, '..', 'Sprint.Desktop.Host', 'Sprint.Desktop.Host.csproj')
+  return runToCompletion(dotnetCommand(), ['build', project, '-nodeReuse:false', '-v:q', '-nologo'])
 }
 
 /**
@@ -107,7 +127,10 @@ function waitForViteUrl(vite) {
 }
 
 async function main() {
-  await runToCompletion(path.join(desktopRoot, 'node_modules', 'typescript', 'bin', 'tsc'), ['-p', 'electron/tsconfig.json'])
+  await runToCompletion(nodeBin, [path.join(desktopRoot, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'electron/tsconfig.json'])
+  await buildHost()
+  // Ctrl+C during the build: teardown already ran.
+  if (cleanup) return
 
   const vite = spawn(nodeBin, [path.join(desktopRoot, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1'], {
     ...treeSpawnOptions,

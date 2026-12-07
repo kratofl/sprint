@@ -215,9 +215,10 @@ export function parseHostFrame(value: unknown): TelemetryFrame | null {
       sessionBestLapTime: numOrNull(lap.sessionBestLapTime),
       classBestLapTime: numOrNull(lap.classBestLapTime),
       isInLap: false,
-      isOutLap: false,
+      isOutLap: bool(lap.isOutLap, false),
       isValid: bool(lap.isValid, true),
       lastLapValid: bool(lap.lastLapValid, true),
+      isUnderReview: bool(lap.isUnderReview, false),
       trackPosition: num(lap.trackPosition),
       lastFiveLapsAverage: numOrNull(lap.lastFiveLapsAverage),
       lastTenLapsAverage: numOrNull(lap.lastTenLapsAverage),
@@ -343,7 +344,7 @@ export interface HostTelemetryFrame {
     currentLap: number; currentLapTime: number; lastLapTime: number; bestLapTime: number; targetLapTime: number; delta: number; sector: number
     lastLapSectorsSeconds: number[]; currentLapSectorsSeconds: number[]; personalBestSectorsSeconds: (number | null)[]
     sessionBestSectorsSeconds: (number | null)[]; classBestSectorsSeconds: (number | null)[]; sessionBestLapTime: number | null; classBestLapTime: number | null
-    isValid: boolean; lastLapValid: boolean; trackPosition: number
+    isOutLap: boolean; isValid: boolean; lastLapValid: boolean; isUnderReview: boolean; trackPosition: number
     lastFiveLapsAverage: number | null; lastTenLapsAverage: number | null; allTimeBestLapTime: number | null; pitLossSeconds: number | null
     lastLapTopSpeedMetersPerSecond: number | null
   }
@@ -451,8 +452,10 @@ export function toHostFrame(frame: TelemetryFrame): HostTelemetryFrame {
       classBestSectorsSeconds: lap.classBestSectorsSeconds,
       sessionBestLapTime: lap.sessionBestLapTime,
       classBestLapTime: lap.classBestLapTime,
+      isOutLap: lap.isOutLap,
       isValid: lap.isValid,
       lastLapValid: lap.lastLapValid,
+      isUnderReview: lap.isUnderReview,
       trackPosition: lap.trackPosition,
       lastFiveLapsAverage: lap.lastFiveLapsAverage,
       lastTenLapsAverage: lap.lastTenLapsAverage,

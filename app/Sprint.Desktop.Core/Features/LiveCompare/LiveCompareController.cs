@@ -49,6 +49,7 @@ public sealed class LiveCompareController
     private int _sampledLap = -1;
     private double _position;
     private double _currentLapTime;
+    private bool _outLap; // the lap began in the pits (LapState.IsOutLap): it has no delta
 
     // The lap number (telemetry) and the position (scoring) cross the line a few frames apart.
     // Until both have, the lap time and the position describe different laps and the delta reads
@@ -130,6 +131,7 @@ public sealed class LiveCompareController
                 return;
             }
 
+            this._outLap = frame.Lap.IsOutLap;
             bool tracking = this._sampledLap >= 0;
             bool lapTicked = tracking && frame.Lap.CurrentLap == this._sampledLap + 1;
             if (frame.Lap.CurrentLap != this._sampledLap)
@@ -260,6 +262,11 @@ public sealed class LiveCompareController
 
     private double? DeltaLocked()
     {
+        if (this._outLap)
+        {
+            return this._heldDelta = null;
+        }
+
         if (this._awaitingWrap || this._awaitingLap)
         {
             return this._heldDelta;
@@ -283,6 +290,7 @@ public sealed class LiveCompareController
         this._awaitingWrap = false;
         this._awaitingLap = false;
         this._heldDelta = null;
+        this._outLap = false;
     }
 
     private double TrackLength() =>

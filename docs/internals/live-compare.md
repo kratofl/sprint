@@ -84,7 +84,7 @@ been driven against a real game.
 - Electron polls `/api/compare/frame` (~20 Hz) only while the HUD is open and sends each window its own
   panel, and only when it changed — a car standing still costs no repaint.
 - A rolling distance window around the car, 200 m behind / 600 m ahead by default; the driver picks
-  both on the On track page (`compare.range`, limits in `LiveCompareSettings.IsRange`) and the HUD
+  both in On track's HUD settings (`compare.range`, limits in `LiveCompareSettings.IsRange`) and the HUD
   draws the new range from its next frame. It needs no corner detection. Your own line stops at the
   car; the target extends ahead.
 - `LiveCompareController` keeps its own sample buffer rather than reading the recorder's: "comparing"

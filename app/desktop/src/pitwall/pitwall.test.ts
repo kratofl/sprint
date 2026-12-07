@@ -333,7 +333,7 @@ test('stints are the planner’s, laid over the race’s laps', () => {
 })
 
 test('damage words and the pressure range', () => {
-  const damage = { dents: [1, 2, 0, 0, 0, 0, 1, 0], lastImpact: null, overheating: true, detachedParts: false }
+  const damage = { dents: [1, 0, 1, 0, 0, 0, 0, 2], lastImpact: null, overheating: true, detachedParts: false }
   assert.deepEqual(damageRows(damage).map((row) => `${row.label}: ${row.word}`), ['Front bodywork: Heavy damage', 'Left side: Light damage', 'Right side: OK', 'Rear bodywork: OK', 'Parts: All on', 'Engine: Overheating'])
   assert.equal(worstZone(damage), 'frontRight')
   assert.deepEqual(pressureRange([{ lap: 26, fl: 163, fr: 164, rl: 162, rr: 163 }]), { min: 160, max: 174 })

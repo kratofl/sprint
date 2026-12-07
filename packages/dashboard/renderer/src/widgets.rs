@@ -94,7 +94,8 @@ fn filled(title: &'static str, fill: Option<Rgba>) -> WidgetChrome {
 
 /// The frame a widget wears this frame: its title, knob color and any condition fill. `units`
 /// names the speed widget's unit, its title; Lift & coast lights above `lift_point`; Current lap
-/// goes red while the lap is `lap_lost` (`DashAlertTracker::lap_lost`).
+/// goes red while the lap is `lap_lost` (`DashAlertTracker::lap_lost`), and the warning colour
+/// while the game reviews a breach on it.
 pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &DashPaletteColors, units: Units, lift_point: f64, lap_lost: bool) -> WidgetChrome {
     let e = &frame.electronics;
     match widget.widget_type.as_str() {
@@ -102,6 +103,8 @@ pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &Dash
         // A lap lost on track: the whole frame red, the time still running (the driver's call,
         // 2026-12-05). An out lap, which never counted, stays as it is.
         "current_lap" if lap_lost => filled("INVALID", Some(palette.critical)),
+        // The game still judging a breach (the driver's call, 2026-12-06): no banner until the verdict.
+        "current_lap" if frame.lap.is_under_review => filled("REVIEW", Some(palette.warning)),
         "current_lap" => framed("CURRENT"),
         "last_lap" => framed("LAST"),
         "best_lap" => framed("BEST"),
@@ -281,13 +284,14 @@ fn motor_fill(f: &TelemetryFrame, palette: &DashPaletteColors) -> Option<Rgba> {
 }
 
 /// The delta to the target lap: green while gaining, red while losing, white level; "NO TARGET"
-/// without one.
+/// without one, and "OUT LAP" on a lap begun in the pits, which has no time to compare.
 fn delta(b: &mut Builder, w: &WidgetContext) {
     let lap = &w.frame.lap;
     let p = w.palette;
-    if lap.target_lap_time <= 0.0 {
+    let note = if lap.target_lap_time <= 0.0 { Some("NO TARGET") } else { lap.is_out_lap.then_some("OUT LAP") };
+    if let Some(note) = note {
         let size = (w.height * 0.4).min(20.0);
-        text_line(b, fit(line("NO TARGET", (w.width / 2.0, w.height / 2.0), size, p.muted, TextAlign::Center, w.width * 0.9, TextWeight::Label)));
+        text_line(b, fit(line(note, (w.width / 2.0, w.height / 2.0), size, p.muted, TextAlign::Center, w.width * 0.9, TextWeight::Label)));
         return;
     }
     let color = if lap.delta <= -0.005 {
@@ -1257,9 +1261,10 @@ fn last_lap_color(lap: &LapState, p: &DashPaletteColors) -> Rgba {
     }
 }
 
-/// The lap the driver is on course for: the target the delta runs against plus the delta.
+/// The lap the driver is on course for: the target the delta runs against plus the delta. None
+/// on an out lap, which is on course for no lap time.
 fn predicted_lap(lap: &LapState) -> Option<f64> {
-    (lap.target_lap_time > 0.0).then_some(lap.target_lap_time + lap.delta)
+    (lap.target_lap_time > 0.0 && !lap.is_out_lap).then_some(lap.target_lap_time + lap.delta)
 }
 
 /// The driver's best three sectors added up; `None` until each has a time.
@@ -1976,16 +1981,17 @@ enum DentPart {
     Side { x: f64, top: f64, bottom: f64 },
 }
 
-/// The eight dent places in `Damage::dents` order, clockwise from the front (the app's `DENT_ZONES`).
+/// The eight dent places in `Damage::dents` order, from the front round the left (`Damage`; the
+/// app's `DENT_ZONES`).
 const DENT_PARTS: [DentPart; 8] = [
     DentPart::Arc(NOSE, 117.0, 63.0),
-    DentPart::Arc(NOSE, 57.0, 0.0),
-    DentPart::Side { x: 88.0, top: 92.0, bottom: 122.0 },
-    DentPart::Arc(TAIL, 57.0, 0.0),
-    DentPart::Arc(TAIL, 117.0, 63.0),
-    DentPart::Arc(TAIL, 180.0, 123.0),
-    DentPart::Side { x: 32.0, top: 92.0, bottom: 122.0 },
     DentPart::Arc(NOSE, 180.0, 123.0),
+    DentPart::Side { x: 32.0, top: 92.0, bottom: 122.0 },
+    DentPart::Arc(TAIL, 180.0, 123.0),
+    DentPart::Arc(TAIL, 117.0, 63.0),
+    DentPart::Arc(TAIL, 57.0, 0.0),
+    DentPart::Side { x: 88.0, top: 92.0, bottom: 122.0 },
+    DentPart::Arc(NOSE, 57.0, 0.0),
 ];
 
 /// How far apart, in degrees, the dots that draw an arc sit: the Builder strokes no paths, so an
@@ -2292,6 +2298,8 @@ mod tests {
         assert_eq!(shown(&frame), ("-0.20".to_owned(), P.timing_personal_best));
         frame.lap.delta = 0.0;
         assert_eq!(shown(&frame).1, P.neutral);
+        frame.lap.is_out_lap = true;
+        assert_eq!(shown(&frame), ("OUT LAP".to_owned(), P.muted), "an out lap has no delta");
     }
 
     #[test]
@@ -2999,6 +3007,10 @@ mod tests {
         let chrome = |lap_lost: bool| widget_chrome(&widget("current_lap", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, lap_lost);
         assert_eq!(chrome(true), WidgetChrome::Framed { title: "INVALID", accent: None, fill: Some(P.critical) }, "lost on track");
         assert_eq!(chrome(false), framed("CURRENT"), "an out lap never counted");
+        frame.lap.is_under_review = true;
+        let reviewed = widget_chrome(&widget("current_lap", json!({})), &frame, &DEFAULT_DASH_PALETTE, Units::Metric, LIFT_POINT, false);
+        assert_eq!(reviewed, WidgetChrome::Framed { title: "REVIEW", accent: None, fill: Some(P.warning) }, "the game still judging");
+        frame.lap.is_under_review = false;
         frame.lap.last_lap_valid = false;
         assert_eq!(run("last_lap", &frame), ("-:--.---".to_owned(), P.muted));
     }
@@ -3344,13 +3356,13 @@ mod tests {
         let blank = draw(&widget("damage", json!({})), &frame, 300.0, 120.0);
         assert!(text_of(&blank).is_empty(), "no report, no verdict");
         let blank_rects: Vec<Rgba> = rects(&blank).into_iter().map(|(_, color)| color).collect();
-        // The four wheels, then the right and the left side.
+        // The four wheels, then the left and the right side.
         assert_eq!(blank_rects, [P.border, P.border, P.border, P.border, P.muted, P.muted]);
         // The nose's and the tail's arcs in thirds, drawn dot by dot.
         assert!(!ovals(&blank).is_empty() && ovals(&blank).iter().all(|(_, color)| *color == P.muted));
 
         // Front heavy, right side and rear left light.
-        frame.damage = Some(Damage { dents: [2.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0], overheating: true, detached_parts: false });
+        frame.damage = Some(Damage { dents: [2.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0], overheating: true, detached_parts: false });
         let ops = draw(&widget("damage", json!({})), &frame, 300.0, 120.0);
         assert_eq!(text_of(&ops), ["BODY HEAVY", "OVERHEAT"]);
         let (mid, scale) = (300.0 * 0.4 / 2.0, 120.0 / 196.0);
@@ -3361,8 +3373,8 @@ mod tests {
         let rear_left = in_color(P.warning);
         assert!(!rear_left.is_empty() && rear_left.iter().all(|&(x, y)| x < mid && y > 150.0 * scale), "the tail's left third: {rear_left:?}");
         let sides: Vec<(PixelRect, Rgba)> = rects(&ops).into_iter().skip(4).collect();
-        assert_eq!(sides.iter().map(|(_, color)| *color).collect::<Vec<_>>(), [P.warning, P.muted]);
-        assert!(centre(&sides[0].0).0 > mid, "the right side is lit");
+        assert_eq!(sides.iter().map(|(_, color)| *color).collect::<Vec<_>>(), [P.muted, P.warning]);
+        assert!(centre(&sides[1].0).0 > mid, "the right side is lit");
 
         // A flat rear right and a lost front left: their wheels red, and named.
         (frame.tires[3].flat, frame.tires[0].detached) = (true, true);

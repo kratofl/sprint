@@ -11,6 +11,12 @@ internal sealed class LmuTelemetryMapper
     private const double SessionTimeResetThreshold = 1.0;
     private const double LapTimeSpikeThreshold = 2.0;
     private const int FuelDeltaWindow = 5;
+    // How long a review may run before the lap counts as lost without a verdict. Forgiven breaches
+    // came back within 1.4-9 s in every recording; the one confirmed loss showed in 3.5 s.
+    private const double ReviewSeconds = 12.0;
+    // The count flag comes with scoring (~5 Hz), so a lap's first frames can still carry the lap
+    // before's flag: a drop this soon after the line is the lap starting uncounted, not a breach.
+    private const double ScoringLagSeconds = 0.5;
 
     private readonly Func<DateTimeOffset> _clock;
     private readonly Queue<float> _completedLapFuelDeltas = new();
@@ -33,6 +39,16 @@ internal sealed class LmuTelemetryMapper
     private int? _validityLap;
     private bool _validityLapValid = true;
     private bool _lastLapValid = true;
+
+    // The track-limits review (LapUnderReview): the lap last seen and the game time it was first
+    // seen at, the lap whose last frame counted, and the lap, game time and track-limit steps at
+    // which a running review began.
+    private int? _seenLap;
+    private double _seenLapAt;
+    private int? _countingLap;
+    private int? _reviewLap;
+    private double _reviewSince;
+    private int _reviewSteps;
 
     // The model and championship last read in the cockpit. Only the telemetry block carries
     // them, and it is empty outside the car, so a garage-screen frame for the same entry borrows
@@ -72,6 +88,9 @@ internal sealed class LmuTelemetryMapper
         this._validityLap = null;
         this._validityLapValid = true;
         this._lastLapValid = true;
+        this._seenLap = null;
+        this._countingLap = null;
+        this._reviewLap = null;
         this._lastCar = null;
         this._damageSeen = false;
         Array.Clear(this._dentBaseline);
@@ -189,6 +208,7 @@ internal sealed class LmuTelemetryMapper
                 CurrentLapSectorsSeconds = CurrentSectorDurations(scoring),
                 IsValid = lapValid,
                 LastLapValid = this.LastLapValid(telemetry.LapNumber, lapValid),
+                IsUnderReview = this.LapUnderReview(telemetry.LapNumber, scoring.CountLapFlag == 2, telemetry.LapInvalidated, scoring.InPits, telemetry.TrackLimitSteps, telemetry.ElapsedTime),
                 TrackPosition = TrackPosition(
                     ProjectedLapDistance(scoring.LapDistance, telemetry.ElapsedTime - parsed.ScoringInfo.CurrentElapsedTime, Speed(telemetry.LocalVelocity)),
                     parsed.ScoringInfo.LapDistance)
@@ -528,6 +548,57 @@ internal sealed class LmuTelemetryMapper
         this._validityLap = lapNumber;
         this._validityLapValid = lapValid;
         return this._lastLapValid;
+    }
+
+    /// <summary>
+    /// Whether LMU is still reviewing a breach on this lap. A lap whose count flag drops mid-lap is
+    /// first under review: LMU drops it at once and decides a few seconds later. The flag coming
+    /// back is a forgiven breach; track-limit steps going up is the verdict that the lap is lost,
+    /// and so is a review that runs past <see cref="ReviewSeconds"/>. No review: a lap that never
+    /// counted (an out lap, or one after a breach late in the lap before, which shows within
+    /// <see cref="ScoringLagSeconds"/> of the line), the flag dropping in the pit lane, and LMU
+    /// invalidating the lap outright (mLapInvalidated).
+    /// </summary>
+    private bool LapUnderReview(int lapNumber, bool counts, bool invalidated, bool inPits, int trackLimitSteps, double elapsed)
+    {
+        if (this._seenLap != lapNumber)
+        {
+            this._seenLap = lapNumber;
+            this._seenLapAt = elapsed;
+        }
+
+        if (counts && !invalidated)
+        {
+            // Only counting on track matters: an out lap the game counts in the pit lane has nothing to lose yet.
+            this._countingLap = inPits ? null : lapNumber;
+            this._reviewLap = null;
+            return false;
+        }
+
+        bool starts = this._countingLap == lapNumber && elapsed - this._seenLapAt >= ScoringLagSeconds;
+        bool reviewing = this._reviewLap == lapNumber && trackLimitSteps <= this._reviewSteps && elapsed - this._reviewSince < ReviewSeconds;
+        this._countingLap = null;
+        if (invalidated || inPits)
+        {
+            this._reviewLap = null;
+            return false;
+        }
+
+        if (starts)
+        {
+            this._reviewLap = lapNumber;
+            this._reviewSince = elapsed;
+            this._reviewSteps = trackLimitSteps;
+            return true;
+        }
+
+        if (reviewing)
+        {
+            return true;
+        }
+
+        this._reviewLap = null;
+        return false;
     }
 
     /// <summary>The class byte in scoring's own spelling, the one history already stores; empty for the pace car or an unknown class.</summary>

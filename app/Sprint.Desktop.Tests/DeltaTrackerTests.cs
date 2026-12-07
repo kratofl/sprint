@@ -81,6 +81,27 @@ public sealed class DeltaTrackerTests
     }
 
     [Fact]
+    public void An_out_lap_has_no_delta_until_the_first_timed_lap()
+    {
+        DeltaTracker tracker = new DeltaTracker();
+        DriveLap(tracker, lap: 1, pace: 100);
+        tracker.Augment(Boundary(newLap: 2, completedLapTime: 100));
+        tracker.Augment(Frame(pos: 0.5, lapTime: 50, lap: 2, inCar: false));
+
+        // Back in the car in the pit lane, a minute into a lap the game started in the garage.
+        TelemetryFrame leaving = tracker.Augment(Frame(pos: 0.02, lapTime: 60, lap: 3) with { Car = new CarState { InPitLane = true } });
+        TelemetryFrame outLap = tracker.Augment(Frame(pos: 0.5, lapTime: 110, lap: 3));
+        tracker.Augment(Frame(pos: 0.95, lapTime: 150, lap: 3));
+        tracker.Augment(Boundary(newLap: 4, completedLapTime: 0));
+        TelemetryFrame timed = tracker.Augment(Frame(pos: 0.5, lapTime: 52, lap: 4));
+
+        Assert.Equal((true, 0.0, 100.0), (leaving.Lap.IsOutLap, leaving.Lap.Delta, leaving.Lap.TargetLapTime));
+        Assert.Equal((true, 0.0), (outLap.Lap.IsOutLap, outLap.Lap.Delta));
+        Assert.False(timed.Lap.IsOutLap);
+        Assert.Equal(2.0, timed.Lap.Delta, precision: 3);
+    }
+
+    [Fact]
     public void Delta_is_negative_when_ahead_of_the_reference()
     {
         DeltaTracker tracker = new DeltaTracker();

@@ -551,6 +551,21 @@ public sealed record LapState
     /// line. True until a lap has been completed.
     /// </summary>
     public bool LastLapValid { get; init; } = true;
+
+    /// <summary>
+    /// The game is still judging whether a moment costs the lap (LMU reviews a track-limits breach
+    /// for a few seconds and often forgives it). <see cref="IsValid"/> is false meanwhile; the lap
+    /// is lost only once the review ends with it still false. False where the game has no review.
+    /// </summary>
+    public bool IsUnderReview { get; init; }
+
+    /// <summary>
+    /// The lap began in the pit lane or the garage, so nothing on it can be timed against a target:
+    /// <see cref="Delta"/> stays 0 until the first timed lap. Set by the telemetry engine's delta
+    /// tracker, not by the game.
+    /// </summary>
+    public bool IsOutLap { get; init; }
+
     public float TrackPosition { get; init; }
 
     // From the player's own laps, by the telemetry engine (LapPaceTracker, PitLossTracker); a game

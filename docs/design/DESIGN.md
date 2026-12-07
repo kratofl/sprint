@@ -251,7 +251,9 @@ Web: a 28px flat field with the magnifier left, in the toolbar before the primar
 on Windows, ⌘K on macOS.
 
 - **MUST:** search as you type (debounced) · Esc clears · an empty result says so and offers a reset.
-- **NEVER:** a separate "Search" button · more than one search field per view.
+- **NEVER:** a separate "Search" button · two fields that search the same thing. On desktop the
+  toolbar's field is the palette and goes anywhere; a list page's strip field (`ListTools`) filters
+  that list, and Settings' explorer field its sections.
 
 ### Text field
 

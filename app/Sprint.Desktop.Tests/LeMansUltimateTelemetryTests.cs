@@ -926,6 +926,49 @@ public sealed class LeMansUltimateTelemetryTests
     }
 
     [Fact]
+    public void Lmu_mapper_holds_a_breach_under_review_until_the_game_forgives_it_or_hands_out_track_limit_steps()
+    {
+        LmuTelemetryMapper mapper = new(() => DateTimeOffset.UnixEpoch);
+        // As LMU reviews a breach: the count flag drops to 1 at once; track-limit steps follow a
+        // verdict that the lap is lost.
+        TelemetryFrame At(int lap, double elapsed, byte countLapFlag = 2, byte steps = 0, bool inPits = false, bool invalidated = false)
+        {
+            LmuParsedFrame frame = CreateInCarParsedFrame(lapNumber: lap);
+            return mapper.Map(frame with
+            {
+                Scoring = frame.Scoring! with { CountLapFlag = countLapFlag, InPits = inPits },
+                Telemetry = frame.Telemetry! with { ElapsedTime = elapsed, TrackLimitSteps = steps, LapInvalidated = invalidated },
+            });
+        }
+
+        (bool Valid, bool Review) Read(TelemetryFrame frame) => (frame.Lap.IsValid, frame.Lap.IsUnderReview);
+
+        Assert.Equal((true, false), Read(At(3, 100)));
+        Assert.Equal((false, true), Read(At(3, 101, countLapFlag: 1)));
+        Assert.Equal((true, false), Read(At(3, 103)));
+        Assert.Equal((false, true), Read(At(3, 110, countLapFlag: 1)));
+        Assert.Equal((false, true), Read(At(3, 113, countLapFlag: 1)));
+        Assert.Equal((false, false), Read(At(3, 113.5, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(3, 120, countLapFlag: 1, steps: 2)));
+        // A lap that starts uncounted, after a breach late in the one before, was never reviewed.
+        Assert.Equal((false, false), Read(At(4, 125, countLapFlag: 1, steps: 2)));
+        // A review without a verdict ends lost after twelve seconds.
+        Assert.Equal((true, false), Read(At(5, 200, steps: 2)));
+        Assert.Equal((false, true), Read(At(5, 201, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, true), Read(At(5, 212.9, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(5, 213, countLapFlag: 1, steps: 2)));
+        // No review: the flag dropping at pit entry, LMU invalidating the lap outright, and the lap
+        // before's flag still showing in the new lap's first scoring tick.
+        At(6, 300, steps: 2);
+        Assert.Equal((false, false), Read(At(6, 310, countLapFlag: 1, steps: 2, inPits: true)));
+        At(7, 400, steps: 2);
+        Assert.Equal((false, false), Read(At(7, 410, steps: 2, invalidated: true)));
+        At(8, 500, steps: 2);
+        Assert.Equal((false, false), Read(At(8, 500.1, countLapFlag: 1, steps: 2)));
+        Assert.Equal((false, false), Read(At(8, 510, countLapFlag: 1, steps: 2)));
+    }
+
+    [Fact]
     public void Lmu_source_reads_the_hybrid_lights_lift_cue_strategy_and_track_limit_budget()
     {
         byte[] buffer = InCarBuffer(playerIndex: 0);
