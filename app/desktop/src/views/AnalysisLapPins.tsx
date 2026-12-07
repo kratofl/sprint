@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MessageSquare, SlidersHorizontal, X } from 'lucide-react'
+import { MessageSquare, Pencil, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { CHART_MARGIN, PinLines, plotWidth, scaleXFor } from './AnalysisChart'
 import type { ChartLine } from './AnalysisChart'
 import { LAP_NOTE_MAX_LENGTH } from './AnalysisDomain'
@@ -239,11 +239,11 @@ export function NoteBubble({
           </div>
         ) : (
           <div className="analysis-note-actions">
-            <button type="button" className="button subtle" onClick={onEdit}>
-              Edit
+            <button type="button" className="icon-button" aria-label="Edit" title="Edit" onClick={onEdit}>
+              <Pencil size={16} />
             </button>
-            <button type="button" className="button subtle" onClick={() => setConfirming(true)}>
-              Delete
+            <button type="button" className="icon-button destructive" aria-label="Delete" title="Delete" onClick={() => setConfirming(true)}>
+              <Trash2 size={16} />
             </button>
           </div>
         ))}

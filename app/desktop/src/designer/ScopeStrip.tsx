@@ -127,8 +127,8 @@ export function ScopeStrip({
         (own ? (
           <span className="designer-scope-note designer-scope-changes">
             <span className="muted">{`${scopeName(scope, devices)} version · ${changes} ${changes === 1 ? 'change' : 'changes'} from ${from}`}</span>
-            <button type="button" className="button small subtle" title={`Drop this version: the scope shows the same as ${from} again`} onClick={onDropVariant}>
-              <RotateCcw size={12} /> {`Reset to ${from}`}
+            <button type="button" className="icon-button" aria-label={`Reset to ${from}`} title={`Reset to ${from}: drop this version, the scope shows the same as ${from} again`} onClick={onDropVariant}>
+              <RotateCcw size={16} />
             </button>
           </span>
         ) : (

@@ -158,8 +158,8 @@ export function SettingsSection({
 
         <SettingRow id="dash-alerts" icon={Bell} title="Alerts and Ack" description="Set for every dash on the Dashes page.">
           {(labels) => (
-            <button type="button" className="button" aria-describedby={labels['aria-labelledby']} onClick={onOpenDashSettings}>
-              Open
+            <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" aria-describedby={labels['aria-labelledby']} onClick={onOpenDashSettings}>
+              <ChevronRight size={16} />
             </button>
           )}
         </SettingRow>
@@ -168,22 +168,22 @@ export function SettingsSection({
       <SettingsGroup title="Copy and reset">
         <SettingRow id="dash-duplicate" icon={Copy} title="Duplicate" description="A copy to try changes on, in the same category. It opens in its own window.">
           {(labels) => (
-            <button type="button" className="button" {...labels} onClick={onDuplicate}>
-              Duplicate
+            <button type="button" className="icon-button" {...labels} aria-label="Duplicate" title="Duplicate" onClick={onDuplicate}>
+              <Copy size={16} />
             </button>
           )}
         </SettingRow>
         <SettingRow id="dash-reset" icon={RotateCcw} title="Reset to preset" description="Puts back the pages and look of the preset Sprint ships. Can be undone.">
           {(labels) => (
-            <button type="button" className="button" {...labels} onClick={() => setConfirming('reset')}>
-              Reset…
+            <button type="button" className="icon-button" {...labels} aria-label="Reset…" title="Reset…" onClick={() => setConfirming('reset')}>
+              <RotateCcw size={16} />
             </button>
           )}
         </SettingRow>
         <SettingRow id="dash-delete" icon={Trash2} iconTone="danger" title="Delete dash" description="Removes it for good, after you confirm.">
           {(labels) => (
-            <button type="button" className="button destructive" {...labels} onClick={() => setConfirming('delete')}>
-              Delete…
+            <button type="button" className="icon-button destructive" {...labels} aria-label="Delete…" title="Delete…" onClick={() => setConfirming('delete')}>
+              <Trash2 size={16} />
             </button>
           )}
         </SettingRow>

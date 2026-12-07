@@ -187,7 +187,9 @@ export function WindowsTile({ data, frame }: { data: TileData; frame: FrameProps
       extra={
         <button
           type="button"
-          className="button subtle small pw-windows-new"
+          className="icon-button pw-windows-new"
+          aria-label="New window"
+          title="New window"
           aria-haspopup="menu"
           onClick={(event) => {
             // Under the button, or above it when the list would not fit below (the tile often sits low).
@@ -196,7 +198,7 @@ export function WindowsTile({ data, frame }: { data: TileData; frame: FrameProps
             setMenu({ x: box.left, y: box.bottom + 4 + height <= window.innerHeight ? box.bottom + 4 : Math.max(8, box.top - 4 - height) })
           }}
         >
-          <Plus /> New window
+          <AppWindow size={16} />
         </button>
       }
       bodyClass="pw-windows"

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { AppWindow, ChevronLeft, ExternalLink, Eye, Maximize2, Radio, Share2 } from 'lucide-react'
+import { AppWindow, Check, ChevronLeft, ExternalLink, Eye, Maximize2, Radio, Share2 } from 'lucide-react'
 import { parseCarMarks, type CarMarks } from '../carMarks'
 import { bridge, type LinkRadio, type LiveLink, type SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
@@ -215,12 +215,12 @@ function EngineerSide({
               <div className="engineer-page-foot">
                 <span className="chip chip-muted">{page.detached ? 'Own window' : 'On the wall'}</span>
                 {page.detached ? (
-                  <button type="button" className="button subtle small" onClick={() => void bridge.openPitWall().then(() => bridge.openPitWall({ kind: 'page', id: page.id }))}>
-                    <ExternalLink /> Bring forward
+                  <button type="button" className="icon-button" aria-label="Bring forward" title="Bring forward" onClick={() => void bridge.openPitWall().then(() => bridge.openPitWall({ kind: 'page', id: page.id }))}>
+                    <ExternalLink size={16} />
                   </button>
                 ) : (
-                  <button type="button" className="button subtle small" onClick={() => newWindow(page.id)}>
-                    <AppWindow /> New window
+                  <button type="button" className="icon-button" aria-label="New window" title="New window" onClick={() => newWindow(page.id)}>
+                    <AppWindow size={16} />
                   </button>
                 )}
               </div>
@@ -280,8 +280,8 @@ function FromEngineer({ radio, send }: { radio: Extract<LinkRadio, { side: 'Driv
               <span>{message.text}</span>
               <span className="muted tabular">{sentClock(message.receivedAt)}</span>
               {radio.showing?.id === message.id ? (
-                <button type="button" className="button small" onClick={() => void send({ type: 'radio.acknowledge' })}>
-                  Got it
+                <button type="button" className="icon-button" aria-label="Got it" title="Got it" onClick={() => void send({ type: 'radio.acknowledge' })}>
+                  <Check size={16} />
                 </button>
               ) : (
                 <Status tone={message.seen ? 'success' : 'neutral'} quiet>

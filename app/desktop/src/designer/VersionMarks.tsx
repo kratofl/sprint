@@ -78,8 +78,8 @@ export function VersionMarks({
         .map((widget) => (
         <div key={`removed:${widget.id}`} className="designer-version-removed" style={box(widget)}>
           <span className="designer-version-removed-name">{`${widgetName(widget)} · removed`}</span>
-          <button type="button" className="button small subtle" title={`Show it as in ${data.inheritedName} again`} onClick={() => data.onBringBack(widget.id)}>
-            <Undo2 size={12} /> Bring back
+          <button type="button" className="icon-button" aria-label="Bring back" title={`Bring back: show it as in ${data.inheritedName} again`} onClick={() => data.onBringBack(widget.id)}>
+            <Undo2 size={16} />
           </button>
         </div>
       ))}

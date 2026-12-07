@@ -890,9 +890,15 @@ function SessionCard({
             {target ? targetSummary(target) : canPick ? 'No target yet' : kind === 'Qualifying' ? 'Drive a lap here to pick one' : 'Drive or import laps here to pick one'}
           </span>
           {canPick && state !== 'done' && state !== 'skipped' && (
-            <button type="button" className="button subtle planner-change" onClick={onChange}>
-              {target ? 'Change…' : 'Pick…'}
-            </button>
+            target ? (
+              <button type="button" className="icon-button planner-change" aria-label="Change target" title="Change target" onClick={onChange}>
+                <Pencil size={16} />
+              </button>
+            ) : (
+              <button type="button" className="button subtle planner-change" onClick={onChange}>
+                Pick…
+              </button>
+            )
           )}
         </div>
       )}

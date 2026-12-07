@@ -66,8 +66,8 @@ export function DeviceButtons({
                     )}
                   </span>
                   {waiting ? (
-                    <button type="button" className="button subtle device-button-action" onClick={cancel}>
-                      Cancel
+                    <button type="button" className="icon-button device-button-action" aria-label="Cancel" title="Cancel" onClick={cancel}>
+                      <X size={16} />
                     </button>
                   ) : (
                     <button type="button" className="button device-button-action" onClick={() => void send({ type: 'devices.buttonListen', deviceId, command: row.id })}>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, EyeOff, GripVertical, Plus, RotateCcw, Star, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, EyeOff, GripVertical, Plus, RotateCcw, Star, Ungroup, X } from 'lucide-react'
 import {
   addLayer,
   freeSpot,
@@ -103,8 +103,8 @@ export function StackInspector({
         ))}
       </ul>
       {tile.layers.length < MAX_LAYERS && (
-        <button type="button" className="button small subtle" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          <Plus /> Add a tile to the stack
+        <button type="button" className="icon-button" aria-label="Add a tile to the stack" title="Add a tile to the stack" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          <Plus size={16} />
         </button>
       )}
       {adding && (
@@ -178,8 +178,8 @@ export function StackInspector({
             </>
           )}
           <div className="menu-separator pw-sep" />
-          <button type="button" className="button small" onClick={() => onChange(unstack(layout, pageId, tile.id, () => crypto.randomUUID()), 'There is no room on this page for every layer. Make room first.')}>
-            Unstack
+          <button type="button" className="icon-button" aria-label="Unstack" title="Unstack" onClick={() => onChange(unstack(layout, pageId, tile.id, () => crypto.randomUUID()), 'There is no room on this page for every layer. Make room first.')}>
+            <Ungroup size={16} />
           </button>
         </>
       )}
@@ -224,8 +224,8 @@ function TimingColumns({ layout, pageId, tile, heading, onChange }: { layout: Pi
     <div ref={section} className="pw-columns">
       <div className="pw-inspector-row">
         <h4>{heading}</h4>
-        <button type="button" className="button small subtle" disabled={tile.timingColumns === null} onClick={() => onChange(resetTimingColumns(layout, pageId, tile.id), 'It already shows the default columns.')}>
-          <RotateCcw /> Reset
+        <button type="button" className="icon-button" aria-label="Reset" title="Reset" disabled={tile.timingColumns === null} onClick={() => onChange(resetTimingColumns(layout, pageId, tile.id), 'It already shows the default columns.')}>
+          <RotateCcw size={16} />
         </button>
       </div>
       <ul className="pw-layers" aria-label={heading}>

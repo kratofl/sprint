@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, Paintbrush, Palette, Pencil, RefreshCw, SlidersHorizontal, User } from 'lucide-react'
+import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, LogOut, Paintbrush, Palette, Pencil, RefreshCw, RotateCcw, SlidersHorizontal, User } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { Account, CloudState, CloudStorageMode, LiveUplink, LiveUplinkStatus, SprintCommand, SyncDirection, SyncReport, UpdateStatus } from '../bridge'
 import { syncReportText } from '../onboarding/summary'
@@ -558,11 +558,11 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
         {(labels) =>
           account.signedIn ? (
             <>
-              <button type="button" className="button subtle" aria-describedby={labels['aria-describedby']} onClick={onSetUp}>
-                Change server…
+              <button type="button" className="icon-button" aria-label="Change server…" title="Change server…" aria-describedby={labels['aria-describedby']} onClick={onSetUp}>
+                <Pencil size={16} />
               </button>
-              <button type="button" className="button subtle" onClick={() => void bridge.signOut()}>
-                Sign out
+              <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => void bridge.signOut()}>
+                <LogOut size={16} />
               </button>
             </>
           ) : (
@@ -604,23 +604,25 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
               <>
                 <button
                   type="button"
-                  className="button subtle"
+                  className="icon-button"
+                  aria-label={busy === 'download' ? 'Downloading…' : 'Download'}
+                  title={busy === 'download' ? 'Downloading…' : 'Download'}
                   aria-describedby={labels['aria-describedby']}
                   disabled={busy !== null}
                   onClick={() => void sync('download')}
                 >
-                  <CloudDownload />
-                  {busy === 'download' ? 'Downloading…' : 'Download'}
+                  <CloudDownload size={16} />
                 </button>
                 <button
                   type="button"
-                  className="button subtle"
+                  className="icon-button"
+                  aria-label={busy === 'upload' ? 'Uploading…' : 'Upload'}
+                  title={busy === 'upload' ? 'Uploading…' : 'Upload'}
                   aria-describedby={labels['aria-describedby']}
                   disabled={busy !== null}
                   onClick={() => void sync('upload')}
                 >
-                  <CloudUpload />
-                  {busy === 'upload' ? 'Uploading…' : 'Upload'}
+                  <CloudUpload size={16} />
                 </button>
               </>
             )}
@@ -731,10 +733,24 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
                     {shown.label}
                   </Status>
                 )}
-                <button type="button" className="button" aria-describedby={labels['aria-describedby']} onClick={onCheck} disabled={status.kind === 'checking'}>
-                  <RefreshCw />
-                  {checkLabel}
-                </button>
+                {status.kind === 'failed' ? (
+                  <button type="button" className="button" aria-describedby={labels['aria-describedby']} onClick={onCheck}>
+                    <RefreshCw />
+                    {checkLabel}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={checkLabel}
+                    title={checkLabel}
+                    aria-describedby={labels['aria-describedby']}
+                    onClick={onCheck}
+                    disabled={status.kind === 'checking'}
+                  >
+                    <RefreshCw size={16} />
+                  </button>
+                )}
               </>
             )}
           </ListRow>
@@ -829,8 +845,8 @@ function ResetGroup({ send }: { send: Send }) {
     <SettingsList footer="App and dash-editor preferences go back to their defaults. Dashes, devices and setups stay.">
       <ListRow id="settings-reset" label="Reset preferences">
         {() => (
-          <button type="button" className="button subtle destructive" aria-label="Reset preferences…" onClick={() => setConfirming(true)}>
-            Reset…
+          <button type="button" className="icon-button destructive" aria-label="Reset preferences…" title="Reset preferences…" onClick={() => setConfirming(true)}>
+            <RotateCcw size={16} />
           </button>
         )}
       </ListRow>

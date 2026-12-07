@@ -174,12 +174,12 @@ function PitPanel({ layout, onClear, onOpenDashSettings }: { layout: DashLayout;
       <div className="designer-group">
         <h3 className="designer-group-title">On every dash</h3>
         <p className="field-hint">Turning it on or off is set for every dash on the Dashes page.</p>
-        <button type="button" className="button small" onClick={onOpenDashSettings}>
-          <Bell size={14} /> Open alerts
+        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenDashSettings}>
+          <Bell size={16} />
         </button>
       </div>
-      <button type="button" className="button subtle designer-review-reset" disabled={style === 'full' || !hasPitLimiterWidgets(layout)} onClick={onClear}>
-        <Trash2 size={14} /> Remove all widgets
+      <button type="button" className="icon-button destructive designer-review-reset" aria-label="Remove all widgets" title="Remove all widgets" disabled={style === 'full' || !hasPitLimiterWidgets(layout)} onClick={onClear}>
+        <Trash2 size={16} />
       </button>
     </aside>
   )

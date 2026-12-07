@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, Gamepad2, Plus, RefreshCw } from 'lucide-react'
+import { Check, ChevronRight, Copy, Gamepad2, Plus, RefreshCw } from 'lucide-react'
 import { bridge, type AppView, type SprintCommand } from '../bridge'
 import { PageHeader } from '../shell/PageHeader'
 import { SearchField } from '../shell/SearchField'
@@ -206,8 +206,8 @@ function Checks({
               detail={hint ?? (entry.dashName ? `Showing ${entry.dashName}` : null)}
               action={
                 hint ? (
-                  <button type="button" className="button subtle" onClick={() => onOpenDevice(entry.device.id)}>
-                    Open device
+                  <button type="button" className="icon-button" aria-label="Open device" title="Open device" onClick={() => onOpenDevice(entry.device.id)}>
+                    <ChevronRight size={16} />
                   </button>
                 ) : null
               }
@@ -335,13 +335,14 @@ function CopyPathButton({ path }: { path: string }) {
   return (
     <button
       type="button"
-      className="button subtle"
+      className="icon-button"
+      aria-label={copied ? 'Copied' : 'Copy path'}
+      title={copied ? 'Copied' : 'Copy path'}
       onClick={() => {
         void navigator.clipboard.writeText(path).then(() => setCopied(true))
       }}
     >
-      {copied ? <Check /> : <Copy />}
-      {copied ? 'Copied' : 'Copy path'}
+      {copied ? <Check size={16} /> : <Copy size={16} />}
     </button>
   )
 }
