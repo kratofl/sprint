@@ -1,14 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { actionsPlacement, type ActionsPlacement } from './actionsPlacement'
+
+/** What the toolbar has to give right now: the width (px) free for the actions, and its own width. */
+export type ToolbarRoom = { room: number; width: number }
 
 /**
  * The toolbar's slot for the current page's actions. App provides it from the element
- * TitleBar hands up, with `measureRoom`, which reads the toolbar's geometry on the spot and
- * returns the width (px) it can give the actions. The value is replaced whenever the toolbar
- * resizes, so consumers re-check. Until the toolbar has mounted it is null, and PageHeader keeps
- * its CommandBar in the content.
+ * TitleBar hands up, with `measureRoom`, which reads the toolbar's geometry on the spot. The value
+ * is replaced whenever the toolbar resizes, so consumers re-check. Until the toolbar has mounted
+ * it is null, and PageHeader keeps its CommandBar in the content.
  */
-export type ToolbarActions = { slot: HTMLElement; measureRoom: () => number }
+export type ToolbarActions = { slot: HTMLElement; measureRoom: () => ToolbarRoom }
 
 export const ToolbarActionsContext = createContext<ToolbarActions | null>(null)
 
@@ -23,13 +25,18 @@ export const useToolbarActions = (): ToolbarActions | null => useContext(Toolbar
  */
 export function useActionsPlacement(toolbar: ToolbarActions | null, bar: HTMLElement | null): ActionsPlacement {
   const [placement, setPlacement] = useState<ActionsPlacement>('toolbar')
+  // The toolbar's width when the actions left it: only a resize since then can flap.
+  const leftAt = useRef<number | null>(null)
 
   const decide = useCallback(() => {
     // Right after a move the old bar is still in state for one commit, detached and 0px wide;
     // deciding on it would send the actions straight back. The new bar's own render decides.
     if (!toolbar || !bar || !bar.isConnected) return
-    const next = actionsPlacement({ available: toolbar.measureRoom(), needed: bar.offsetWidth, current: placement })
-    if (next !== placement) setPlacement(next)
+    const { room, width } = toolbar.measureRoom()
+    const next = actionsPlacement({ available: room, needed: bar.offsetWidth, current: placement, resized: leftAt.current !== width })
+    if (next === placement) return
+    leftAt.current = next === 'content' ? width : null
+    setPlacement(next)
   }, [toolbar, bar, placement])
 
   useLayoutEffect(decide)

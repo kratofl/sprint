@@ -26,7 +26,7 @@ import { readSidebarCollapsed } from './shell/settings'
 import { PageUpContext, type PageUp } from './shell/pageUp'
 import { currentBuild } from './shell/BuildMark'
 import { markFor } from './shell/build'
-import { ToolbarActionsContext, type ToolbarActions } from './shell/toolbarActions'
+import { ToolbarActionsContext, type ToolbarActions, type ToolbarRoom } from './shell/toolbarActions'
 import { ToolbarCrumbsContext } from './shell/PageCrumbs'
 
 export type { RuntimeState }
@@ -261,7 +261,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   // The toolbar slot an open item's path renders into (shell/PageCrumbs.tsx).
   const [crumbsSlot, setCrumbsSlot] = useState<HTMLElement | null>(null)
-  const [actionsRoom, setActionsRoom] = useState<{ measure: () => number } | null>(null)
+  const [actionsRoom, setActionsRoom] = useState<{ measure: () => ToolbarRoom } | null>(null)
   const toolbarActions = useMemo<ToolbarActions | null>(
     () => (actionsSlot && actionsRoom ? { slot: actionsSlot, measureRoom: actionsRoom.measure } : null),
     [actionsSlot, actionsRoom],
@@ -305,6 +305,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
         title={viewLabel(view)}
         // On a Mac a folded sidebar is hidden entirely, so the toolbar offers it back.
         onShowSidebar={platform === 'mac' && collapsed ? toggleSidebar : null}
+        up={up}
         onActionsSlot={setActionsSlot}
         onCrumbsSlot={setCrumbsSlot}
         onActionsRoom={setActionsRoom}
