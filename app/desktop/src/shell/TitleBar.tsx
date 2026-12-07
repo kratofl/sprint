@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { Download, PanelLeft, Search } from 'lucide-react'
+import { ChevronLeft, Download, PanelLeft, Search } from 'lucide-react'
 import type { UpdateStatus } from '../bridge'
 import { platform } from '../platform'
 import { ProgressRing } from './ProgressRing'
+import type { PageUp } from './pageUp'
+import type { ToolbarRoom } from './toolbarActions'
 import { displayVersion } from './updates'
 import { shortcutAria, shortcutLabel } from './shortcuts'
 
@@ -12,15 +14,17 @@ type TitleBarProps = {
   title: string
   /** macOS, while the sidebar is hidden: the toolbar offers it back. Null otherwise. */
   onShowSidebar: (() => void) | null
+  /** The page above this one (shell/pageUp.ts): the back button goes there. Null on a top-level page. */
+  up: PageUp | null
   /** The element the current page's actions render into (PageHeader portals them). */
   onActionsSlot: (slot: HTMLElement | null) => void
   /** The element an open item's path renders into, in place of the title (shell/PageCrumbs.tsx). */
   onCrumbsSlot: (slot: HTMLElement | null) => void
   /**
-   * Hands up `measure`, which reads the room (px) the toolbar can give those actions
-   * right now. Sent again, as a new object, whenever the toolbar resizes.
+   * Hands up `measure`, which reads the room (px) the toolbar can give those actions right now,
+   * and the toolbar's own width. Sent again, as a new object, whenever the toolbar resizes.
    */
-  onActionsRoom: (room: { measure: () => number }) => void
+  onActionsRoom: (room: { measure: () => ToolbarRoom }) => void
   /** Where the self-update stands: an update on offer, or on its way, shows left of search. */
   update: UpdateStatus
   onInstallUpdate: () => void
@@ -28,9 +32,9 @@ type TitleBarProps = {
 
 /**
  * The window's toolbar, right of the sidebar, in two zones (styles.css lays them out as one grid).
- * Leading: on macOS while the sidebar is hidden, the button that brings it back; then the page's
- * name, or while an item is open its path (shell/PageCrumbs.tsx). There is no back button: a deeper page carries its own way up, and
- * Alt+Left / ⌘[ goes up a level (App.tsx). Trailing: the page's actions (PageHeader portals them
+ * Leading: on macOS while the sidebar is hidden, the button that brings it back; below a page's
+ * top level the back button, up one level as Alt+Left / ⌘[ goes (shell/pageUp.ts); then the page's
+ * name, or while an item is open its path (shell/PageCrumbs.tsx). Trailing: the page's actions (PageHeader portals them
  * into the slot), the update button while there is an update (`UpdateIndicator`), then a search
  * field that opens the palette. The game link lives in the status bar (StatusBar.tsx), not here.
  *
@@ -45,6 +49,7 @@ export function TitleBar({
   onOpenPalette,
   title,
   onShowSidebar,
+  up,
   onActionsSlot,
   onCrumbsSlot,
   onActionsRoom,
@@ -66,14 +71,14 @@ export function TitleBar({
     const trail = trailRef.current
     const search = searchRef.current
     if (!toolbar || !lead || !trail || !search) return
-    const measure = (): number => {
+    const measure = (): ToolbarRoom => {
       const bar = getComputedStyle(toolbar)
       const inner = toolbar.clientWidth - parseFloat(bar.paddingLeft) - parseFloat(bar.paddingRight)
       const trailGap = parseFloat(getComputedStyle(trail).columnGap)
       const gaps = parseFloat(bar.columnGap) + trailGap
       // The update button, while there is one, takes its width and one more gap.
       const update = updateRef.current ? updateRef.current.offsetWidth + trailGap : 0
-      return Math.floor(inner - lead.offsetWidth - search.offsetWidth - update - gaps)
+      return { room: Math.floor(inner - lead.offsetWidth - search.offsetWidth - update - gaps), width: toolbar.clientWidth }
     }
     onActionsRoom({ measure })
     const observer = new ResizeObserver(() => onActionsRoom({ measure }))
@@ -88,6 +93,18 @@ export function TitleBar({
         {onShowSidebar ? (
           <button type="button" className="titlebar-sidebar-toggle" onClick={onShowSidebar} aria-label="Show sidebar" title="Show sidebar">
             <PanelLeft size={16} strokeWidth={1.7} />
+          </button>
+        ) : null}
+        {up ? (
+          <button
+            type="button"
+            className="titlebar-sidebar-toggle titlebar-back"
+            onClick={up.go}
+            aria-label={`Back to ${up.label}`}
+            aria-keyshortcuts={shortcutAria(platform, { kind: 'back' })}
+            title={`Back to ${up.label} (${shortcutLabel(platform, { kind: 'back' })})`}
+          >
+            <ChevronLeft size={18} strokeWidth={1.8} />
           </button>
         ) : null}
         {/* The page's own <h1> (visually hidden) stays the accessible title. While an item is open
