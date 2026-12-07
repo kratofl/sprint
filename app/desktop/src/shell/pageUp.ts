@@ -3,7 +3,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'r
 /**
  * The page above the current one — a list above the item opened from it. Alt+Left / ⌘[ goes
  * here, never to whatever page happened to be visited before: pages are a hierarchy, not a
- * browser history. The visible way up is the page's name in the toolbar path (shell/PageCrumbs.tsx).
+ * browser history. The toolbar's back button goes here too (shell/TitleBar.tsx), as does a link in
+ * the toolbar path (shell/PageCrumbs.tsx).
  */
 export type PageUp = { label: string; go: () => void }
 
