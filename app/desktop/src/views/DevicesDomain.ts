@@ -337,7 +337,7 @@ export const buildDashRules = (device: Device, rules: readonly DeviceDashRule[])
 // ── Dash rules ──────────────────────────────────────────────────────────────
 
 /** The classes as the host spells them in a car's name (host: `CarNames.ClassOf`). */
-export const DASH_RULE_CLASSES: readonly string[] = ['Hypercar', 'LMP2', 'LMP3', 'LMGT3', 'LMGTE']
+export const DASH_RULE_CLASSES: readonly string[] = ['Hypercar', 'LMP2', 'LMP3', 'LMGT3', 'LMGTE', 'Innovative']
 
 /** What a rule is for, as its row names it: "Le Mans Ultimate", "Hypercar", "Hypercar BMW". */
 export const dashRuleName = (rule: Pick<DeviceDashRule, 'kind' | 'value'>): string => (rule.kind === 'game' ? gameName(rule.value) : rule.value)
