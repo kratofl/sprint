@@ -651,11 +651,11 @@
   opacity: 0.7;
 }
 
-/* Picked: full strength, ringed in the class colour; a class without a colour (IC) in grey rather
-   than white, which would read as focus. */
+/* Picked: full strength, ringed in the chip's own fill: the class colour, or the neutral chip's
+   (IC, a class without a colour). */
 .chip.class-tag.planner-badge.selected {
   opacity: 1;
-  outline: 2px solid var(--tag, var(--label-secondary));
+  outline: 2px solid var(--tag, var(--subtle-selected));
   outline-offset: 2px;
 }
 
