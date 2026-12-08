@@ -49,6 +49,7 @@ public sealed class CarNamesTests
     [InlineData("LMP2", "LMP2 WEC", "LMP2")]
     [InlineData("GT3", "LMGT3 BMW", "LMGT3")]
     [InlineData("GTE", "LMGTE Ferrari", "GTE")]
+    [InlineData("Innovative", "Innovative Chevrolet", "IC")]
     [InlineData("TCR", "Hyundai Elantra N TCR", "TCR")]
     [InlineData(null, "Some mod car", "Other")]
     public void AClassIsTaggedTheWayRacingTagsItAndLmp2ByWhichCarItIs(string? carClass, string carName, string expected)

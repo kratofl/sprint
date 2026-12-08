@@ -304,6 +304,7 @@
       ['LMP2 WEC', 'Oreca 07', 'LMP2', 'Oreca'], ['LMP2 ELMS', 'Oreca 07', 'LMP2 ELMS', 'Oreca'], ['LMP3 Ligier', 'Ligier JS P325', 'LMP3', 'Ligier'],
       ['LMGT3 Porsche', 'Porsche 911 GT3 R LMGT3', 'LMGT3', 'Porsche'], ['LMGT3 Ferrari', 'Ferrari 296 LMGT3', 'LMGT3', 'Ferrari'], ['LMGT3 BMW', 'BMW M4 LMGT3', 'LMGT3', 'BMW'],
       ['LMGT3 McLaren', 'McLaren 720S LMGT3 Evo', 'LMGT3', 'McLaren'], ['LMGTE Ferrari', 'Ferrari 488 GTE Evo', 'GTE', 'Ferrari'],
+      ['Innovative Chevrolet', 'Chevrolet Camaro ZL1', 'IC', 'Chevrolet'],
     ]
     const sampleTracks = [
       ['Circuit de Spa-Francorchamps', 'spa', 'Spa-Francorchamps', 'Grand Prix', 'BE'], ['Circuit de Spa-Francorchamps Endurance', 'spa', 'Spa-Francorchamps', 'Endurance', 'BE'],
@@ -799,6 +800,7 @@
       ['GT3', 'LMGT3 BMW', 'BMW M4 LMGT3'], ['GT3', 'LMGT3 Ferrari', 'Ferrari 296 LMGT3'], ['GT3', 'LMGT3 Porsche', 'Porsche 911 GT3 R LMGT3'],
       ['GT3', 'LMGT3 McLaren', 'McLaren 720S LMGT3 Evo'], ['GT3', 'LMGT3 Mercedes-AMG', 'Mercedes-AMG LMGT3'], ['GT3', 'LMGT3 Ford', 'Ford Mustang LMGT3'],
       ['GTE', 'LMGTE Ferrari', 'Ferrari 488 GTE EVO'], ['GTE', 'LMGTE Porsche', 'Porsche 911 RSR-19'],
+      ['Innovative', 'Innovative Chevrolet', 'Chevrolet Camaro ZL1'],
     ]
     const tracks = [
       ['Circuit de Spa-Francorchamps', 125], ['Circuit de Spa-Francorchamps Endurance', 127], ['Circuit de la Sarthe', 206], ['Circuit de la Sarthe Mulsanne', 204],

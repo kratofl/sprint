@@ -62,15 +62,16 @@ public static class CarNames
     };
 
     /// <summary>
-    /// The class as racing tags it ("HYP", "LMP2", "LMP2 ELMS", "LMP3", "LMGT3", "GTE"), from the
-    /// game's class and the car's name, which says which LMP2 it is. A class this rule does not know
-    /// keeps the game's own spelling; no class at all is "Other".
+    /// The class as racing tags it ("HYP", "LMP2", "LMP2 ELMS", "LMP3", "LMGT3", "GTE", "IC"), from
+    /// the game's class and the car's name, which says which LMP2 it is. A class this rule does not
+    /// know keeps the game's own spelling; no class at all is "Other".
     /// </summary>
     public static string Tag(string? carClass, string? carName) => ClassOf(carClass) switch
     {
         "Hypercar" => "HYP",
         "LMP2" => (carName ?? "").Contains("ELMS", StringComparison.OrdinalIgnoreCase) ? "LMP2 ELMS" : "LMP2",
         "LMGTE" => "GTE",
+        "Innovative" => "IC",
         { } known => known,
         null => string.IsNullOrWhiteSpace(carClass) ? "Other" : carClass.Trim(),
     };
