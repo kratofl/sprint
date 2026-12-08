@@ -149,6 +149,6 @@ test('adding a dash rule offers the recorded games, every class and the cars dri
   )
   assert.deepEqual(
     choices.map((choice) => `${choice.kind}:${choice.value}`),
-    ['game:LeMansUltimate', 'class:LMP2', 'class:LMP3', 'class:LMGT3', 'class:LMGTE', 'car:Hypercar BMW', 'car:LMGT3 Porsche', 'car:LMP2 ELMS'],
+    ['game:LeMansUltimate', 'class:LMP2', 'class:LMP3', 'class:LMGT3', 'class:LMGTE', 'class:Innovative', 'car:Hypercar BMW', 'car:LMGT3 Porsche', 'car:LMP2 ELMS'],
   )
 })

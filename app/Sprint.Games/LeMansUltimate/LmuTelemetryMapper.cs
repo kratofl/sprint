@@ -631,6 +631,7 @@ internal sealed class LmuTelemetryMapper
         LmuVehicleClass.Lmp3 => "LMP3",
         LmuVehicleClass.Gte => "GTE",
         LmuVehicleClass.Gt3 => "GT3",
+        LmuVehicleClass.Innovative => "Innovative",
         _ => "",
     };
 

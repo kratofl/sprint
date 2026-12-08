@@ -183,6 +183,7 @@ internal enum LmuVehicleClass : byte
     Lmp3 = 0x04,
     Gte = 0x05,
     Gt3 = 0x06,
+    Innovative = 0x07,
     PaceCar = 0x08,
     Unknown = 0xFF,
 }
