@@ -411,7 +411,7 @@ test('with no board the wall says why once, by the link phase', () => {
     phase: 'Connected', role, reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null,
     pitWall: withBoard ? parsePitWall({ session: {}, field: [], car: {}, plan: null }) : null,
   })
-  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: link from the Race engineer page.')
+  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: arrange it now in Edit layout; it fills in once you watch a driver.')
   assert.equal(waiting({ phase: 'Ended', role: 'Engineer', detail: 'The driver ended the link.' })?.reason, 'The link ended: link again from the Race engineer page.')
   assert.equal(waiting(linked('Engineer', false))?.reason, 'Linked: the board shows once the driver is in a session.')
   assert.equal(waiting(linked('Engineer', true)), null)

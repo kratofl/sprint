@@ -10,7 +10,7 @@ import {
   formatTrackPositionCursor,
 } from './AnalysisDomain'
 import type { ChartCursorState, ChartLegendEntry, ChartPanel, ChartPanelReadout, ChartSeries, SeriesStroke, SeriesTone } from './AnalysisDomain'
-import { LABEL_CHAR, WHOLE_LAP, ZOOM_STEP, acrossWindow, dragDelta, inWindow, isZoomed, panWindow, positionInWindow, samplesInWindow, stepCursor, wheelZoomFactor, windowTicks, uncrowded, zoomWindow } from './AnalysisPlot'
+import { LABEL_CHAR, WHOLE_LAP, ZOOM_STEP, acrossWindow, dragDelta, inWindow, isZoomed, panWindow, positionInWindow, samplesInWindow, selectWindow, stepCursor, wheelZoomFactor, windowTicks, uncrowded, zoomWindow } from './AnalysisPlot'
 import type { LapWindow } from './AnalysisPlot'
 
 /**
@@ -483,7 +483,7 @@ export function LapTraceChartStack({
   onPick?: (position: number) => void
   /** The stretch of the lap every panel shows; the whole lap by default. */
   view?: LapWindow
-  /** With it, the stack zooms and pans: Ctrl+wheel or a pinch, a drag once zoomed, a double-click, +/− and ←/→. */
+  /** With it, the stack zooms and pans: a drag across a stretch zooms to it, Ctrl+wheel or a pinch, Shift+drag or a sideways scroll pans, a double-click is the whole lap, +/− and ←/→. */
   onView?: (view: LapWindow) => void
   /** What the lap page adds to a panel (by index) to arrange it. */
   extras?: (index: number) => PanelExtras
@@ -494,6 +494,9 @@ export function LapTraceChartStack({
   const [panning, setPanning] = useState(false)
   const width = useMeasuredWidth()
   const drag = useRef<{ pointerId: number; startX: number; startView: LapWindow; moved: boolean } | null>(null)
+  // A drag across the charts marks a stretch of the lap; letting go zooms to it.
+  const marking = useRef<{ pointerId: number; start: number } | null>(null)
+  const [marked, setMarked] = useState<LapWindow | null>(null)
   // Where the primary button went down: a press that then moves is a drag, zoomed or not, and the
   // click it ends with is not a pick.
   const press = useRef<{ x: number; y: number } | null>(null)
@@ -561,14 +564,15 @@ export function LapTraceChartStack({
       role="group"
       aria-label={
         onView
-          ? 'Lap chart. Hover, or use the arrow keys while focused, to read values at a track position. Ctrl+scroll, pinch or press plus and minus to zoom, drag to move along the lap, double-click for the whole lap.'
+          ? 'Lap chart. Hover, or use the arrow keys while focused, to read values at a track position. Drag across a stretch to zoom into it. Ctrl+scroll, pinch or press plus and minus to zoom, Shift+drag to move along the lap, double-click for the whole lap.'
           : 'Lap chart. Hover, or use the arrow keys while focused, to read values at a track position.'
       }
       onPointerDown={(event) => {
         dragged.current = false
         press.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
-        if (!onView || !zoomed || event.button !== 0 || onControls(event.target)) return
-        drag.current = { pointerId: event.pointerId, startX: event.clientX, startView: view, moved: false }
+        if (!onView || event.button !== 0 || onControls(event.target)) return
+        if (event.shiftKey && zoomed) drag.current = { pointerId: event.pointerId, startX: event.clientX, startView: view, moved: false }
+        else marking.current = { pointerId: event.pointerId, start: positionAt(event.clientX) }
         // A selection made elsewhere on the page would be dragged as text instead.
         window.getSelection()?.removeAllRanges()
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -586,11 +590,19 @@ export function LapTraceChartStack({
             onView(panWindow(pan.startView, dragDelta(pan.startView, pixels, plotWidth(width.value))))
           }
         }
+        const mark = marking.current
+        if (mark && mark.pointerId === event.pointerId && dragged.current) setMarked({ from: mark.start, to: positionAt(event.clientX) })
         if (onControls(event.target)) return
         setCursor({ kind: 'at', position: positionFromPointer(event) })
       }}
       onPointerUp={(event) => {
         press.current = null
+        const mark = marking.current
+        if (mark && mark.pointerId === event.pointerId) {
+          marking.current = null
+          setMarked(null)
+          if (dragged.current && onView) onView(selectWindow(mark.start, positionAt(event.clientX)))
+        }
         const pan = drag.current
         if (!pan || pan.pointerId !== event.pointerId) return
         drag.current = null
@@ -599,6 +611,8 @@ export function LapTraceChartStack({
       onPointerCancel={() => {
         press.current = null
         drag.current = null
+        marking.current = null
+        setMarked(null)
         setPanning(false)
       }}
       onPointerLeave={() => setCursor(CHART_CURSOR_NONE)}
@@ -680,8 +694,17 @@ export function LapTraceChartStack({
           </div>
         ))}
       <AxisRow width={width.value} view={view} cursorPosition={cursorPosition} trackLengthMeters={trackLengthMeters} />
+      {marked && <MarkedStretch width={width.value} view={view} marked={marked} />}
     </div>
   )
+}
+
+/** The stretch being dragged across, over every chart, from the plots' top to their axis. */
+function MarkedStretch({ width, view, marked }: { width: number; view: LapWindow; marked: LapWindow }) {
+  const scaleX = scaleXFor(width, view)
+  const left = scaleX(Math.min(marked.from, marked.to))
+  const right = scaleX(Math.max(marked.from, marked.to))
+  return <div className="analysis-chart-marked" style={{ left: `${(left / width) * 100}%`, width: `${((right - left) / width) * 100}%` }} aria-hidden="true" />
 }
 
 /** A pointer over a panel's own controls (its ⋯ menu, a handle, a group's head) or over the pins is not a reading. */

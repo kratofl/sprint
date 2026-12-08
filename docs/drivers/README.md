@@ -28,7 +28,8 @@ pressed it, to read and rewrite here afterwards.
 
 Arrange the charts your way: drag a channel from the list onto a chart to draw it there (two units
 to a chart at most), between charts for a new one, or onto a chart's foot to group them under a
-name. Sprint keeps the arrangement for every lap.
+name. Sprint keeps the arrangement for every lap. Drag across a stretch of the charts to zoom into
+it; a double-click shows the whole lap again.
 
 In practice, compare runs rather than laps. A session shows each drive out of the garage with its
 pace, how evenly you drove it, how much it dropped off and what it used, over the laps that count
@@ -80,7 +81,7 @@ screen setup, the screen maker's driver setup or [Zadig](https://zadig.akeo.ie).
 
 Link two PCs directly, no server needed, and your engineer gets a pit wall: timing, the track,
 flags and race control, fuel and stint plan, the car and live telemetry traces, arranged as they
-like across one or more screens. Box now, a new target lap, a fuel target to save down to or any
+like across one or more screens, and ready to arrange before you ever link. Box now, a new target lap, a fuel target to save down to or any
 short message goes straight to your wheel, and the engineer sees when you've read it.
 
 <picture>
