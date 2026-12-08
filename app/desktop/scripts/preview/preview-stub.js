@@ -852,7 +852,7 @@
       'Autodromo Enzo e Dino Ferrari': ['imola', 'Imola', 'Grand Prix', 'IT'],
       'Autódromo José Carlos Pace': ['interlagos', 'Interlagos', 'Grand Prix', 'BR'],
     }
-    const tags = { Hyper: 'HYP', Hypercar: 'HYP', LMP2_ELMS: 'LMP2 ELMS', LMP3: 'LMP3', GT3: 'LMGT3', GTE: 'GTE' }
+    const tags = { Hyper: 'HYP', Hypercar: 'HYP', LMP2_ELMS: 'LMP2 ELMS', LMP3: 'LMP3', GT3: 'LMGT3', GTE: 'GTE', Innovative: 'IC' }
     const tagOf = (carClass, carModel) => (carClass === 'LMP2' ? (/ELMS/.test(carModel) ? 'LMP2 ELMS' : 'LMP2') : (tags[carClass] ?? carClass ?? 'Other'))
     const withCatalog = (entry) => {
       if (!entry?.context) return entry

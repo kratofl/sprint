@@ -75,7 +75,7 @@ public static class GameTrackCatalog
         [
             // The game's own name is unconfirmed until a session there logs it, named like Daytona's
             // road course for now; "Indianapolis Road Course" is the setup folder.
-            new("Road Course", ["Indianapolis Motor Speedway Road Course", "Indianapolis Road Course", "Indianapolis"]),
+            new("Road Course", ["Indianapolis Motor Speedway Road Course", "Indianapolis Motor Speedway", "Indianapolis Road Course", "Indianapolis"]),
         ]),
         new("interlagos", "Autódromo José Carlos Pace", "Interlagos", "BR",
         [
