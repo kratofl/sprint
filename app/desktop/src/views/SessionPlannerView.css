@@ -651,9 +651,11 @@
   opacity: 0.7;
 }
 
+/* Picked: full strength, ringed in the class colour. A class without a colour (IC) shows it by
+   strength alone, like the dimmed ones beside it, rather than a white ring that reads as focus. */
 .chip.class-tag.planner-badge.selected {
   opacity: 1;
-  outline: 2px solid var(--tag, var(--label));
+  outline: 2px solid var(--tag, transparent);
   outline-offset: 2px;
 }
 
