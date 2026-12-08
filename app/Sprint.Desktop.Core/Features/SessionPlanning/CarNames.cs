@@ -46,8 +46,8 @@ public static class CarNames
     }
 
     /// <summary>
-    /// The class as a car's name spells it ("Hypercar", "LMP2", "LMP3", "LMGTE", "LMGT3"), or
-    /// null for a class this rule does not know.
+    /// The class as a car's name spells it ("Hypercar", "LMP2", "LMP3", "LMGTE", "LMGT3",
+    /// "Innovative"), or null for a class this rule does not know.
     /// </summary>
     public static string? ClassOf(string? carClass) => Spelled(carClass) switch
     {
@@ -56,6 +56,8 @@ public static class CarNames
         "LMP3" => "LMP3",
         "GTE" or "LMGTE" or "GTE_AM" or "GTE_PRO" => "LMGTE",
         "GT3" or "LMGT3" => "LMGT3",
+        // LMU 1.5's Garage 56 entry, the Chevrolet Camaro ZL1.
+        "INNOVATIVE" => "Innovative",
         _ => null,
     };
 

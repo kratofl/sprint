@@ -22,6 +22,7 @@ public sealed class CarNamesTests
     [InlineData("Hyper", null, "Aston Martin Valkyrie LMH", "Hypercar Aston Martin")]
     [InlineData("Hyper", null, "Isotta Fraschini Tipo6-C", "Hypercar Isotta Fraschini")]
     [InlineData("GT3", null, "Mercedes-AMG LMGT3", "LMGT3 Mercedes-AMG")]
+    [InlineData("Innovative", null, "Chevrolet Camaro ZL1", "Innovative Chevrolet")]
     public void ACarIsNamedByClassAndMakeAndLmp2ByChampionship(string carClass, string? championship, string carType, string expected)
     {
         Assert.Equal(expected, CarNames.Name(carClass, championship, carType));

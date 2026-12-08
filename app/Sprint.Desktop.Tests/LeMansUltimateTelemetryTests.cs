@@ -422,6 +422,22 @@ public sealed class LeMansUltimateTelemetryTests
     }
 
     [Fact]
+    public void Lmu_source_names_the_innovative_class_from_its_class_byte()
+    {
+        byte[] buffer = EmptyLmuBuffer();
+        WriteBool(buffer, LmuBinary.ScoringStart + 115, true);
+        buffer[LmuBinary.PlayerIndexOffset] = 0;
+        WriteBool(buffer, LmuBinary.PlayerHasVehicleOffset, true);
+        buffer[LmuBinary.TelemetryInfoBase + 826] = 0x07; // IP_VehicleClass::Innovative, new in LMU 1.5
+
+        using LeMansUltimateTelemetrySource source = new(new InMemoryLmuSnapshotProvider(buffer));
+        source.Connect();
+
+        Assert.True(source.TryRead(out TelemetryFrame frame));
+        Assert.Equal("Innovative", frame.Session.CarClass);
+    }
+
+    [Fact]
     public void Lmu_mapper_never_shows_the_last_sessions_dents_but_shows_this_sessions_at_once()
     {
         LmuTelemetryMapper mapper = new();

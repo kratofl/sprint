@@ -99,6 +99,7 @@ internal static partial class LmuSetupSheet
         ["GT3"] = "GT3",
         ["LMGT3"] = "GT3",
         ["GTE"] = "GTE",
+        ["Innovative"] = "Innovative",
     };
 
     public static GameSetupReading? Describe(GameSetupValue value)
