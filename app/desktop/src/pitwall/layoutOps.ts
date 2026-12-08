@@ -248,17 +248,17 @@ export const duplicatePage = (layout: PitWallLayout, pageId: string, id: string,
 }
 
 /**
- * Edit layout's draft laid over the newest saved layout: pages, names, tiles and layers from the
- * draft; whether each page and tile is in its own window, and where its window sits (and the
- * wall's own window), from the newest, since windows open, close and move during an edit. Pages
- * and tiles the draft added keep their own.
+ * An arrangement (pages, names, tiles, layers; an undo step) laid over the newest saved layout:
+ * whether each page and tile is in its own window, and where its window sits (and the wall's own
+ * window), from the newest, since windows open, close and move independently. Pages and tiles the
+ * arrangement has that the newest lacks keep their own.
  */
-export const overDraft = (draft: PitWallLayout, latest: PitWallLayout): PitWallLayout => {
+export const withLiveWindows = (arranged: PitWallLayout, latest: PitWallLayout): PitWallLayout => {
   const pages = new Map(latest.pages.map((page) => [page.id, page]))
   const tiles = new Map(latest.pages.flatMap((page) => page.tiles).map((tile) => [tile.id, tile]))
   return {
     mainBounds: latest.mainBounds,
-    pages: draft.pages.map((page) => {
+    pages: arranged.pages.map((page) => {
       const live = pages.get(page.id)
       return {
         ...page,
@@ -272,6 +272,19 @@ export const overDraft = (draft: PitWallLayout, latest: PitWallLayout): PitWallL
     }),
   }
 }
+
+/** Moves a page's tab to `toIndex` (its place once moved); null when it is already there or the index is off the list. */
+export const movePage = (layout: PitWallLayout, pageId: string, toIndex: number): PitWallLayout | null => {
+  const from = layout.pages.findIndex((page) => page.id === pageId)
+  if (from < 0 || toIndex === from || !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= layout.pages.length) return null
+  const pages = layout.pages.filter((_, at) => at !== from)
+  pages.splice(toIndex, 0, layout.pages[from])
+  return { ...layout, pages }
+}
+
+/** Where a tab dragged to `x` lands: one place past every other tab whose centre it passed (`centres` as the tabs sit, the dragged one at `from`). */
+export const tabDropIndex = (centres: readonly number[], from: number, x: number): number =>
+  centres.filter((centre, at) => at !== from && centre < x).length
 
 /** The last page cannot go. */
 export const deletePage = (layout: PitWallLayout, pageId: string): PitWallLayout | null =>

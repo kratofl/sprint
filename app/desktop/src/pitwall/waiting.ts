@@ -21,7 +21,7 @@ export const waiting = (link: LiveLink): Waiting | null => {
       }
       return waitingFor(link.phase === 'Interrupted' ? 'The link dropped: it picks up again on its own.' : 'Linked: the board shows once the driver is in a session.')
     case 'Off':
-      return waitingFor('Not linked: arrange it now in Edit layout; it fills in once you watch a driver.')
+      return waitingFor('Not linked: arrange it now (Add tiles is in a tab’s ⋯ menu, drag a tile by its handle); it fills in once you watch a driver.')
     case 'Failed':
     case 'Ended':
       return waitingFor('The link ended: link again from the Race engineer page.')

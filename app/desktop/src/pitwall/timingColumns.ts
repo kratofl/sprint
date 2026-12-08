@@ -35,8 +35,9 @@ export const TIMING_COLUMN_SPECS: Record<TimingColumn, ColumnSpec> = {
   gained: { heads: ['+/−'], label: 'Places gained', tracks: ['30px'], align: null },
   classBar: { heads: [''], label: 'Class colour', tracks: ['4px'], align: null },
   number: { heads: ['#'], label: 'Car number', tracks: ['28px'], align: null },
-  // The flexible one: it takes the width the others leave, and carries the flags and tags.
-  driver: { heads: ['Driver'], label: 'Driver', tracks: ['minmax(0, 1fr)'], align: null },
+  // The flexible one: it takes the width the others leave, and carries the flags and tags. Never
+  // under a short name's width: a narrow tile scrolls sideways instead (PitWall.css .pw-table).
+  driver: { heads: ['Driver'], label: 'Driver', tracks: ['minmax(96px, 1fr)'], align: null },
   tyre: { heads: ['Tyre'], label: 'Tyre', tracks: ['30px'], align: 'c' },
   laps: { heads: ['Laps'], label: 'Laps', tracks: ['34px'], align: 'r' },
   gap: { heads: ['Gap'], label: 'Gap to leader', tracks: ['56px'], align: 'r' },

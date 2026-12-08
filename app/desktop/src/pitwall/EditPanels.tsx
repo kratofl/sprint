@@ -21,8 +21,8 @@ import { hiddenColumns, shownColumns, TIMING_COLUMN_SPECS, type TimingColumn } f
 
 type OnChange = (next: PitWallLayout | null, refusal: string) => boolean
 
-/** Edit layout's tray along the bottom: every tile there is, each added at the first free spot. */
-export function TileTray({ page, onAdd }: { page: PitWallPage; onAdd: (kind: TileKind) => void }) {
+/** The tray along the bottom after the page menu's Add tiles: every tile there is, each added at the first free spot; Done hides it. */
+export function TileTray({ page, onAdd, onClose }: { page: PitWallPage; onAdd: (kind: TileKind) => void; onClose: () => void }) {
   const full = freeSpot(page, { w: 1, h: 1 }) === null
   return (
     <div className="pw-tray" role="toolbar" aria-label="Add a tile">
@@ -32,12 +32,15 @@ export function TileTray({ page, onAdd }: { page: PitWallPage; onAdd: (kind: Til
           <Plus size={12} /> {KIND_LABEL[kind]}
         </button>
       ))}
+      <button type="button" className="button subtle pw-tray-done" onClick={onClose}>
+        Done
+      </button>
     </div>
   )
 }
 
 /**
- * The selected tile in Edit layout: its layers (the first is shown first; reorder, remove, add
+ * A tile's settings (its settings button): its layers (the first is shown first; reorder, remove, add
  * one to make a stack), the timing layer's columns, and, for a stack, how it switches, whether the
  * mouse pauses it, when it jumps to the radar or damage on its own, and Unstack.
  */

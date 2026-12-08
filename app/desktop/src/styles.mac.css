@@ -551,3 +551,9 @@
 :where([data-platform="mac"]) .dash-settings-split > .dash-settings-side {
   top: 60px;
 }
+
+/* Pit wall tabs (pitwall/PitWallBar.tsx) keep a visible edge although Mac controls are borderless:
+   every tab is a bordered box. Two classes deep, because the wall's own CSS lands after this file. */
+:where([data-platform="mac"]) .pw-bar .pw-tab {
+  border-color: var(--slot-stroke);
+}

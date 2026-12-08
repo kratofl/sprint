@@ -19,6 +19,7 @@
   --sidebar: rgba(246, 246, 248, 0.85); /* sidebar where the window draws no vibrancy (browser preview) */
   --toolbar: #ececef;           /* the 52px toolbar right of the sidebar */
   --surface: #ffffff;           /* cards */
+  --canvas-black: #ffffff;      /* data walls (pit wall): white in light, true black in dark for contrast */
   --card-stroke: #e5e5ea;
   --divider: #e5e5ea;           /* table header/rule lines */
   --track: #f0f0f2;             /* progress/meter track */
@@ -113,6 +114,7 @@
   --sidebar: rgba(40, 40, 42, 0.85);
   --toolbar: #1e1e1e;
   --surface: #2a2a2c;
+  --canvas-black: #000000;
   --card-stroke: #333335;
   --divider: #3a3a3c;
   --track: #3a3a3c;
@@ -165,7 +167,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-platform="mac"]:not([data-theme="light"]) {
     --window: #1e1e1e; --layer: #1e1e1e; --layer-stroke: rgba(255, 255, 255, 0.08); --sidebar: rgba(40, 40, 42, 0.85); --toolbar: #1e1e1e;
-    --surface: #2a2a2c; --card-stroke: #333335; --divider: #3a3a3c; --track: #3a3a3c;
+    --surface: #2a2a2c; --card-stroke: #333335; --divider: #3a3a3c; --track: #3a3a3c; --canvas-black: #000000;
     --label: #f5f5f7; --label-secondary: #98989d; --label-tertiary: #7c7c80; --label-disabled: rgba(255, 255, 255, 0.3);
     --on-brand: #1d1d1f; --link: #ff9a4d; --link-hover: #ffb57f; --success-text: #00d64f; --danger-text: #ff1e1e; --yellow-text: var(--yellow-500);
     --subtle-hover: rgba(255, 255, 255, 0.06); --subtle-selected: rgba(255, 255, 255, 0.1); --subtle-pressed: rgba(255, 255, 255, 0.14);

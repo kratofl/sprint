@@ -10,9 +10,9 @@ import {
   freeSpot,
   hideTimingColumn,
   moveLayer,
+  movePage,
   moveTile,
   moveTimingColumn,
-  overDraft,
   removeLayer,
   resetTimingColumns,
   resizeTile,
@@ -21,8 +21,11 @@ import {
   showTimingColumn,
   shownPage,
   stackOnto,
+  tabDropIndex,
   unstack,
+  withLiveWindows,
 } from './layoutOps'
+import { emptyHistory, HISTORY_LIMIT, record, redo, undo } from './history'
 import { DEFAULT_TIMING_COLUMNS, outNoteAt, type TimingColumn } from './timingColumns'
 import { waiting } from './waiting'
 import type { LinkHealth, LinkPeer, LiveLink } from '../bridge'
@@ -410,21 +413,48 @@ test('host payloads narrow once and drop what does not fit', () => {
   assert.deepEqual(parsePitWallTrace({ distance: [0, 0.5, 1], speed: [100, 200], throttle: [1, 1, 1], brake: [0, 0, 0], steering: [0, 0, 0] }).distance, [0, 0.5])
 })
 
-test('Done lays the draft over the newest layout: windows opened, closed or moved meanwhile stay as they are', () => {
+test('undo lays the earlier arrangement over the newest layout: windows opened, closed or moved meanwhile stay as they are', () => {
   const bounds = { x: 10, y: 20, width: 800, height: 600 }
   const saved = layoutOf(page('race', [tile('a', 0, 0, 4, 4), tile('b', 4, 0, 4, 4)]), page('car', []))
-  // While editing: tile b went into its own window, the car page was moved, the wall's window too.
+  // Since: tile b went into its own window, the car page was moved, the wall's window too.
   const latest: PitWallLayout = {
     mainBounds: bounds,
     pages: [page('race', [tile('a', 0, 0, 4, 4), { ...tile('b', 4, 0, 4, 4), detached: true, bounds }]), { ...page('car', []), detached: true, bounds }],
   }
-  // The draft moved a, unstacked into a new tile c, and still has b and the car page as they were.
-  const draft = layoutOf(page('race', [tile('a', 0, 4, 4, 4), tile('b', 4, 0, 4, 4), { ...tile('c', 8, 0, 4, 4), detached: false }]), page('car', []))
-  const merged = overDraft(draft, latest)
+  // The arrangement had a moved, a tile c the newest lacks, and b and the car page as they were.
+  const arranged = layoutOf(page('race', [tile('a', 0, 4, 4, 4), tile('b', 4, 0, 4, 4), { ...tile('c', 8, 0, 4, 4), detached: false }]), page('car', []))
+  const merged = withLiveWindows(arranged, latest)
   assert.deepEqual(merged.mainBounds, bounds)
   assert.deepEqual(tilesOf(merged).map((entry) => [entry.id, entry.y, entry.detached, entry.bounds]), [['a', 4, false, null], ['b', 0, true, bounds], ['c', 0, false, null]])
   assert.deepEqual([merged.pages[1].detached, merged.pages[1].bounds], [true, bounds])
-  assert.deepEqual(overDraft(saved, saved), saved)
+  assert.deepEqual(withLiveWindows(saved, saved), saved)
+})
+
+test('a tab dragged along the strip moves its page past every tab whose centre it passed', () => {
+  const layout = layoutOf(page('race', []), page('car', []), page('traces', []))
+  const order = (next: PitWallLayout | null) => next?.pages.map((entry) => entry.id)
+  // Tabs centred at 75, 225 and 375; race dragged to 300 passes car, not traces.
+  const to = tabDropIndex([75, 225, 375], 0, 300)
+  assert.equal(to, 1)
+  assert.deepEqual(order(movePage(layout, 'race', to)), ['car', 'race', 'traces'])
+  assert.deepEqual(order(movePage(layout, 'traces', tabDropIndex([75, 225, 375], 2, 0))), ['traces', 'race', 'car'])
+  assert.equal(movePage(layout, 'car', 1), null, 'already there')
+  assert.equal(movePage(layout, 'car', 3), null, 'off the list')
+  assert.equal(movePage(layout, 'gone', 0), null)
+})
+
+test('undo steps back through what a window saved, redo forward, and a new edit drops the steps forward', () => {
+  let history = record(record(emptyHistory<string>(), 'one'), 'two')
+  const back = undo(history, 'three')
+  assert.equal(back?.layout, 'two')
+  history = back?.history ?? history
+  assert.deepEqual(redo(history, 'two')?.layout, 'three')
+  assert.equal(undo(emptyHistory<string>(), 'x'), null)
+  assert.equal(redo(record(history, 'two'), 'four'), null, 'an edit after undo leaves nothing to redo')
+  let long = emptyHistory<number>()
+  for (let step = 0; step < HISTORY_LIMIT + 10; step++) long = record(long, step)
+  assert.equal(long.past.length, HISTORY_LIMIT)
+  assert.equal(long.past[0], 10, 'the oldest steps go first')
 })
 
 test('a duplicated page name is cut to 40 characters without a trailing space', () => {
@@ -440,7 +470,7 @@ test('with no board the wall says why once, by the link phase', () => {
     phase: 'Connected', role, reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null,
     pitWall: withBoard ? parsePitWall({ session: {}, field: [], car: {}, plan: null }) : null,
   })
-  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: arrange it now in Edit layout; it fills in once you watch a driver.')
+  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: arrange it now (Add tiles is in a tab’s ⋯ menu, drag a tile by its handle); it fills in once you watch a driver.')
   assert.equal(waiting({ phase: 'Ended', role: 'Engineer', detail: 'The driver ended the link.' })?.reason, 'The link ended: link again from the Race engineer page.')
   assert.equal(waiting(linked('Engineer', false))?.reason, 'Linked: the board shows once the driver is in a session.')
   assert.equal(waiting(linked('Engineer', true)), null)

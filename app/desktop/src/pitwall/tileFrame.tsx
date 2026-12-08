@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, ExternalLink, GripVertical, Layers, Pause, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, GripVertical, Layers, Pause, Settings2, X } from 'lucide-react'
 import type { LinkHealth, LinkRadio, LinkSample, SprintCommand } from '../bridge'
 import { KIND_LABEL, type PitWall, type PitWallLayout, type TileKind } from './pitWallData'
 import type { StackView } from './stack'
@@ -30,24 +30,31 @@ export { KIND_LABEL }
 /** A stack's header controls: which layer shows, its countdown, and the dots and arrows to pick one. */
 export type StackHead = { layers: readonly TileKind[]; view: StackView; onPick: (index: number) => void; onStep: (delta: -1 | 1) => void }
 
-/** Edit layout's tools on a tile: a handle to drag it, × to remove it, a corner to resize it. */
-export type EditTools = {
+/**
+ * The tools to arrange a tile on the page: a handle to drag it, its settings, × to remove it and
+ * a corner to resize it. Always there, shown while the pointer is over the tile or focus is in it.
+ */
+export type ArrangeTools = {
   onGrip: (event: ReactPointerEvent<HTMLElement>) => void
   onResize: (event: ReactPointerEvent<HTMLElement>) => void
   onRemove: () => void
+  /** Opens the tile's settings beside the page. */
+  onSettings: () => void
 }
 
 /** What the slot hands the tile it shows; the tile adds its own title, header extra and body. */
 export type FrameProps = {
   stack: StackHead | null
-  /** ↗: the tile in its own window; null where it already is, or while editing. */
+  /** ↗: the tile in its own window; null where it already is. */
   onPopOut: (() => void) | null
-  editing: EditTools | null
+  /** Null where the tile cannot be arranged (its own window). */
+  tools: ArrangeTools | null
 }
 
 /**
  * A tile's chrome: the header (a stack's layers icon, the title, the tile's own extra, a stack's
- * dots, ↗ or the edit tools) over the body. `bare` drops the header (the session strip).
+ * dots, ↗ and the arrange tools) over the body, and the resize corner. `bare` drops the header
+ * (the session strip); its tools then float over the tile's top right.
  */
 export function TileFrame({
   frame,
@@ -65,8 +72,8 @@ export function TileFrame({
   /** Empty while there is no board: the wall says so once, above the tiles. */
   children?: ReactNode
 }) {
-  const { stack, onPopOut, editing } = frame
-  const showHeader = !bare || stack !== null || editing !== null
+  const { stack, onPopOut, tools } = frame
+  const showHeader = !bare || stack !== null
   return (
     <>
       {showHeader && (
@@ -77,30 +84,43 @@ export function TileFrame({
             </span>
           )}
           <h2 className="pw-tile-title">{title}</h2>
-          {!editing && extra && <span className="pw-tile-extra">{extra}</span>}
+          {extra && <span className="pw-tile-extra">{extra}</span>}
           {stack && <StackControls stack={stack} />}
-          {editing ? (
-            <span className="pw-tile-tools">
-              <button type="button" className="pw-tile-tool grip" aria-label={`Move ${title}`} title="Drag to move" onPointerDown={editing.onGrip}>
-                <GripVertical size={14} />
-              </button>
-              <button type="button" className="pw-tile-tool" aria-label={`Remove ${title}`} title="Remove" onClick={editing.onRemove}>
-                <X size={13} />
-              </button>
-            </span>
-          ) : (
-            onPopOut && (
-              <button type="button" className="pw-tile-tool" aria-label={`Open ${title} in its own window`} title="Open in its own window" onClick={onPopOut}>
-                <ExternalLink size={13} />
-              </button>
-            )
+          {tools && <TileTools title={title} tools={tools} floating={false} />}
+          {onPopOut && (
+            <button type="button" className="pw-tile-tool" aria-label={`Open ${title} in its own window`} title="Open in its own window" onClick={onPopOut}>
+              <ExternalLink size={13} />
+            </button>
           )}
         </header>
       )}
       <div className={bodyClass ? `pw-tile-body ${bodyClass}` : 'pw-tile-body'}>{children}</div>
-      {editing && <span className="pw-tile-resize" aria-hidden="true" onPointerDown={editing.onResize} />}
+      {tools && !showHeader && <TileTools title={title} tools={tools} floating />}
+      {tools && <TileResize onResize={tools.onResize} />}
     </>
   )
+}
+
+/** A tile's arrange tools: drag handle, settings and remove; `floating` over a tile without a header. */
+export function TileTools({ title, tools, floating }: { title: string; tools: Omit<ArrangeTools, 'onResize'>; floating: boolean }) {
+  return (
+    <span className={floating ? 'pw-tile-tools floating' : 'pw-tile-tools'}>
+      <button type="button" className="pw-tile-tool grip" aria-label={`Move ${title}`} title="Drag to move" onPointerDown={tools.onGrip}>
+        <GripVertical size={14} />
+      </button>
+      <button type="button" className="pw-tile-tool" aria-label={`${title} settings`} title="Settings" onClick={tools.onSettings}>
+        <Settings2 size={13} />
+      </button>
+      <button type="button" className="pw-tile-tool" aria-label={`Remove ${title}`} title="Remove" onClick={tools.onRemove}>
+        <X size={13} />
+      </button>
+    </span>
+  )
+}
+
+/** The corner a tile is resized from. */
+export function TileResize({ onResize }: { onResize: ArrangeTools['onResize'] }) {
+  return <span className="pw-tile-resize" aria-hidden="true" onPointerDown={onResize} />
 }
 
 function StackControls({ stack }: { stack: StackHead }) {

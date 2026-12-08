@@ -1,6 +1,7 @@
-/* The pit wall (pitwall/PitWallRoot.tsx): a bar that is the window's title bar, then a 12 × 8 grid
-   of tiles on one sheet, split by hairlines like the app's panes (no frames, no gaps). Tokens only; the brand orange marks our car, the shown stint, selection and the one
-   primary (Done). Nothing animates continuously. */
+/* The pit wall (pitwall/PitWallRoot.tsx): a bar of page tabs that is the window's title bar, a 12 × 8
+   grid of tiles on one sheet, split by hairlines like the app's panes (no frames, no gaps), and the
+   status bar. Tokens only; the brand orange marks our car, the shown stint and a drop target, never
+   where you are. Nothing animates continuously. */
 
 [data-surface="pitwall"],
 [data-surface="pitwall"] body {
@@ -12,7 +13,8 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: var(--surface);
+  /* True black in dark: the numbers and colours read hardest there. The bars keep --toolbar. */
+  background: var(--canvas-black);
   color: var(--label);
   font-size: 13px;
   line-height: 18px;
@@ -52,83 +54,162 @@
   font-size: 12px;
 }
 
-.pw-pages {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-control);
-  background: var(--track);
+.pw-bar .pw-tab {
+  -webkit-app-region: no-drag;
 }
 
-.pw-page {
-  display: inline-flex;
+/* Browser tabs: each reaches the bar's foot, bordered on three sides. The shown one is the content's
+   black and opens into it (it covers the bar's bottom line); the others sit on a lighter fill with
+   their names at full strength, so they read as pages, not as disabled. Where you are is neutral,
+   never orange. */
+/* The strip takes the bar's free room (which still drags the window), so tabs keep their width
+   until the strip is full and then shrink together. */
+.pw-tabs {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.pw-tab {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 12px;
+  flex: 0 1 152px;
+  min-width: 72px;
+  border: 1px solid var(--control-stroke);
+  border-bottom: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: var(--subtle-selected);
+  color: var(--label);
+}
+
+.pw-tab:hover {
+  background: var(--control-fill-hover);
+}
+
+.pw-tab.selected {
+  margin-bottom: -1px;
+  background: var(--canvas-black);
+  font-weight: 600;
+}
+
+.pw-tab.away {
+  color: var(--label-tertiary);
+}
+
+/* Dragged along the strip, or off it (let go there, it opens in its own window). */
+.pw-tab.dragging {
+  z-index: 1;
+  box-shadow: var(--shadow-flyout);
+}
+
+.pw-tab.off {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.pw-tab-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  touch-action: none;
+}
+
+.pw-tab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pw-tab-away {
+  flex: none;
+}
+
+/* ⋯ and × show on the shown tab, and on another while the pointer is over it or focus is in it. */
+.pw-tab-tool {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-control-small);
   background: transparent;
   color: var(--label-secondary);
-  white-space: nowrap;
+  visibility: hidden;
 }
 
-.pw-page.icon {
-  padding: 0 6px;
+.pw-tab.selected .pw-tab-tool,
+.pw-tab:hover .pw-tab-tool,
+.pw-tab:focus-within .pw-tab-tool {
+  visibility: visible;
 }
 
-.pw-page:hover:not(:disabled) {
+.pw-tab-tool:hover:not(:disabled) {
   background: var(--subtle-hover);
   color: var(--label);
 }
 
-.pw-page[aria-selected='true'] {
-  background: var(--segmented-selected);
-  color: var(--label);
-  font-weight: 600;
+.pw-tab-close {
+  margin-right: 3px;
 }
 
-.pw-page.away {
-  color: var(--label-tertiary);
-}
-
-.pw-page:disabled {
+.pw-tab-close:disabled {
   color: var(--label-disabled);
 }
 
-.pw-who {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
+.pw-tab-add {
+  align-self: center;
+  margin-top: -8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--label-secondary);
 }
 
-.pw-bar-hint {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pw-tab-add:hover:not(:disabled) {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.pw-tab-add:disabled {
+  color: var(--label-disabled);
 }
 
 .pw-bar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
   flex: none;
+  gap: 12px;
+  margin-left: auto;
 }
 
-.pw-linkpill {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  margin-right: 4px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  background: var(--control-fill);
+.pw-status {
+  flex: none;
+  height: 24px;
 }
 
 .pw-notice {
@@ -173,18 +254,20 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  /* A hairline right and below: side by side, the tiles read as panes of one sheet. */
-  box-shadow: inset -1px -1px 0 var(--divider);
+  /* A hairline right and below: side by side, the tiles read as panes of one sheet. A border, not
+     an inset shadow: a head or row with its own fill would paint over a shadow. */
+  border-right: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
 }
 
-.pw-tile.editing {
-  outline: 1px dashed var(--label-tertiary);
-  outline-offset: -1px;
+/* The tile whose settings are open. */
+.pw-tile.inspecting {
+  outline: 2px solid var(--label-tertiary);
+  outline-offset: -2px;
 }
 
-.pw-tile.editing:focus-visible,
-.pw-tile.selected {
-  outline: 2px solid var(--brand-500);
+.pw-tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -218,6 +301,8 @@
   flex: none;
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--divider);
+  /* A band over the black, so each tile's title reads as its head. */
+  background: var(--surface);
   container-type: inline-size;
 }
 
@@ -241,9 +326,29 @@
 }
 
 .pw-tile-tools {
-  display: inline-flex;
+  display: none;
   flex: none;
   gap: 4px;
+}
+
+/* A tile's arrange tools (and its resize corner) show while the pointer is over it or focus is in
+   it, and stay out of the way while another tile is dragged. */
+.pw-tile:is(:hover, :focus-within, .inspecting) .pw-tile-tools {
+  display: inline-flex;
+}
+
+.pw-body.arranging .pw-tile:not(.dragging) .pw-tile-tools {
+  display: none;
+}
+
+.pw-tile-tools.floating {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface);
 }
 
 .pw-tile-tool {
@@ -282,6 +387,7 @@
 }
 
 .pw-tile-resize {
+  display: none;
   position: absolute;
   right: 3px;
   bottom: 3px;
@@ -292,6 +398,10 @@
   border-radius: 0 0 3px 0;
   cursor: nwse-resize;
   touch-action: none;
+}
+
+.pw-tile:is(:hover, :focus-within, .inspecting, .dragging) .pw-tile-resize {
+  display: block;
 }
 
 .pw-seg .segmented-item {
@@ -525,7 +635,7 @@
 .pw-table {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: auto;
 }
 
 /* The columns are the tile's own: TimingTile.tsx sets grid-template-columns from timingColumns.ts. */
@@ -533,6 +643,7 @@
   display: grid;
   gap: 7px;
   align-items: center;
+  min-width: min-content;
   min-height: 26px;
   padding: 0 12px;
   border-top: 1px solid var(--divider);
@@ -544,7 +655,7 @@
   top: 0;
   min-height: 24px;
   border-top: 0;
-  background: var(--surface);
+  background: var(--canvas-black);
   color: var(--label-secondary);
   font-size: 11px;
   font-weight: 600;
@@ -1023,7 +1134,7 @@
 }
 
 /* Fuel and target fit their default two rows: a short tile drops the meter bars (the value says
-   it); a shorter one (Edit layout's tray) leaves out the target's last lap and fuel per lap. */
+   it); a shorter one (the tray of tiles to add) leaves out the target's last lap and fuel per lap. */
 .pw-fuel {
   container-type: size;
 }
@@ -1501,7 +1612,7 @@
   font-size: 12px;
 }
 
-/* ── Edit layout: tray and inspector ─────────────────────────────────────── */
+/* ── Tray (+ Tile) and the tile inspector ───────────────────────────────── */
 
 .pw-tray {
   display: flex;
@@ -1515,6 +1626,10 @@
 
 .pw-tray > .muted {
   margin-right: 4px;
+}
+
+.pw-tray-done {
+  margin-left: auto;
 }
 
 .pw-tray-item {
