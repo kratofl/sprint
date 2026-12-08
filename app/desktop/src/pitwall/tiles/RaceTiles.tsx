@@ -31,49 +31,51 @@ export const titled = (name: string, pitWall: PitWall | null): string => {
   return car ? `${name} · ${car}` : name
 }
 
-/** The session strip across the top: where and what, race control's flag, track and air, grip and rain now. */
-export function SessionTile({ data, frame }: { data: TileData; frame: FrameProps }) {
-  const wall = data.pitWall
+/**
+ * The session as a fixed 32px line under the tabs, on every page: race control's flag first (the
+ * thing to see in a race), then where and what, quieter, then track and air, grip and rain now.
+ * Not a tile: it cannot be moved or removed.
+ */
+export function SessionStrip({ pitWall }: { pitWall: PitWall | null }) {
   return (
-    <TileFrame frame={frame} title="Session" bare bodyClass="pw-session-body">
-      {wall && (
+    <div className="pw-session" aria-label="Session">
+      {pitWall && (
         <>
-          <div className="pw-session-main">
-            <b>
-              {wall.plan?.name ?? wall.session.track} · {SESSION_WORD[wall.session.sessionType]}
-            </b>
+          <FlagStrip wall={pitWall} />
+          <span className="pw-session-main">
+            {pitWall.plan?.name ?? pitWall.session.track} · {SESSION_WORD[pitWall.session.sessionType]}
             <span className="muted">
-              {wall.session.track}
-              {wall.session.trackLengthMeters !== null && ` · ${(wall.session.trackLengthMeters / 1000).toFixed(1)} km`}
+              {' · '}
+              {pitWall.session.track}
+              {pitWall.session.trackLengthMeters !== null && ` · ${(pitWall.session.trackLengthMeters / 1000).toFixed(1)} km`}
             </span>
-          </div>
-          <FlagStrip wall={wall} />
-          <div className="pw-session-fact">
-            <span className="muted">
-              <Thermometer size={13} aria-hidden="true" /> Track
+          </span>
+          <span className="pw-session-facts">
+            <span className="pw-session-fact">
+              <Thermometer size={13} aria-hidden="true" />
+              <span className="muted">Track</span>
+              <b className="tabular">{degrees(pitWall.session.trackTemp)}</b>
             </span>
-            <b className="tabular">{degrees(wall.session.trackTemp)}</b>
-          </div>
-          <div className="pw-session-fact">
-            <span className="muted">Air</span>
-            <b className="tabular">{degrees(wall.session.airTemp)}</b>
-          </div>
-          {wall.session.gripLevel !== null && (
-            <div className="pw-session-fact" title="The game’s own grip level">
-              <span className="muted">Grip</span>
-              <b className="tabular">Level {wall.session.gripLevel}</b>
-            </div>
-          )}
-          <div className="pw-session-fact">
-            <span className="muted">Now</span>
-            <b>
-              {wall.session.raining !== null && wall.session.raining > 0.05 ? <CloudRain size={15} aria-hidden="true" /> : <Sun size={15} aria-hidden="true" />}
-              {wall.session.raining !== null && wall.session.raining > 0.05 ? `Rain ${percent(wall.session.raining)}` : 'Dry'} · {percent(wall.session.wetness)} wet
-            </b>
-          </div>
+            <span className="pw-session-fact">
+              <span className="muted">Air</span>
+              <b className="tabular">{degrees(pitWall.session.airTemp)}</b>
+            </span>
+            {pitWall.session.gripLevel !== null && (
+              <span className="pw-session-fact" title="The game’s own grip level">
+                <span className="muted">Grip</span>
+                <b className="tabular">Level {pitWall.session.gripLevel}</b>
+              </span>
+            )}
+            <span className="pw-session-fact">
+              {pitWall.session.raining !== null && pitWall.session.raining > 0.05 ? <CloudRain size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
+              <b>
+                {pitWall.session.raining !== null && pitWall.session.raining > 0.05 ? `Rain ${percent(pitWall.session.raining)}` : 'Dry'} · {percent(pitWall.session.wetness)} wet
+              </b>
+            </span>
+          </span>
         </>
       )}
-    </TileFrame>
+    </div>
   )
 }
 

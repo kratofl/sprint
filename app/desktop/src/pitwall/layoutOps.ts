@@ -17,7 +17,6 @@ export type Rect = { x: number; y: number; w: number; h: number }
 
 /** The size a new tile asks for; it shrinks to fit when the page has no room for it. */
 const PREFERRED_SIZE: Record<TileKind, { w: number; h: number }> = {
-  session: { w: 12, h: 1 },
   timing: { w: 7, h: 4 },
   track: { w: 5, h: 3 },
   stint: { w: 3, h: 3 },

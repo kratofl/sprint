@@ -4,7 +4,7 @@ import type { FrameProps, TileData } from '../tileFrame'
 import { DamageTile, PressureTile, RadarTile, TyresTile } from './CarTiles'
 import { PitStopTile, RaceControlTile } from './ControlTiles'
 import { RadioTile, WindowsTile } from './EngineerTiles'
-import { FuelTile, RelativeTile, SessionTile, StintTile, TargetTile } from './RaceTiles'
+import { FuelTile, RelativeTile, StintTile, TargetTile } from './RaceTiles'
 import { TimingTile } from './TimingTile'
 import { TracesTile } from './TracesTile'
 import { TrackTile } from './TrackTile'
@@ -15,8 +15,6 @@ import { TrackTile } from './TrackTile'
  */
 export function TileFor({ kind, data, frame, timingColumns }: { kind: TileKind; data: TileData; frame: FrameProps; timingColumns: readonly TimingColumn[] }) {
   switch (kind) {
-    case 'session':
-      return <SessionTile data={data} frame={frame} />
     case 'timing':
       return <TimingTile data={data} frame={frame} columns={timingColumns} />
     case 'track':

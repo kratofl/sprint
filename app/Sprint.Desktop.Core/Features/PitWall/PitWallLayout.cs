@@ -83,11 +83,17 @@ public static class PitWallLayouts
     /// <summary>Every tile kind the renderer draws.</summary>
     public static IReadOnlySet<string> Kinds { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "session", "timing", "track", "stint", "fuel", "relative", "target", "tyres", "pressure", "damage", "radar", "traces", "control", "pitstop", "radio", "windows",
+        "timing", "track", "stint", "fuel", "relative", "target", "tyres", "pressure", "damage", "radar", "traces", "control", "pitstop", "radio", "windows",
     };
 
     /// <summary>The timing column that cannot be hidden: it takes the spare width and carries the flags.</summary>
     private const string DriverColumn = "driver";
+
+    /// <summary>
+    /// The session was a tile; it is now a fixed strip over every page. A stored layout's session
+    /// layers are dropped on reading, and a tile left with none goes with them.
+    /// </summary>
+    private const string RetiredSessionKind = "session";
 
     /// <summary>Every timing column the renderer draws (<c>app/desktop/src/pitwall/timingColumns.ts</c>).</summary>
     public static IReadOnlySet<string> TimingColumns { get; } = new HashSet<string>(StringComparer.Ordinal)
@@ -106,10 +112,9 @@ public static class PitWallLayouts
         Pages =
         [
             Page("race", "Race",
-                Tile("race-session", "session", 0, 0, 12, 1),
-                Tile("race-timing", "timing", 0, 1, 6, 5),
-                Tile("race-track", "track", 6, 1, 3, 4),
-                Tile("race-radio", "radio", 9, 1, 3, 5),
+                Tile("race-timing", "timing", 0, 0, 6, 6),
+                Tile("race-track", "track", 6, 0, 3, 5),
+                Tile("race-radio", "radio", 9, 0, 3, 6),
                 Tile("race-stint", "stint", 6, 5, 3, 3) with { Layers = ["stint", "pitstop"] },
                 Tile("race-windows", "windows", 9, 6, 3, 2),
                 Tile("race-target", "target", 0, 6, 3, 2) with { Layers = ["target", "control"] },
@@ -250,15 +255,17 @@ public static class PitWallLayouts
         List<PitWallTile> tiles = [];
         foreach (JsonElement tileJson in tilesJson.EnumerateArray())
         {
-            if (!TryTile(tileJson, out PitWallTile? tile, out error) || tile is null)
+            if (!TryTile(tileJson, out PitWallTile? tile, out error))
                 return false;
-            tiles.Add(tile);
+            if (tile is not null)
+                tiles.Add(tile);
         }
 
         page = new PitWallPage { Id = id, Name = name.Trim(), Detached = detached, Bounds = bounds, Tiles = tiles };
         return true;
     }
 
+    /// <summary>Reads a tile; true with a null tile when it held only retired kinds.</summary>
     private static bool TryTile(JsonElement json, out PitWallTile? tile, out string error)
     {
         tile = null;
@@ -281,7 +288,15 @@ public static class PitWallLayouts
                 return false;
             }
 
-            layers.Add(layer.GetString() ?? "");
+            string kind = layer.GetString() ?? "";
+            if (kind != RetiredSessionKind)
+                layers.Add(kind);
+        }
+
+        if (layers.Count == 0 && layersJson.GetArrayLength() > 0)
+        {
+            error = "";
+            return true;
         }
 
         int? cycle = null;

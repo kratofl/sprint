@@ -14,6 +14,7 @@ import { KIND_LABEL } from './tileFrame'
 import { OwnWindowBar, PitWallBar, PitWallStatus, RenameDialog, type PageAction } from './PitWallBar'
 import { PitWallGrid } from './PitWallGrid'
 import { PitWallSlot } from './PitWallSlot'
+import { SessionStrip } from './tiles/RaceTiles'
 import { waiting } from './waiting'
 import './PitWall.css'
 // The class colours the wall's bars and dots wear (classMark).
@@ -275,6 +276,7 @@ function MainWall({ layout, link, data, saved, arrange, change, error, onDismiss
         onPageAction={onPageAction}
         onMovePage={(pageId, toIndex) => commit(movePage(layout, pageId, toIndex), 'That page is already there.')}
       />
+      <SessionStrip pitWall={data.pitWall} />
       <WaitingBar link={link} />
       {(error || notice) && (
         <div className="infobar warning pw-notice" role="status">
@@ -350,6 +352,7 @@ function PageWindow({ layout, pageId, link, data, saved, arrange, change }: Wind
   return (
     <div className="pw-root">
       <OwnWindowBar title={page?.name ?? 'Page'} onBack={putBack} />
+      <SessionStrip pitWall={data.pitWall} />
       <WaitingBar link={link} />
       {page ? (
         <PitWallGrid

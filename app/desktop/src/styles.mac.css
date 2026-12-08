@@ -552,8 +552,8 @@
   top: 60px;
 }
 
-/* Pit wall tabs (pitwall/PitWallBar.tsx) keep a visible edge although Mac controls are borderless:
-   every tab is a bordered box. Two classes deep, because the wall's own CSS lands after this file. */
-:where([data-platform="mac"]) .pw-bar .pw-tab {
-  border-color: var(--slot-stroke);
+/* The pit wall's tab bar is its window's title bar: the traffic lights float over its left end
+   (electron/main.ts trafficLightPosition, x 16 to 76), so its tabs start after them. */
+:where([data-platform="mac"]) .pw-root > .pw-bar {
+  padding-left: 84px;
 }

@@ -543,30 +543,38 @@ function zoomUi(contents: WebContents, step: ZoomStep): void {
  */
 function fitCaptionButtons(window: BrowserWindow): void {
   const factor = window.webContents.getZoomFactor()
-  if (isMac) window.setWindowButtonPosition(trafficLightPosition(factor))
-  else window.setTitleBarOverlay({ height: captionButtonsHeight(factor) })
+  const band = titleBands.get(window) ?? APP_TITLE_BAND
+  if (isMac) window.setWindowButtonPosition(trafficLightPosition(factor, band.mac))
+  else window.setTitleBarOverlay({ height: captionButtonsHeight(factor, band.windows) })
 }
 
-/** Height of the renderer's toolbar (styles.css `.titlebar`), the window title bar, including its 1px bottom edge. */
-const TITLE_BAR_HEIGHT = 48
+/**
+ * Height of a window's title bar in page pixels, including its 1px bottom edge, per look: the app's
+ * toolbar (styles.css `.titlebar`), or the pit wall's thinner tab bar (PitWall.css `.pw-bar`).
+ */
+type TitleBand = { windows: number; mac: number }
+const APP_TITLE_BAND: TitleBand = { windows: 48, mac: 52 }
+const PIT_WALL_TITLE_BAND: TitleBand = { windows: 32, mac: 32 }
+/** Each app window's title band, where it is not the app's. */
+const titleBands = new WeakMap<BrowserWindow, TitleBand>()
 
 /**
  * Height of the caption buttons' overlay. One pixel short of the toolbar: the overlay paints its own
  * background over the page, and at full height it would hide the toolbar's bottom edge beneath it.
  */
-const captionButtonsHeight = (zoom: number): number => Math.round(TITLE_BAR_HEIGHT * zoom) - 1
+const captionButtonsHeight = (zoom: number, band: number): number => Math.round(band * zoom) - 1
 
 /**
  * macOS traffic lights, as the top-left of the close button. The renderer's
- * toolbar band is 52px tall and the rail's top band, 80px wide, holds the
- * buttons. Each button is a 14px square, so y = (52 - 14) / 2 = 19
+ * toolbar band is 52px tall (the pit wall's 32px) and the rail's top band, 80px
+ * wide, holds the buttons. Each button is a 14px square, so y = (band - 14) / 2
  * centres them on the band. The buttons sit 23px apart on macOS 26+ (20px
  * before), so x = 16 ends the zoom button at 76px, inside the 80px.
  */
-const trafficLightPosition = (zoom: number): { x: number; y: number } => ({ x: Math.round(16 * zoom), y: Math.round((52 * zoom - 14) / 2) })
+const trafficLightPosition = (zoom: number, band: number): { x: number; y: number } => ({ x: Math.round(16 * zoom), y: Math.round((band * zoom - 14) / 2) })
 
 /** BrowserWindow options that differ between the brand and macOS looks. */
-function chromeOptions(chrome: WindowChrome): BrowserWindowConstructorOptions {
+function chromeOptions(chrome: WindowChrome, band: TitleBand): BrowserWindowConstructorOptions {
   switch (chrome.kind) {
     case 'solid':
       return {
@@ -577,7 +585,7 @@ function chromeOptions(chrome: WindowChrome): BrowserWindowConstructorOptions {
         // snap/maximise and close — including the Snap Layouts flyout, which a drawn
         // HTML button cannot offer.
         titleBarStyle: 'hidden',
-        titleBarOverlay: { color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(1) },
+        titleBarOverlay: { color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(1, band.windows) },
       }
     case 'vibrancy':
     case 'opaque':
@@ -590,7 +598,7 @@ function chromeOptions(chrome: WindowChrome): BrowserWindowConstructorOptions {
         // No OS title bar: the real traffic lights float over the rail's top band,
         // and the renderer's toolbar is the drag region.
         titleBarStyle: 'hidden',
-        trafficLightPosition: trafficLightPosition(1),
+        trafficLightPosition: trafficLightPosition(1, band.mac),
       }
   }
 }
@@ -601,7 +609,7 @@ function applyChrome(window: BrowserWindow, chrome: WindowChrome): void {
     case 'solid':
       window.setBackgroundColor(chrome.background)
       // Windows/Linux only; macOS reaches this in the dev look toggle.
-      if (!isMac) window.setTitleBarOverlay({ color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(window.webContents.getZoomFactor()) })
+      if (!isMac) window.setTitleBarOverlay({ color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(window.webContents.getZoomFactor(), (titleBands.get(window) ?? APP_TITLE_BAND).windows) })
       return
     case 'vibrancy':
       window.setVibrancy('sidebar')
@@ -653,17 +661,19 @@ type AppWindowOptions = {
   title: string
   /** The renderer query: `platform` always, plus what picks the surface. */
   query: Record<string, string>
+  /** Its title bar's height, where it is not the app toolbar's. */
+  titleBand?: TitleBand
 }
 
 /**
  * A window on the renderer, in the current look: frameless with the OS caption buttons (or traffic
  * lights), the same preload, links to the system browser, and its backdrop following the OS theme.
  */
-function createAppWindow({ size, title, query }: AppWindowOptions): BrowserWindow {
+function createAppWindow({ size, title, query, titleBand = APP_TITLE_BAND }: AppWindowOptions): BrowserWindow {
   const window = new BrowserWindow({
     ...size,
     title,
-    ...chromeOptions(currentChrome()),
+    ...chromeOptions(currentChrome(), titleBand),
     icon: appIcon,
     // An agent run never appears on screen; it is driven and captured over CDP. A merely hidden
     // window paints nothing, so it renders offscreen instead.
@@ -710,6 +720,7 @@ function createAppWindow({ size, title, query }: AppWindowOptions): BrowserWindo
   })
   // Every page load takes Sprint's saved zoom, whatever Chromium remembered; its caption buttons follow.
   appWindows.add(window)
+  if (titleBand !== APP_TITLE_BAND) titleBands.set(window, titleBand)
   window.once('closed', () => appWindows.delete(window))
   window.webContents.on('did-finish-load', () => {
     window.webContents.setZoomFactor(uiZoom)
@@ -788,6 +799,7 @@ const pitWall = new PitWallWindows({
       size: { width: key.kind === 'tile' ? 720 : 1440, height: key.kind === 'tile' ? 480 : 900, minWidth: key.kind === 'tile' ? 320 : 960, minHeight: key.kind === 'tile' ? 240 : 600 },
       title: 'Pit wall',
       query: { pitwall: pitWallQuery(key), platform: look },
+      titleBand: PIT_WALL_TITLE_BAND,
     })
     if (bounds) window.setBounds(bounds)
     return window
