@@ -108,6 +108,7 @@ fn short_title(title: &str) -> Option<&'static str> {
         "SESSION TIME" => "SES TIME",
         "MIGRATION" => "MIG",
         "FUEL TARGET" => "FUEL TGT",
+        "STINT TARGET" => "STINT TGT",
         "CLASS POS" => "CL POS",
         "CLASS AHEAD" => "CL AHEAD",
         "CLASS BEHIND" => "CL BEHIND",

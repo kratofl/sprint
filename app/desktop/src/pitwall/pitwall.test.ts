@@ -10,9 +10,9 @@ import {
   freeSpot,
   hideTimingColumn,
   moveLayer,
+  movePage,
   moveTile,
   moveTimingColumn,
-  overDraft,
   removeLayer,
   resetTimingColumns,
   resizeTile,
@@ -21,13 +21,16 @@ import {
   showTimingColumn,
   shownPage,
   stackOnto,
+  tabDropIndex,
   unstack,
+  withLiveWindows,
 } from './layoutOps'
+import { emptyHistory, HISTORY_LIMIT, record, redo, undo } from './history'
 import { DEFAULT_TIMING_COLUMNS, outNoteAt, type TimingColumn } from './timingColumns'
 import { waiting } from './waiting'
 import type { LinkHealth, LinkPeer, LiveLink } from '../bridge'
 import { pickLayer, shownLayer, startStack, stepStack } from './stack'
-import { carNumber, gapCell, lapClock, placesGained, relativeRows, sectorMarks, sectorStarts, timingSummary } from './timing'
+import { carNumber, gapCell, lapClock, lapMarks, placesGained, relativeRows, rowGaps, sectorBests, sectorMarks, sectorStarts, timingSummary } from './timing'
 import { fullStintLaps, planStints, range, stintRows, strategy } from './fuel'
 import type { RaceFuelEstimate } from '../bridge'
 import { damageRows, liveDelta, pressureRange, worstZone } from './carDomain'
@@ -275,6 +278,33 @@ test('sectors go purple for the class best and green for the car’s own best', 
   assert.deepEqual(marks.get(3), ['purple', null, null], 'purple within its own class')
 })
 
+test('laps go purple for the class best; outside a race the gaps are best-lap differences', () => {
+  const field = [
+    car(1, 1, { bestLap: 124.3, lastLap: 124.3 }),
+    car(2, 2, { bestLap: 124.8, lastLap: 124.8 }),
+    car(3, 3, { bestLap: 125.5, lastLap: 126 }),
+    car(4, 4, { carClass: 'LMGT3', bestLap: 140, lastLap: 141 }),
+    car(5, 5, { bestLap: null, lastLap: null }),
+  ]
+  const marks = lapMarks(field)
+  assert.deepEqual(marks.get(1), { last: 'purple', best: 'purple' })
+  assert.deepEqual(marks.get(2), { last: 'green', best: null })
+  assert.deepEqual(marks.get(3), { last: null, best: null })
+  assert.deepEqual(marks.get(4), { last: null, best: 'purple' }, 'purple within its own class')
+  assert.deepEqual(rowGaps(field, 0, 'Practice'), { gap: 'Leader', interval: '' })
+  assert.deepEqual(rowGaps(field, 2, 'Qualify'), { gap: '+1.200', interval: '+0.700' })
+  assert.deepEqual(rowGaps(field, 4, 'Practice'), { gap: '—', interval: '—' }, 'no lap yet')
+  assert.equal(rowGaps(field, 1, 'Race').gap, gapCell(field[1].gapToLeader, field[1].lapsToLeader, false), 'a race reads the road')
+})
+
+test('sector bests name who set them', () => {
+  const field = [car(1, 1, { lastSectors: [35.5, 54, null], bestSectors: [35.6, 53.6, null] }), car(2, 2, { lastSectors: [35.4, 53.9, null], bestSectors: [35.4, 53.9, null] })]
+  const [s1, s2, s3] = sectorBests(field)
+  assert.deepEqual(s1, { seconds: 35.4, driver: field[1].driver })
+  assert.deepEqual(s2, { seconds: 53.6, driver: field[0].driver })
+  assert.equal(s3, null)
+})
+
 test('the summary and the relative read the player’s car', () => {
   const field = [
     car(12, 1, { lapFraction: 0.30, bestLap: 124.3 }),
@@ -287,7 +317,9 @@ test('the summary and the relative read the player’s car', () => {
   const summary = timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field })
   assert.equal(summary.position, 'P3 · class P3')
   assert.equal(summary.timeLeft, '5:12:40')
-  assert.equal(summary.overallBest, '2:04.3 · #12')
+  assert.equal(summary.overallBest, `2:04.300 · ${field[0].driver}`)
+  assert.equal(summary.lastLap, '2:05.100')
+  assert.equal(timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field }, 'LMGT3').overallBest, '2:04.500 · Driver 46', 'the shown class only')
   assert.equal(summary.lap, `34 / ≈${Math.round(33 + 18760 / 125.1)}`)
   const rows = relativeRows(field, 2)
   assert.deepEqual(rows.map((row) => row.entry.id), [12, 41, 63, 17, 46])
@@ -381,21 +413,48 @@ test('host payloads narrow once and drop what does not fit', () => {
   assert.deepEqual(parsePitWallTrace({ distance: [0, 0.5, 1], speed: [100, 200], throttle: [1, 1, 1], brake: [0, 0, 0], steering: [0, 0, 0] }).distance, [0, 0.5])
 })
 
-test('Done lays the draft over the newest layout: windows opened, closed or moved meanwhile stay as they are', () => {
+test('undo lays the earlier arrangement over the newest layout: windows opened, closed or moved meanwhile stay as they are', () => {
   const bounds = { x: 10, y: 20, width: 800, height: 600 }
   const saved = layoutOf(page('race', [tile('a', 0, 0, 4, 4), tile('b', 4, 0, 4, 4)]), page('car', []))
-  // While editing: tile b went into its own window, the car page was moved, the wall's window too.
+  // Since: tile b went into its own window, the car page was moved, the wall's window too.
   const latest: PitWallLayout = {
     mainBounds: bounds,
     pages: [page('race', [tile('a', 0, 0, 4, 4), { ...tile('b', 4, 0, 4, 4), detached: true, bounds }]), { ...page('car', []), detached: true, bounds }],
   }
-  // The draft moved a, unstacked into a new tile c, and still has b and the car page as they were.
-  const draft = layoutOf(page('race', [tile('a', 0, 4, 4, 4), tile('b', 4, 0, 4, 4), { ...tile('c', 8, 0, 4, 4), detached: false }]), page('car', []))
-  const merged = overDraft(draft, latest)
+  // The arrangement had a moved, a tile c the newest lacks, and b and the car page as they were.
+  const arranged = layoutOf(page('race', [tile('a', 0, 4, 4, 4), tile('b', 4, 0, 4, 4), { ...tile('c', 8, 0, 4, 4), detached: false }]), page('car', []))
+  const merged = withLiveWindows(arranged, latest)
   assert.deepEqual(merged.mainBounds, bounds)
   assert.deepEqual(tilesOf(merged).map((entry) => [entry.id, entry.y, entry.detached, entry.bounds]), [['a', 4, false, null], ['b', 0, true, bounds], ['c', 0, false, null]])
   assert.deepEqual([merged.pages[1].detached, merged.pages[1].bounds], [true, bounds])
-  assert.deepEqual(overDraft(saved, saved), saved)
+  assert.deepEqual(withLiveWindows(saved, saved), saved)
+})
+
+test('a tab dragged along the strip moves its page past every tab whose centre it passed', () => {
+  const layout = layoutOf(page('race', []), page('car', []), page('traces', []))
+  const order = (next: PitWallLayout | null) => next?.pages.map((entry) => entry.id)
+  // Tabs centred at 75, 225 and 375; race dragged to 300 passes car, not traces.
+  const to = tabDropIndex([75, 225, 375], 0, 300)
+  assert.equal(to, 1)
+  assert.deepEqual(order(movePage(layout, 'race', to)), ['car', 'race', 'traces'])
+  assert.deepEqual(order(movePage(layout, 'traces', tabDropIndex([75, 225, 375], 2, 0))), ['traces', 'race', 'car'])
+  assert.equal(movePage(layout, 'car', 1), null, 'already there')
+  assert.equal(movePage(layout, 'car', 3), null, 'off the list')
+  assert.equal(movePage(layout, 'gone', 0), null)
+})
+
+test('undo steps back through what a window saved, redo forward, and a new edit drops the steps forward', () => {
+  let history = record(record(emptyHistory<string>(), 'one'), 'two')
+  const back = undo(history, 'three')
+  assert.equal(back?.layout, 'two')
+  history = back?.history ?? history
+  assert.deepEqual(redo(history, 'two')?.layout, 'three')
+  assert.equal(undo(emptyHistory<string>(), 'x'), null)
+  assert.equal(redo(record(history, 'two'), 'four'), null, 'an edit after undo leaves nothing to redo')
+  let long = emptyHistory<number>()
+  for (let step = 0; step < HISTORY_LIMIT + 10; step++) long = record(long, step)
+  assert.equal(long.past.length, HISTORY_LIMIT)
+  assert.equal(long.past[0], 10, 'the oldest steps go first')
 })
 
 test('a duplicated page name is cut to 40 characters without a trailing space', () => {
@@ -411,7 +470,7 @@ test('with no board the wall says why once, by the link phase', () => {
     phase: 'Connected', role, reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null,
     pitWall: withBoard ? parsePitWall({ session: {}, field: [], car: {}, plan: null }) : null,
   })
-  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: link from the Race engineer page.')
+  assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: arrange it now (Add tiles is in a tab’s ⋯ menu, drag a tile by its handle); it fills in once you watch a driver.')
   assert.equal(waiting({ phase: 'Ended', role: 'Engineer', detail: 'The driver ended the link.' })?.reason, 'The link ended: link again from the Race engineer page.')
   assert.equal(waiting(linked('Engineer', false))?.reason, 'Linked: the board shows once the driver is in a session.')
   assert.equal(waiting(linked('Engineer', true)), null)

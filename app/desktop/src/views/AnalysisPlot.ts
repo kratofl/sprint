@@ -192,6 +192,15 @@ export function zoomWindow(view: LapWindow, factor: number, anchor: number): Lap
   return clampWindow({ from: anchor - at * span, to: anchor - at * span + span })
 }
 
+/** The stretch dragged across the charts, between two lap positions in either order, as the window to zoom to. */
+export function selectWindow(from: number, to: number): LapWindow {
+  const start = Math.max(0, Math.min(from, to))
+  const end = Math.min(1, Math.max(from, to))
+  // Too narrow to show: the narrowest window, centred on it.
+  const middle = (start + end) / 2
+  return end - start < MIN_WINDOW_SPAN ? clampWindow({ from: middle - MIN_WINDOW_SPAN / 2, to: middle + MIN_WINDOW_SPAN / 2 }) : { from: start, to: end }
+}
+
 /** Moves the window `delta` of the lap along (negative back towards the start line), stopping at either end. */
 export const panWindow = (view: LapWindow, delta: number): LapWindow => clampWindow({ from: view.from + delta, to: view.to + delta })
 

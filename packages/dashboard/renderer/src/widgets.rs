@@ -130,6 +130,7 @@ pub fn widget_chrome(widget: &DashWidget, frame: &TelemetryFrame, palette: &Dash
         "arb_rear" => knob("ARB R", palette.setting_arb, false),
         "lights" => framed("LIGHTS"),
         "fuel_target" => framed("FUEL TARGET"),
+        "stint_fuel_target" => framed("STINT TARGET"),
         "position" => framed("POS"),
         "class_position" => framed("CLASS POS"),
         "gap_ahead" => framed("AHEAD"),
@@ -1662,15 +1663,30 @@ fn fuel_target(b: &mut Builder, w: &WidgetContext) {
     let delta = target.zip(f.car.fuel_last_lap.filter(|l| *l > 0.0)).map(|(target, last)| target - last);
     let unit = format!("{}/lap", units.fuel_unit());
     let (value, color) = match delta {
-        Some(delta) => {
-            let shown = format_fuel_per_lap(delta.abs(), units);
-            // A delta that rounds to nothing is on target, not short.
-            let short = delta < 0.0 && shown.chars().any(|c| c.is_ascii_digit() && c != '0');
-            (format!("{}{shown}", if short { "-" } else { "+" }), if short { p.critical } else { p.success })
-        }
+        Some(delta) => signed_fuel(delta, format_fuel_per_lap(delta.abs(), units), p),
         None => ("--".to_owned(), p.foreground),
     };
     unit_value(b, w, &value, &unit, 5.0, color);
+}
+
+/// The fuel to spare at the end of the planned stint if every lap left in it burns the target per
+/// lap, signed and coloured like `fuel_target`. The host works it out at the line, in a race on a
+/// plan with stints (`PlanTargetDelivery`); `--` without it.
+fn stint_fuel_target(b: &mut Builder, w: &WidgetContext) {
+    let (units, p) = (w.units(), w.palette);
+    let spare = w.targets.and_then(|t| t.stint_fuel_spare_liters).filter(|l| l.is_finite());
+    let (value, color) = match spare {
+        Some(spare) => signed_fuel(spare, format_fuel(spare.abs(), units), p),
+        None => ("--".to_owned(), p.foreground),
+    };
+    unit_value(b, w, &value, units.fuel_unit(), 5.0, color);
+}
+
+/// A signed fuel figure already formatted unsigned (`shown`): `+` and green on the right side, `-`
+/// and red short of it. A figure that rounds to nothing is on target, not short.
+fn signed_fuel(delta: f64, shown: String, p: &DashPaletteColors) -> (String, Rgba) {
+    let short = delta < 0.0 && shown.chars().any(|c| c.is_ascii_digit() && c != '0');
+    (format!("{}{shown}", if short { "-" } else { "+" }), if short { p.critical } else { p.success })
 }
 
 /// The fuel per lap to plan the rest of the race with: the host's estimate (the session's clean
@@ -2161,6 +2177,7 @@ pub fn widget_content(b: &mut Builder, w: &WidgetContext) {
         "lift_coast" => lift_coast(b, w),
         "flag" => flag(b, w),
         "fuel_target" => fuel_target(b, w),
+        "stint_fuel_target" => stint_fuel_target(b, w),
         "position" | "class_position" => position(b, w),
         "gap_ahead"
         | "gap_behind"
@@ -2474,9 +2491,11 @@ mod tests {
         assert_eq!(widget_chrome(&widget("speed", json!({})), &frame, &P, Units::Metric, LIFT_POINT, false), framed("KM/H"));
         assert_eq!(shown("fuel", &frame, None), ["16.5", "gal"]);
         assert_eq!(shown("fuel_avg", &frame, None), ["1.22"]);
-        let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42) };
+        let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42), ..DashTargets::default() };
         frame.car.fuel_last_lap = Some(4.6);
         assert_eq!(shown("fuel_target", &frame, Some(&targets)), ["-0.05", "gal/lap"], "0.18 L a lap over the plan");
+        let stint = DashTargets { stint_fuel_spare_liters: Some(-3.0), ..DashTargets::default() };
+        assert_eq!(shown("stint_fuel_target", &frame, Some(&stint)), ["-0.8", "gal"], "3 L short at the stop");
         assert_eq!(shown("oil_temp", &frame, None), ["223°"]);
         assert_eq!((shown("air_temp", &frame, None), shown("track_temp", &frame, None)), (vec!["72°".to_owned()], vec!["89°".to_owned()]));
         assert_eq!(shown("tyre_temp", &frame, None)[..2], ["FL", "185°"]);
@@ -2723,7 +2742,7 @@ mod tests {
         frame.field = vec![entry("LMP2", 2.0, true), entry("Hyper", 1.0, false), entry("LMP2", 1.0, false), entry("LMP2", 3.0, false)];
         assert_eq!(text_of(&draw(&widget("class_position", json!({})), &frame, 160.0, 80.0)), ["2", "/3"]);
 
-        let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42) };
+        let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.42), ..DashTargets::default() };
         let fuel_target = |targets, frame: &TelemetryFrame| {
             texts(&draw_with(&widget("fuel_target", json!({})), frame, 160.0, 80.0, targets, None))
                 .iter()
@@ -2744,6 +2763,19 @@ mod tests {
         (race.car.fuel_capacity, race.penalties.scheduled_pit_stops) = (Some(90.0), 51.0);
         assert_eq!(fuel_target(Some(&targets), &race), [("-0.08".to_owned(), P.critical), ("L/lap".to_owned(), P.secondary)]);
         assert_eq!(fuel_target(None, &race)[0].0, "--", "no target, nothing to measure against");
+
+        // The stint's spare, as the host worked it out at the line: signed litres, no per-lap unit.
+        let stint_fuel_target = |spare: Option<f64>| {
+            let targets = DashTargets { stint_fuel_spare_liters: spare, ..DashTargets::default() };
+            texts(&draw_with(&widget("stint_fuel_target", json!({})), &race, 160.0, 80.0, Some(&targets), None))
+                .iter()
+                .map(|r| (r.text.clone(), r.color))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(stint_fuel_target(Some(1.24)), [("+1.2".to_owned(), P.success), ("L".to_owned(), P.secondary)]);
+        assert_eq!(stint_fuel_target(Some(-0.8))[0], ("-0.8".to_owned(), P.critical));
+        assert_eq!(stint_fuel_target(Some(-0.04))[0], ("+0.0".to_owned(), P.success), "rounds to nothing: on target, not short");
+        assert_eq!(stint_fuel_target(None)[0].0, "--");
 
         let shown = |t: &str| text_of(&draw(&widget(t, json!({})), &frame, 240.0, 100.0));
         assert_eq!((shown("gap_ahead"), shown("gap_behind")), (vec!["2.410".to_owned()], vec!["--".to_owned()]));

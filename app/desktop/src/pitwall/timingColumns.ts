@@ -35,15 +35,16 @@ export const TIMING_COLUMN_SPECS: Record<TimingColumn, ColumnSpec> = {
   gained: { heads: ['+/−'], label: 'Places gained', tracks: ['30px'], align: null },
   classBar: { heads: [''], label: 'Class colour', tracks: ['4px'], align: null },
   number: { heads: ['#'], label: 'Car number', tracks: ['28px'], align: null },
-  // The flexible one: it takes the width the others leave, and carries the flags and tags.
-  driver: { heads: ['Driver'], label: 'Driver', tracks: ['minmax(0, 1fr)'], align: null },
+  // The flexible one: it takes the width the others leave, and carries the flags and tags. Never
+  // under a short name's width: a narrow tile scrolls sideways instead (PitWall.css .pw-table).
+  driver: { heads: ['Driver'], label: 'Driver', tracks: ['minmax(96px, 1fr)'], align: null },
   tyre: { heads: ['Tyre'], label: 'Tyre', tracks: ['30px'], align: 'c' },
   laps: { heads: ['Laps'], label: 'Laps', tracks: ['34px'], align: 'r' },
   gap: { heads: ['Gap'], label: 'Gap to leader', tracks: ['56px'], align: 'r' },
   interval: { heads: ['Int'], label: 'Interval', tracks: ['48px'], align: 'r' },
-  last: { heads: ['Last'], label: 'Last lap', tracks: ['58px'], align: 'r' },
+  last: { heads: ['Last'], label: 'Last lap', tracks: ['66px'], align: 'r' },
   lastSectors: { heads: ['S1', 'S2', 'S3'], label: 'Last sectors', tracks: ['42px', '42px', '42px'], align: 'r' },
-  best: { heads: ['Best'], label: 'Best lap', tracks: ['56px'], align: 'r' },
+  best: { heads: ['Best'], label: 'Best lap', tracks: ['66px'], align: 'r' },
   pit: { heads: ['Pit'], label: 'Pit stops', tracks: ['36px'], align: 'c' },
   classPlace: { heads: ['PIC'], label: 'Class position', tracks: ['28px'], align: 'r' },
   classTag: { heads: ['Class'], label: 'Class', tracks: ['52px'], align: null },

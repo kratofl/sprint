@@ -226,7 +226,7 @@
       field,
       car: {
         tyres: [tyre('FrontLeft', [92, 88, 84], 95, 610, 82, 171), tyre('FrontRight', [99, 95, 90], 101, 640, 76, 173),
-          tyre('RearLeft', [88, 85, 82], 90, 480, 85, 170), tyre('RearRight', [89, 87, 84], 91, 495, 83, 171)],
+          tyre('RearLeft', [68, 80, 82], 86, 480, 85, 170), tyre('RearRight', [89, 87, 84], 91, 495, 83, 171)],
         fuelLiters: 38.6, fuelPerLapLiters: 3.51, fuelCapacityLiters: 90, virtualEnergy: 0.42, virtualEnergyPerLap: 0.039, battery: 0.63,
         damage: { dents: [1, 2, 1, 0, 0, 0, 1, 0], lastImpact: { sessionTime: 7900, magnitude: 14, lap: 29 }, overheating: false, detachedParts: false },
       },
@@ -251,13 +251,13 @@
     pages: [
       { id: 'race', name: 'Race', detached: false, bounds: null, tiles: params.get('pitwallRace') === 'control'
         ? [
-            pitWallTile('race-session', ['session'], 0, 0, 12, 1), pitWallTile('race-timing', ['timing'], 0, 1, 7, 4),
-            pitWallTile('race-track', ['track'], 7, 1, 5, 4), pitWallTile('race-control', ['control'], 0, 5, 4, 3),
+            pitWallTile('race-timing', ['timing'], 0, 0, 7, 5),
+            pitWallTile('race-track', ['track'], 7, 0, 5, 5), pitWallTile('race-control', ['control'], 0, 5, 4, 3),
             pitWallTile('race-pitstop', ['pitstop'], 4, 5, 4, 3), pitWallTile('race-relative', ['relative'], 8, 5, 4, 3),
           ]
         : [
-            pitWallTile('race-session', ['session'], 0, 0, 12, 1), pitWallTile('race-timing', ['timing'], 0, 1, 6, 5),
-            pitWallTile('race-track', ['track'], 6, 1, 3, 4), pitWallTile('race-radio', ['radio'], 9, 1, 3, 5),
+            pitWallTile('race-timing', ['timing'], 0, 0, 6, 6),
+            pitWallTile('race-track', ['track'], 6, 0, 3, 5), pitWallTile('race-radio', ['radio'], 9, 0, 3, 6),
             pitWallTile('race-stint', ['stint', 'pitstop'], 6, 5, 3, 3),
             params.get('pitwallStack') === '1'
               ? { ...pitWallTile('race-windows', ['windows', 'relative', 'radar', 'damage'], 9, 6, 3, 2), cycleSeconds: 10, jumpRadar: true, jumpDamage: true }

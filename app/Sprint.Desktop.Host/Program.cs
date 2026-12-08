@@ -528,12 +528,13 @@ app.MapGet("/api/state", () =>
     // From disk, not the planner's live objects: the telemetry loop mutates those under the
     // planner's lock, and serializing them here would race it.
     IReadOnlyList<SessionPlan> plans = planStore.LoadAll();
-    // The active plan's target-lap curves, found here so the start/finish latch on the telemetry
-    // loop never reads the corpus itself (PlanTargetDelivery.ResolveReferences). A failed resolve
-    // leaves the curves the last one found, for the next poll to retry; it never fails this one.
+    // The active plan's target-lap curves and race stints, found here so the start/finish latch on
+    // the telemetry loop never reads the corpus itself (PlanTargetDelivery.ResolveReferences); the
+    // live tank as state.planFuel has it. A failed resolve leaves what the last one found, for the
+    // next poll to retry; it never fails this one.
     try
     {
-        planTargets.ResolveReferences();
+        planTargets.ResolveReferences(state.Telemetry.Frame.Car.FuelCapacityLiters);
     }
     catch (Exception ex)
     {

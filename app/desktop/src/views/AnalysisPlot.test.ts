@@ -9,6 +9,7 @@ import {
   isZoomed,
   lapTimesPlot,
   runTimesPlot,
+  selectWindow,
   mapFrame,
   panWindow,
   samplesInWindow,
@@ -108,6 +109,14 @@ test('zooming keeps the place under the cursor where it is, and stops at the lap
   assert.ok(Math.abs(narrowest.to - narrowest.from - MIN_WINDOW_SPAN) < 1e-12)
   assert.equal(isZoomed(WHOLE_LAP), false)
   assert.equal(isZoomed(zoomed), true)
+})
+
+test('a stretch dragged across the charts becomes the window, either way round, and never narrower than the narrowest', () => {
+  assert.deepEqual(selectWindow(0.6, 0.2), { from: 0.2, to: 0.6 })
+  assert.deepEqual(selectWindow(-0.1, 0.3), { from: 0, to: 0.3 })
+  const narrow = selectWindow(0.5, 0.5001)
+  assert.ok(Math.abs(narrow.to - narrow.from - MIN_WINDOW_SPAN) < 1e-9)
+  assert.ok(narrow.from < 0.5 && narrow.to > 0.5001)
 })
 
 test('panning moves the window along the lap at its width and stops at either end', () => {

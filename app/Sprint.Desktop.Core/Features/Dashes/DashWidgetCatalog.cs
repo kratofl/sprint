@@ -103,7 +103,10 @@ public static class DashWidgetCatalog
             // missed (#189). In a race, the litres to spare at the flag on the stops the game's
             // strategy still plans, a full tank each, at the usual burn; elsewhere the last lap
             // against the plan's figure.
-            ["fuel_target"] = Definition("fuel_target", "Fuel Target", idleCapable: false, "target.fuelPerLapLiters", "car.fuelLastLapLiters", "car.fuelLiters", "car.fuelPerLapEstimateLiters", "car.fuelCapacityLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
+            ["fuel_target"] = Definition("fuel_target", "Lap Fuel Target", idleCapable: false, "target.fuelPerLapLiters", "car.fuelLastLapLiters", "car.fuelLiters", "car.fuelPerLapEstimateLiters", "car.fuelCapacityLiters", "session.maxLaps", "session.timeRemaining", "penalties.scheduledPitStops"),
+            // The litres to spare at the end of the planned stint at the plan's fuel per lap, worked
+            // out at the line (PlanTargetDelivery); signed like fuel_target, only in a race.
+            ["stint_fuel_target"] = Definition("stint_fuel_target", "Stint Fuel Target", idleCapable: false, "target.stintFuelSpareLiters"),
             // Race-context and hybrid readouts real dashboards expose (US30). Each binds to
             // the unified TelemetryFrame and degrades to "--" when its channel is absent.
             ["position"] = Definition("position", "Position", idleCapable: false, "race.position", "race.totalPositions"),

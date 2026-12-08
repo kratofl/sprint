@@ -25,6 +25,7 @@
   --sidebar: #fafafa;           /* sidebar fill */
   --toolbar: #ffffff;           /* the 48px toolbar right of the sidebar: one white plane with the page */
   --surface: #ffffff;           /* cards */
+  --canvas-black: #ffffff;      /* data walls (pit wall): white in light, true black in dark for contrast */
   --card-stroke: #ececee;       /* the card's hairline edge (web separator) */
   --divider: #ececee;           /* rules between rows and under column heads */
   --track: #e9e9ec;             /* meter track, segmented trough (web fill-strong) */
@@ -102,6 +103,7 @@
   --sidebar: #09090b;
   --toolbar: #0f0f11;
   --surface: #0f0f11;
+  --canvas-black: #000000;
   --card-stroke: #1f1f23;
   --divider: #1f1f23;
   --track: #232327;
@@ -155,7 +157,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --window: #09090b; --layer: #09090b; --layer-stroke: #151518; --sidebar: #09090b; --toolbar: #0f0f11;
-    --surface: #0f0f11; --card-stroke: #1f1f23; --divider: #1f1f23; --track: #232327;
+    --surface: #0f0f11; --card-stroke: #1f1f23; --divider: #1f1f23; --track: #232327; --canvas-black: #000000;
     --label: #ededef; --label-secondary: #8b8b93; --label-tertiary: #737378; --label-disabled: #5f5f67;
     --on-brand: #1d1d1f; --link: #ff9a4d; --link-hover: #ffb27f; --success-text: #00d64f; --danger-text: #ff1e1e; --yellow-text: var(--yellow-500);
     --subtle-hover: #1b1b1e; --subtle-selected: #232327; --subtle-pressed: #232327;

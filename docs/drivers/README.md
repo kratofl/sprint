@@ -12,7 +12,7 @@ What Sprint does, page by page. To install it, see the [README](../../README.md#
 The session planner plans a daily race, the weekly race or a special event: pick the car and track,
 and it picks qualifying and race targets from your recorded laps, works out the fuel for every stint
 within the race's tank and virtual energy limits, and puts the targets on your wheel from the next
-lap. The fuel calculator does the sums without making a plan.
+lap, the fuel to spare at the end of your stint among them. The fuel calculator does the sums without making a plan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/session-plan-dark.png" />
@@ -28,7 +28,8 @@ pressed it, to read and rewrite here afterwards.
 
 Arrange the charts your way: drag a channel from the list onto a chart to draw it there (two units
 to a chart at most), between charts for a new one, or onto a chart's foot to group them under a
-name. Sprint keeps the arrangement for every lap.
+name. Sprint keeps the arrangement for every lap. Drag across a stretch of the charts to zoom into
+it; a double-click shows the whole lap again.
 
 In practice, compare runs rather than laps. A session shows each drive out of the garage with its
 pace, how evenly you drove it, how much it dropped off and what it used, over the laps that count
@@ -80,8 +81,11 @@ screen setup, the screen maker's driver setup or [Zadig](https://zadig.akeo.ie).
 
 Link two PCs directly, no server needed, and your engineer gets a pit wall: timing, the track,
 flags and race control, fuel and stint plan, the car and live telemetry traces, arranged as they
-like across one or more screens. Box now, a new target lap, a fuel target to save down to or any
-short message goes straight to your wheel, and the engineer sees when you've read it.
+like across one or more screens, and ready to arrange before you ever link. It works like a browser:
+pages are tabs (drag one off to give it its own window), Add tiles in a tab’s ⋯ menu adds tiles, tiles move and resize
+by their handle and corner, and every change saves at once (Ctrl+Z undoes it). Box now, a new
+target lap, a fuel target to save down to or any short message goes straight to your wheel, and
+the engineer sees when you've read it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/pit-wall-dark.png" />

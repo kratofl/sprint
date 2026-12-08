@@ -528,9 +528,9 @@ function TrackMapCard({
   const lineLabel = compared ? `The lap’s line on the track, coloured by where it gains or loses on ${compared.otherLabel}` : 'The lap’s line on the track'
 
   return (
-    <section className="card analysis-map-card" aria-label="On the track">
+    <section className="card analysis-map-card" aria-label="Track map">
       <div className="card-header">
-        <h2 className="card-title">On the track</h2>
+        <h2 className="card-title">Track map</h2>
         <span className="analysis-spacer" />
         <div className="segmented" role="radiogroup" aria-label="Map shows">
           {MAP_VIEWS.map(([option, name, hint]) => (
@@ -662,9 +662,9 @@ function CarCard({ car, position, place, layout, onLayout }: { car: TraceGrid | 
   const reading = car ? carHere(car, position) : null
 
   return (
-    <section className="card analysis-car-card" aria-label="The car here">
+    <section className="card analysis-car-card" aria-label="Car">
       <div className="card-header">
-        <h2 className="card-title">The car here</h2>
+        <h2 className="card-title">Car</h2>
         <div className="analysis-car-head">
           {reading && <span className="analysis-secondary tabular">{place}</span>}
           <WidgetMenu label="The car" removeLabel="Remove car" onRemove={() => onLayout({ ...layout, car: false })} />
@@ -681,15 +681,19 @@ function CarCard({ car, position, place, layout, onLayout }: { car: TraceGrid | 
               const across = left ? [corner.outer, corner.middle, corner.inner] : [corner.inner, corner.middle, corner.outer]
               return (
                 <div key={corner.corner} className={`analysis-car-corner ${corner.corner.toLowerCase()}`}>
-                  <span className="analysis-car-name">{name}</span>
+                  <span className="analysis-car-corner-name">{name}</span>
+                  <span className="analysis-car-label">Tyre</span>
                   {value(
                     'tyreTemp',
                     `${across.map(whole).join(' ')}°`,
                     `${name} tyre across the tread, ${left ? 'outside to inside' : 'inside to outside'}: ${across.map(whole).join(', ')} degrees`,
                   )}
+                  <span className="analysis-car-label">Pressure</span>
                   {value('tyrePressure', `${whole(corner.pressureKPa)} kPa`, `${name} tyre pressure: ${whole(corner.pressureKPa)} kilopascal`)}
-                  {value('brakeTemp', `${whole(corner.brakeCelsius)}° brake`, `${name} brake: ${whole(corner.brakeCelsius)} degrees`)}
-                  {value('tyreWear', `${whole(corner.treadPercent)}% tread`, `${name} tyre: ${whole(corner.treadPercent)} per cent tread left`)}
+                  <span className="analysis-car-label">Brake</span>
+                  {value('brakeTemp', `${whole(corner.brakeCelsius)}°`, `${name} brake: ${whole(corner.brakeCelsius)} degrees`)}
+                  <span className="analysis-car-label">Tread</span>
+                  {value('tyreWear', `${whole(corner.treadPercent)} %`, `${name} tyre: ${whole(corner.treadPercent)} per cent tread left`)}
                 </div>
               )
             })}

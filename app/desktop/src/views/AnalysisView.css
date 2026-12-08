@@ -798,15 +798,30 @@ button.analysis-runs-dot:focus-visible::after {
 
 /* The lap page as a workspace on the darker canvas: the channel list, the charts (each its own
    panel), and beside them the map and the car; the charts alone take the room when both are off. */
-.content:has(.analysis-lap-body) {
-  background: var(--window);
-}
-
+/* One sheet, like every page: the list, the charts and the side split by hairlines that run the
+   page's height, on the charts' column (the list and the side are shorter and sticky). */
 .analysis-lap-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+  gap: 0;
+  align-items: stretch;
+  /* Up to the strip's hairline and down to the page's foot, so the column lines meet both. */
+  margin: -12px 0 -16px;
+}
+
+.analysis-lap-body > * {
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+.analysis-lap-body > .analysis-telemetry-card {
+  padding-left: 16px;
+  padding-right: 16px;
+  border-left: 1px solid var(--divider);
+}
+
+.analysis-lap-body.with-side > .analysis-telemetry-card {
+  border-right: 1px solid var(--divider);
 }
 
 .analysis-lap-body.with-side {
@@ -819,14 +834,24 @@ button.analysis-runs-dot:focus-visible::after {
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-self: start;
   min-width: 0;
+  /* Out to the window's edge, so the hairline between its cards runs the column's full width. */
+  margin-right: -20px;
 }
 
 .analysis-lap-side > .card {
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  padding-left: 16px;
+  padding-right: 20px;
+}
+
+.analysis-lap-side .card-header {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.analysis-lap-side > .card:first-child {
+  border-top: 0;
 }
 
 @media (max-width: 1100px) {
@@ -834,45 +859,74 @@ button.analysis-runs-dot:focus-visible::after {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
+  .analysis-lap-body.with-side > .analysis-telemetry-card {
+    border-right: 0;
+  }
+
   .analysis-lap-side {
     grid-column: 2;
     position: static;
+    margin-right: 0;
+    border-left: 1px solid var(--divider);
+  }
+
+  .analysis-lap-side > .card {
+    padding-right: 16px;
+  }
+
+  .analysis-lap-side > .card:first-child {
+    border-top: 1px solid var(--divider);
   }
 }
 
-/* The channel list: every channel by part of the car, a tick on those on the page. */
+/* The channel list: every channel by part of the car, each a chip to pick up; one already on the
+   page is muted (still to drag onto another chart, or click off). */
 .analysis-channels {
   position: sticky;
   top: 0;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   width: 184px;
   max-height: calc(100vh - 160px);
   overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  padding: 12px 12px 16px 0;
 }
 
 .analysis-channels.folded {
   width: auto;
-  padding: 4px;
 }
 
 .analysis-channels-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 0 0 4px 8px;
+  padding: 0 0 4px;
   color: var(--label);
   font-size: 12px;
   font-weight: 600;
 }
 
+.analysis-channels-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.analysis-channels-sub {
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.analysis-channel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .analysis-channel-group-head {
-  padding: 8px 8px 2px;
+  padding: 8px 0 2px;
   color: var(--label-tertiary);
   font-size: 11px;
   font-weight: 600;
@@ -884,10 +938,10 @@ button.analysis-runs-dot:focus-visible::after {
   gap: 6px;
   width: 100%;
   height: 24px;
-  padding: 0 8px 0 4px;
-  border: 0;
+  padding: 0 8px 0 2px;
+  border: 1px solid var(--control-stroke);
   border-radius: var(--radius-control);
-  background: transparent;
+  background: var(--control-fill);
   color: var(--label);
   font: inherit;
   font-size: 12px;
@@ -895,12 +949,30 @@ button.analysis-runs-dot:focus-visible::after {
   cursor: grab;
 }
 
+.analysis-channel.beside {
+  padding-left: 8px;
+  cursor: pointer;
+}
+
 .analysis-channel:hover:not(:disabled) {
+  background: var(--control-fill-hover);
+}
+
+.analysis-channel[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--label-tertiary);
+}
+
+.analysis-channel[aria-pressed='true']:hover {
   background: var(--subtle-hover);
 }
 
 .analysis-channel:disabled {
+  border-style: dashed;
+  background: transparent;
   color: var(--label-tertiary);
+  opacity: 0.6;
   cursor: default;
 }
 
@@ -909,9 +981,14 @@ button.analysis-runs-dot:focus-visible::after {
   color: var(--label-tertiary);
 }
 
-.analysis-channel-grip-space {
-  width: 12px;
+.analysis-channel-icon {
   flex: none;
+  color: var(--label-secondary);
+}
+
+.analysis-channel[aria-pressed='true'] .analysis-channel-icon,
+.analysis-channel:disabled .analysis-channel-icon {
+  color: var(--label-tertiary);
 }
 
 .analysis-channel-name {
@@ -920,11 +997,6 @@ button.analysis-runs-dot:focus-visible::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.analysis-channel-on {
-  flex: none;
-  color: var(--label-secondary);
 }
 
 .analysis-map-card,
@@ -959,16 +1031,17 @@ button.analysis-runs-dot:focus-visible::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 14px 8px;
+  gap: 14px 12px;
   align-items: start;
 }
 
-/* The tyres are drawn outside the car's own box, so the drawing keeps their width free either side. */
+/* Small beside the readings; the tyres are drawn outside the car's own box, so the drawing keeps
+   their width free either side. */
 .analysis-car-drawing {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
-  width: 92px;
-  margin: 0 30px;
+  width: 48px;
+  margin: 0 16px;
 }
 
 .analysis-car-drawing .schematic-car {
@@ -983,7 +1056,7 @@ button.analysis-runs-dot:focus-visible::after {
 
 .analysis-car-state {
   fill: var(--label-secondary);
-  font-size: 14px;
+  font-size: 28px;
   font-weight: 600;
 }
 
@@ -1018,12 +1091,33 @@ button.analysis-runs-dot:focus-visible::after {
   border-radius: 2px;
 }
 
+/* A corner: its name, then each reading named on the left and its value on the right. */
 .analysis-car-corner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  align-items: center;
   min-width: 0;
+}
+
+.analysis-car-corner-name {
+  grid-column: 1 / 3;
+  padding-bottom: 2px;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.analysis-car-label {
+  color: var(--label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.analysis-car-corner .analysis-car-value {
+  justify-self: end;
+  margin-right: -4px;
 }
 
 .analysis-car-corner.fl {
@@ -1032,7 +1126,6 @@ button.analysis-runs-dot:focus-visible::after {
 
 .analysis-car-corner.fr {
   grid-area: 1 / 3;
-  align-items: flex-start;
 }
 
 .analysis-car-corner.rl {
@@ -1041,7 +1134,6 @@ button.analysis-runs-dot:focus-visible::after {
 
 .analysis-car-corner.rr {
   grid-area: 2 / 3;
-  align-items: flex-start;
 }
 
 .analysis-car-name {
@@ -1292,11 +1384,24 @@ button.analysis-runs-dot:focus-visible::after {
 /* The stack owns one shared crosshair: hover or keyboard focus anywhere in it moves every
    panel's cursor together (mirrors the old Avalonia ChartStackView, one control per stack). */
 .analysis-chart-stack {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   border-radius: var(--radius-control);
   cursor: crosshair;
+  user-select: none;
+}
+
+/* The stretch being dragged across to zoom into: neutral, over every chart. */
+.analysis-chart-marked {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1px solid var(--label-tertiary);
+  border-radius: var(--radius-control-small);
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  pointer-events: none;
 }
 
 /* Zoomed, a drag moves along the lap: the hand shows while it does. No text selection from the
@@ -1706,15 +1811,14 @@ button.analysis-runs-dot:focus-visible::after {
 }
 
 .analysis-lap-body .analysis-chart-stack {
-  gap: 10px;
+  gap: 0;
 }
 
+/* Each chart a section of the sheet: a hairline over it, no frame. */
 .analysis-lap-body .analysis-chart-panel {
   position: relative;
-  padding: 10px 12px 14px;
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--divider);
 }
 
 .analysis-lap-body .analysis-chart-title {
@@ -1794,35 +1898,26 @@ button.analysis-runs-dot:focus-visible::after {
   color: var(--label);
 }
 
-/* A group: one frame, its head on the layer colour, its charts as lanes split by hairlines. */
+/* A group: a named row of the sheet, its charts indented under it along a rule. */
 .analysis-group-head {
   position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--control-stroke);
-  border-radius: var(--radius-card);
-  background: var(--layer);
+  padding: 0 0 0 0;
+  border-top: 1px solid var(--divider);
 }
 
-.analysis-chart-head-row:has(+ .analysis-chart-panel.in-group) .analysis-group-head {
-  border-bottom-color: var(--divider);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.analysis-lap-body .analysis-chart-panel.in-group {
-  margin-top: -11px;
-  border-color: var(--control-stroke);
-  border-top-color: var(--divider);
-  border-radius: 0;
-}
-
-.analysis-lap-body .analysis-chart-panel.in-group.group-end {
-  border-bottom-left-radius: var(--radius-card);
-  border-bottom-right-radius: var(--radius-card);
+/* The rule sits in the column's margin, so a grouped chart keeps the width (and the lap positions) of the others. */
+.analysis-lap-body .analysis-chart-panel.in-group::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  width: 2px;
+  background: var(--divider);
 }
 
 .analysis-group-icon {
@@ -1906,17 +2001,17 @@ button.analysis-runs-dot:focus-visible::after {
 }
 
 .analysis-drop-line.before {
-  top: -7px;
+  top: -2px;
 }
 
 .analysis-drop-line.after {
-  bottom: -7px;
+  bottom: -2px;
 }
 
 .analysis-group-head.drop-before::before {
   content: '';
   position: absolute;
-  top: -7px;
+  top: -2px;
   left: -2px;
   right: -2px;
   height: 3px;
@@ -1962,8 +2057,8 @@ button.analysis-runs-dot:focus-visible::after {
 /* Along the foot of the chart under the pointer: dropping here groups instead of drawing on. */
 .analysis-drop-foot {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 0;
+  right: 0;
   bottom: 8px;
   display: flex;
   align-items: center;

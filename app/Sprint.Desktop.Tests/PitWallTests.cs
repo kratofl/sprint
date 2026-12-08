@@ -393,6 +393,20 @@ public sealed class PitWallTests
     }
 
     [Fact]
+    public void ASessionTileFromBeforeTheStripIsDroppedNotRefused()
+    {
+        // A session-only tile goes; a stack keeps its other layers.
+        using JsonDocument document = JsonDocument.Parse(
+            """{"pages":[{"id":"a","name":"A","tiles":[{"id":"t1","layers":["session"],"x":0,"y":0,"w":12,"h":1},{"id":"t2","layers":["session","radar"],"x":0,"y":1,"w":3,"h":3}]}]}""");
+
+        Assert.True(PitWallLayouts.TryParse(document.RootElement, null, out PitWallLayout layout, out string error), error);
+
+        PitWallTile tile = Assert.Single(Assert.Single(layout.Pages).Tiles);
+        Assert.Equal("t2", tile.Id);
+        Assert.Equal(new[] { "radar" }, tile.Layers);
+    }
+
+    [Fact]
     public void TimingColumnsAreTidiedRatherThanCostingTheLayout()
     {
         // A column from a newer Sprint and a repeat are dropped; a list without Driver, or none,

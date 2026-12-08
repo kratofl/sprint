@@ -170,7 +170,7 @@ fn render_dash(layout_path: &Path, out: &Path, options: &[&str]) -> Result<(), S
         }
     }
     let scene = json!({ "layout": layout, "width": width, "height": height, "pageId": page_id, "settings": { "utcOffsetMinutes": 60, "units": units },
-                "targets": { "lapTimeSeconds": 209, "fuelPerLapLiters": 4.42 } });
+                "targets": { "lapTimeSeconds": 209, "fuelPerLapLiters": 4.42, "stintFuelSpareLiters": -0.8 } });
     let mut frame = sample_frame();
     if pit {
         for (key, value) in

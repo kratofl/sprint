@@ -551,3 +551,9 @@
 :where([data-platform="mac"]) .dash-settings-split > .dash-settings-side {
   top: 60px;
 }
+
+/* The pit wall's tab bar is its window's title bar: the traffic lights float over its left end
+   (electron/main.ts trafficLightPosition, x 16 to 76), so its tabs start after them. */
+:where([data-platform="mac"]) .pw-root > .pw-bar {
+  padding-left: 84px;
+}

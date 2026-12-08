@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { AppWindow, Check, ChevronLeft, ExternalLink, Eye, Maximize2, Radio, Share2 } from 'lucide-react'
+import { AppWindow, Check, ChevronLeft, ExternalLink, Eye, LayoutDashboard, Maximize2, Radio, Share2 } from 'lucide-react'
 import { parseCarMarks, type CarMarks } from '../carMarks'
 import { bridge, type LinkRadio, type LiveLink, type SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
@@ -82,7 +82,10 @@ export function RaceEngineerView({ runtime, send }: { runtime: RuntimeState; sen
   )
 }
 
-/** Not linked: one card with the two ways in. Watch a driver turns it into the paste box for their invite. */
+/**
+ * Not linked: one card with the two ways in, and the pit wall to arrange before a link (its tiles
+ * stay empty until one). Watch a driver turns it into the paste box for their invite.
+ */
 function WaysIn({ send }: { send: (command: SprintCommand) => Promise<void> }) {
   const [watching, setWatching] = useState(false)
   if (watching) {
@@ -109,6 +112,9 @@ function WaysIn({ send }: { send: (command: SprintCommand) => Promise<void> }) {
           </button>
           <button type="button" className="button" onClick={() => void send({ type: 'link.invite' })}>
             <Share2 /> Share your driving
+          </button>
+          <button type="button" className="button subtle" onClick={() => void bridge.openPitWall()}>
+            <LayoutDashboard /> Arrange the pit wall
           </button>
         </div>
       </div>

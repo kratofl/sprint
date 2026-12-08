@@ -1,5 +1,35 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Ban, Check, ChevronDown, ChevronRight, GripVertical, Layers, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil } from 'lucide-react'
+import {
+  Ban,
+  Car,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUp,
+  CircleDot,
+  CircleGauge,
+  Cog,
+  Disc,
+  Flame,
+  Fuel,
+  Gauge,
+  GripVertical,
+  Layers,
+  Map as MapIcon,
+  MoreHorizontal,
+  MoveVertical,
+  OctagonMinus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  RotateCw,
+  SlidersHorizontal,
+  Spline,
+  Thermometer,
+  WavesVertical,
+  Weight,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import type { LapChannelTrace } from './AnalysisDomain'
 import { chartRecorded } from './AnalysisLapCharts'
@@ -245,9 +275,11 @@ export function ChannelList({
     )
   }
   const shown = new Set(onPage(layout))
+  // A channel is a chip to pick up; one already on the page stays, muted, to drag again or click off.
   const row = (id: LapChartId, name: string) => {
     const on = shown.has(id)
     const recorded = chartRecorded(id, trace)
+    const Icon = CHANNEL_ICONS[id]
     return (
       <button
         key={id}
@@ -255,28 +287,38 @@ export function ChannelList({
         className="analysis-channel"
         aria-pressed={on}
         disabled={!on && !recorded}
-        title={!on && !recorded ? 'Not recorded for this lap' : on ? 'Drag onto a chart, or click to take it off the page' : 'Drag onto the charts, or click to add it at the end'}
+        title={!on && !recorded ? 'Not recorded for this lap' : on ? 'On the page: drag onto a chart, or click to take it off' : 'Drag onto a chart, or click to add it at the end'}
         onPointerDown={(event) => (on || recorded) && arrange.start({ kind: 'channel', id }, name, event)}
         onClick={() => onLayout(toggleChannel(layout, id))}
       >
         <GripVertical size={12} className="analysis-channel-grip" />
+        <Icon size={14} className="analysis-channel-icon" />
         <span className="analysis-channel-name">{name}</span>
-        {on && <Check size={13} className="analysis-channel-on" />}
       </button>
     )
   }
-  const card = (name: string, on: boolean, available: boolean, toggle: () => void) => (
-    <button key={name} type="button" className="analysis-channel" aria-pressed={on} disabled={!on && !available} title={!available ? 'This lap has no positions to draw' : undefined} onClick={toggle}>
-      <span className="analysis-channel-grip-space" />
+  const card = (name: string, Icon: LucideIcon, on: boolean, available: boolean, toggle: () => void) => (
+    <button
+      key={name}
+      type="button"
+      className="analysis-channel beside"
+      aria-pressed={on}
+      disabled={!on && !available}
+      title={!available ? 'This lap has no positions to draw' : on ? 'Beside the charts: click to hide it' : 'Click to show it beside the charts'}
+      onClick={toggle}
+    >
+      <Icon size={14} className="analysis-channel-icon" />
       <span className="analysis-channel-name">{name}</span>
-      {on && <Check size={13} className="analysis-channel-on" />}
     </button>
   )
 
   return (
     <aside className="analysis-channels" aria-label="Channels">
       <div className="analysis-channels-head">
-        <span>Channels</span>
+        <span className="analysis-channels-title">
+          Channels
+          <span className="analysis-channels-sub">Drag onto a chart</span>
+        </span>
         <button type="button" className="icon-button" aria-label="Hide channels" title="Hide channels" onClick={() => onLayout({ ...layout, channels: false })}>
           <PanelLeftClose size={16} />
         </button>
@@ -289,11 +331,32 @@ export function ChannelList({
       ))}
       <div role="group" aria-label="Beside the charts" className="analysis-channel-group">
         <div className="analysis-channel-group-head">Beside the charts</div>
-        {card('Track map', layout.map && hasMap, hasMap, () => onLayout({ ...layout, map: !layout.map }))}
-        {card('The car here', layout.car, true, () => onLayout({ ...layout, car: !layout.car }))}
+        {card('Track map', MapIcon, layout.map && hasMap, hasMap, () => onLayout({ ...layout, map: !layout.map }))}
+        {card('Car', Car, layout.car, true, () => onLayout({ ...layout, car: !layout.car }))}
       </div>
     </aside>
   )
+}
+
+/** What each channel is, at a glance in the list. */
+const CHANNEL_ICONS: Record<LapChartId, LucideIcon> = {
+  speed: Gauge,
+  throttle: ChevronsUp,
+  brake: OctagonMinus,
+  steering: RotateCw,
+  gear: Cog,
+  settings: SlidersHorizontal,
+  rpm: CircleGauge,
+  fuel: Fuel,
+  energy: Zap,
+  tyreTemp: Thermometer,
+  tyrePressure: CircleDot,
+  tyreWear: Disc,
+  brakeTemp: Flame,
+  rideHeight: MoveVertical,
+  suspension: WavesVertical,
+  wheelLoad: Weight,
+  wheelSlip: Spline,
 }
 
 const MENU_WIDTH = 230

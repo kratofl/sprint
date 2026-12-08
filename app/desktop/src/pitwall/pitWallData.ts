@@ -7,13 +7,12 @@ import { isTimingColumn, validColumns, type TimingColumn } from './timingColumns
 // everything inward of it trusts the result.
 
 /** Every tile the pit wall has. A tile slot holds one (a plain tile) or several (a stack). */
-export type TileKind = 'session' | 'timing' | 'track' | 'stint' | 'fuel' | 'relative' | 'target' | 'tyres' | 'pressure' | 'damage' | 'radar' | 'traces' | 'control' | 'pitstop' | 'radio' | 'windows'
+export type TileKind = 'timing' | 'track' | 'stint' | 'fuel' | 'relative' | 'target' | 'tyres' | 'pressure' | 'damage' | 'radar' | 'traces' | 'control' | 'pitstop' | 'radio' | 'windows'
 
-export const TILE_KINDS: readonly TileKind[] = ['session', 'timing', 'track', 'stint', 'fuel', 'relative', 'target', 'tyres', 'pressure', 'damage', 'radar', 'traces', 'control', 'pitstop', 'radio', 'windows']
+export const TILE_KINDS: readonly TileKind[] = ['timing', 'track', 'stint', 'fuel', 'relative', 'target', 'tyres', 'pressure', 'damage', 'radar', 'traces', 'control', 'pitstop', 'radio', 'windows']
 
 /** A tile's name in the stack inspector, the tray and a stack's "next" hint. */
 export const KIND_LABEL: Record<TileKind, string> = {
-  session: 'Session',
   timing: 'Timing',
   track: 'Track',
   stint: 'Stint plan',

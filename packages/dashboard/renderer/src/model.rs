@@ -127,12 +127,15 @@ pub struct DashSettings {
     pub colours: Colours,
 }
 
-/// What the driver planned to be aiming at (`DashTargets` in bindings.ts). `None` is "no plan",
+/// What the driver planned to be aiming at (`DashTargets` on the host). `None` is "no plan",
 /// never a zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DashTargets {
     pub lap_time_seconds: Option<f64>,
     pub fuel_per_lap_liters: Option<f64>,
+    /// The litres to spare at the end of the planned stint at `fuel_per_lap_liters`, as the host
+    /// worked it out at the last line; negative when short. Only in a race on a plan with stints.
+    pub stint_fuel_spare_liters: Option<f64>,
 }
 
 /// Everything `set_scene` takes: the layout and the slow-changing inputs around it.
@@ -213,6 +216,7 @@ pub fn parse_scene(json: &[u8]) -> Result<Scene, String> {
         targets: root.get("targets").and_then(Value::as_object).map(|raw| DashTargets {
             lap_time_seconds: raw.get("lapTimeSeconds").and_then(Value::as_f64),
             fuel_per_lap_liters: raw.get("fuelPerLapLiters").and_then(Value::as_f64),
+            stint_fuel_spare_liters: raw.get("stintFuelSpareLiters").and_then(Value::as_f64),
         }),
         transparent: root.get("transparent") == Some(&Value::Bool(true)),
         pit_limiter_only: root.get("pitLimiterOnly") == Some(&Value::Bool(true)),
@@ -1241,12 +1245,20 @@ mod tests {
     }
 
     #[test]
+    fn a_scene_reads_the_stint_fuel_spare_signed() {
+        let spare = |targets: &str| scene(&format!(r#","targets":{targets}"#)).unwrap().targets.and_then(|t| t.stint_fuel_spare_liters);
+        assert_eq!(spare(r#"{"stintFuelSpareLiters":-0.8}"#), Some(-0.8));
+        assert_eq!(spare(r#"{"stintFuelSpareLiters":null}"#), None);
+        assert_eq!(spare(r#"{"fuelPerLapLiters":2.5}"#), None);
+    }
+
+    #[test]
     fn a_scene_narrows_like_parse_dash_render_input() {
         let s = scene(r#","pageId":"p1","idle":true,"targets":{"fuelPerLapLiters":2.5,"lapTimeSeconds":"x"}"#).unwrap();
         assert_eq!(s.layout.mode, "basic");
         assert_eq!(s.scale, 1.0);
         assert!(s.idle);
-        assert_eq!(s.targets, Some(DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(2.5) }));
+        assert_eq!(s.targets, Some(DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(2.5), stint_fuel_spare_liters: None }));
         let widget = &s.layout.pages[0].widgets[0];
         assert_eq!(widget.config_string("corner"), Some("rl"));
         assert!(!widget.label_off && !widget.frame_off);

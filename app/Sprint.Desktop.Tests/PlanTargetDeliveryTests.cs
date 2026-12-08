@@ -329,6 +329,67 @@ public sealed class PlanTargetDeliveryTests
         Assert.Equal(1, corpus.Reads);
     }
 
+    [Fact]
+    public void The_stint_fuel_spare_is_worked_out_at_the_line_from_the_plans_stints()
+    {
+        // 40 laps at 3 L with a lap of reserve on a 60 L tank: stints of laps 1–20, 21–39 and 40,
+        // the reserve's own stop leaving the last stint a lap (the pit wall's stint tile alike).
+        double? engineer = null;
+        PlanTargetDelivery delivery = new PlanTargetDelivery(() => RacePlan(fuelPerLapLiters: 3.0), Corpus(), engineerFuel: () => engineer);
+        delivery.ResolveReferences(liveTankLiters: 60);
+
+        // Lap 11 just started: laps 11–20 are left in the stint, 30 L of the 32 in the tank.
+        Assert.True(delivery.Observe(RaceFrame(lap: 11, fuelLiters: 32)));
+        Assert.Equal(2.0, Spare(delivery), precision: 6);
+
+        // Once a lap, at the line: the burn through the lap does not move it.
+        Assert.False(delivery.Observe(RaceFrame(lap: 11, fuelLiters: 30)));
+        Assert.Equal(2.0, Spare(delivery), precision: 6);
+
+        // The second stint ends early on lap 39: laps 22–39 are left.
+        delivery.Observe(RaceFrame(lap: 22, fuelLiters: 57));
+        Assert.Equal(3.0, Spare(delivery), precision: 6);
+
+        // The engineer's fuel per lap is the one the stint is measured with.
+        engineer = 3.5;
+        delivery.Observe(RaceFrame(lap: 23, fuelLiters: 54));
+        Assert.Equal(54 - (3.5 * 17), Spare(delivery), precision: 6);
+
+        // Past the plan's last lap there is no stint left to plan.
+        delivery.Observe(RaceFrame(lap: 41, fuelLiters: 10));
+        Assert.Null(delivery.Targets.StintFuelSpareLiters);
+    }
+
+    [Fact]
+    public void There_is_no_stint_fuel_spare_outside_a_race_or_without_stints()
+    {
+        PlanTargetDelivery planned = new PlanTargetDelivery(() => RacePlan(fuelPerLapLiters: 3.0), Corpus());
+
+        // No resolve has worked the stints out yet.
+        planned.Observe(RaceFrame(lap: 11, fuelLiters: 32));
+        Assert.Null(planned.Targets.StintFuelSpareLiters);
+
+        planned.ResolveReferences(liveTankLiters: 60);
+        planned.Observe(RaceFrame(lap: 11, sessionType: SessionType.Qualify, fuelLiters: 32));
+        Assert.Null(planned.Targets.StintFuelSpareLiters);
+
+        // No tank known, so the plan has no stints.
+        PlanTargetDelivery tankless = new PlanTargetDelivery(() => RacePlan(fuelPerLapLiters: 3.0), Corpus());
+        tankless.ResolveReferences();
+        tankless.Observe(RaceFrame(lap: 11, fuelLiters: 32));
+        Assert.Null(tankless.Targets.StintFuelSpareLiters);
+
+        // No plan, so no stints, though the laps give a fuel per lap.
+        PlanTargetDelivery unplanned = new PlanTargetDelivery(() => null, Corpus(), new FixedFuelHistory(new FuelHistoryFigures(null, 0, 3.0, 9, 60)));
+        unplanned.ResolveReferences(liveTankLiters: 60);
+        unplanned.Observe(RaceFrame(lap: 11, fuelLiters: 32));
+        Assert.Equal(3.0, unplanned.Targets.FuelPerLapLiters);
+        Assert.Null(unplanned.Targets.StintFuelSpareLiters);
+    }
+
+    // The spare in force; NaN, which equals nothing, when there is none.
+    private static double Spare(PlanTargetDelivery delivery) => delivery.Targets.StintFuelSpareLiters ?? double.NaN;
+
     private sealed class FixedFuelHistory(FuelHistoryFigures figures) : IFuelHistorySource
     {
         public FuelHistoryFigures ForRace(PlanContext context) => figures;
@@ -358,7 +419,8 @@ public sealed class PlanTargetDeliveryTests
         int lap,
         SessionType sessionType = SessionType.Race,
         bool inCar = true,
-        string track = Track) => new()
+        string track = Track,
+        float fuelLiters = 0) => new()
         {
             Session = new SessionInfo
             {
@@ -369,6 +431,7 @@ public sealed class PlanTargetDeliveryTests
                 InCar = inCar,
             },
             Lap = new LapState { CurrentLap = lap },
+            Car = new CarState { FuelLiters = fuelLiters },
         };
 
     private static PlanTarget RaceTarget(bool hasReferenceCurve = true) => new()
@@ -393,6 +456,20 @@ public sealed class PlanTargetDeliveryTests
         Targets = lapTime is null
             ? []
             : [new PlanTargets { Kind = SegmentKind.Race, LapTime = lapTime }],
+    });
+
+    // A 40-lap race with a lap of fuel reserve.
+    private static PlanTargetDelivery.Aim RacePlan(double fuelPerLapLiters) => PlanTargetDelivery.Aim.Of(new SessionPlan
+    {
+        Id = "plan-1",
+        Game = Game,
+        Track = Track,
+        Car = Car,
+        Status = PlanStatus.Tracking,
+        FuelPerLapLiters = fuelPerLapLiters,
+        RaceLengthFormat = RaceLengthFormat.LapBased,
+        RaceLengthValue = 40,
+        FuelReserveLaps = 1,
     });
 
     // One recorded lap whose curve is exactly p * 100.

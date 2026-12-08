@@ -271,8 +271,8 @@ internal sealed record LmuScoringInfo
     public byte GamePhase { get; init; }
 
     /// <summary>
-    /// mSectorFlag: a local yellow per sector, above 0 while one is out (-1 reads as invalid). Read in mSector's order
-    /// (index 0 is sector 3); the header itself is unsure, so this wants checking in a live session.
+    /// mSectorFlag: 1 while a local yellow is out in that sector; green sectors read other values above 0 (-1 reads as
+    /// invalid). Read in mSector's order (index 0 is sector 3); the header itself is unsure of that order.
     /// </summary>
     public IReadOnlyList<sbyte> SectorFlags { get; init; } = [0, 0, 0];
     public bool InRealtime { get; init; }

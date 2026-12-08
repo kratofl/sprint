@@ -99,7 +99,7 @@ The one thing that goes the other way: the engineer's calls, target laps and fue
 - **Targets are numbers, not laps, and replace the plan's at the next line.** A target lap replaces
   `target.lapTime`; the delta's reference curve stays the plan's lap or the driver's fastest. A fuel
   target is litres a lap, the figure the plan's fuel per lap is, and replaces
-  `target.fuelPerLapLiters`: the `fuel_target` widget and the lap review's fuel line. The newest of each kind counts, apart from the other, newest by
+  `target.fuelPerLapLiters`: the two fuel target widgets and the lap review's fuel line. The newest of each kind counts, apart from the other, newest by
   message id: a lost message is sent again and can arrive after a later one. Nothing
   clears one but the link ending, and a session change keeps them, as the link does.
 - **The driver's PC checks what arrives like the engineer's checks what is sent**: one line, at most

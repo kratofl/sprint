@@ -18,6 +18,10 @@ namespace Sprint.Desktop.Features.Dashes;
 /// computed inside <c>DeltaTracker</c>, so a chosen lap's curve goes there and keeps surfacing
 /// through the existing <c>lap.delta</c> / <c>lap.target</c> bindings.
 /// </para>
+/// <para>
+/// One member is not a planned figure but one worked out from the plan at the start/finish line:
+/// <see cref="StintFuelSpareLiters"/>, which needs the plan's stints and the fuel in the tank there.
+/// </para>
 /// </summary>
 public sealed record DashTargets
 {
@@ -30,6 +34,13 @@ public sealed record DashTargets
     /// <summary>The planned fuel use per lap in litres — a target, never the current burn.</summary>
     public double? FuelPerLapLiters { get; init; }
 
+    /// <summary>
+    /// The litres to spare at the end of the planned stint being driven if every lap left in it
+    /// burns <see cref="FuelPerLapLiters"/>, as worked out at the last line; negative when short.
+    /// Only in a race on a plan with stints.
+    /// </summary>
+    public double? StintFuelSpareLiters { get; init; }
+
     /// <summary>True when no target at all is set, so the dash can say so once rather than per binding.</summary>
-    public bool IsEmpty => this.LapTimeSeconds is null && this.FuelPerLapLiters is null;
+    public bool IsEmpty => this.LapTimeSeconds is null && this.FuelPerLapLiters is null && this.StintFuelSpareLiters is null;
 }
