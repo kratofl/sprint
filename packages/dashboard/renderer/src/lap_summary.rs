@@ -581,7 +581,7 @@ pub(crate) mod tests {
 
     /// A plan aiming at `lap_time` seconds a lap on `fuel` liters a lap.
     fn plan(lap_time: f64, fuel: f64) -> DashTargets {
-        DashTargets { lap_time_seconds: Some(lap_time), fuel_per_lap_liters: Some(fuel) }
+        DashTargets { lap_time_seconds: Some(lap_time), fuel_per_lap_liters: Some(fuel), ..DashTargets::default() }
     }
 
     fn close(actual: Option<f64>, expected: f64) -> bool {

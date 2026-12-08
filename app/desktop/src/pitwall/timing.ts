@@ -1,5 +1,5 @@
 import { classTone } from '../carMarks'
-import type { FieldEntry, PitWall } from './pitWallData'
+import type { FieldEntry, PitWall, SessionKind } from './pitWallData'
 
 // The field, worked out for the timing, relative and track tiles: places gained, sector colours,
 // gaps, the cars round ours and where the sectors are. Pure; the tiles only render it.
@@ -144,21 +144,86 @@ export function lapsLeft(pitWall: Pick<PitWall, 'session' | 'field'>): number | 
 
 export type TimingSummary = { lap: string; position: string; timeLeft: string; lastLap: string; bestLap: string; overallBest: string }
 
-/** The strip over the table: our lap of the race, position, time left, last, best and the overall best. */
-export function timingSummary(pitWall: Pick<PitWall, 'session' | 'field'>): TimingSummary {
+/** The fastest lap among `cars`, and whose it is; null before anyone set one. */
+export function fastestLap(cars: readonly FieldEntry[]): FieldEntry | null {
+  return cars.filter((car) => car.bestLap !== null && car.bestLap > 0).sort((a, b) => (a.bestLap ?? 0) - (b.bestLap ?? 0))[0] ?? null
+}
+
+/**
+ * The strip over the table: our lap of the race, position, time left, last, best and the best lap
+ * of the cars shown (the whole field, or the class the tile is filtered to) with its driver.
+ */
+export function timingSummary(pitWall: Pick<PitWall, 'session' | 'field'>, carClass: string | null = null): TimingSummary {
   const player = playerOf(pitWall.field)
   const left = lapsLeft(pitWall)
   const lap = player ? player.lapsCompleted + 1 : null
-  const fastest = pitWall.field.filter((car) => car.bestLap !== null && car.bestLap > 0).sort((a, b) => (a.bestLap ?? 0) - (b.bestLap ?? 0))[0]
+  const fastest = fastestLap(timingRows(pitWall.field, carClass))
   const lapCount = lap === null ? '—' : left === null ? String(lap) : pitWall.session.maxLaps > 0 && pitWall.session.maxLaps < 10_000 ? `${lap} / ${pitWall.session.maxLaps}` : `${lap} / ≈${Math.round((player?.lapsCompleted ?? 0) + left)}`
   return {
     lap: lapCount,
     position: player && player.place > 0 ? `P${player.place} · class P${player.classPlace || player.place}` : '—',
     timeLeft: clockLeft(pitWall.session.timeRemaining),
-    lastLap: lapClock(player?.lastLap ?? null),
-    bestLap: lapClock(player?.bestLap ?? null),
-    overallBest: fastest ? `${lapClock(fastest.bestLap)} · #${carNumber(fastest)}` : '—',
+    lastLap: lapClock(player?.lastLap ?? null, 3),
+    bestLap: lapClock(player?.bestLap ?? null, 3),
+    overallBest: fastest ? `${lapClock(fastest.bestLap, 3)} · ${fastest.driver}` : '—',
   }
+}
+
+export type LapMarks = { last: SectorMark; best: SectorMark }
+
+/**
+ * Each car's last and best lap against its class's best, as the sectors are marked: purple when it
+ * is the class's best lap of the session, green (last lap only) when it is the car's own best.
+ */
+export function lapMarks(field: readonly FieldEntry[]): Map<number, LapMarks> {
+  const classBest = new Map<string, number>()
+  for (const car of field) {
+    if (car.bestLap !== null && car.bestLap > 0 && car.bestLap < (classBest.get(car.carClass) ?? Infinity)) classBest.set(car.carClass, car.bestLap)
+  }
+  const marks = new Map<number, LapMarks>()
+  for (const car of field) {
+    const best = classBest.get(car.carClass) ?? Infinity
+    const isBest = (time: number | null) => time !== null && time > 0 && time <= best + EPSILON
+    const ownBest = car.lastLap !== null && car.bestLap !== null && car.lastLap > 0 && car.lastLap <= car.bestLap + EPSILON
+    marks.set(car.id, { last: isBest(car.lastLap) ? 'purple' : ownBest ? 'green' : null, best: isBest(car.bestLap) ? 'purple' : null })
+  }
+  return marks
+}
+
+/** One sector's best of the session among the shown cars, and whose it is. */
+export type SectorBest = { seconds: number; driver: string } | null
+
+/** The best time of each sector among `cars` (best and last laps alike), with its driver: the strip over the table. */
+export function sectorBests(cars: readonly FieldEntry[]): readonly [SectorBest, SectorBest, SectorBest] {
+  const best = (sector: 0 | 1 | 2): SectorBest => {
+    let found: SectorBest = null
+    for (const car of cars) {
+      for (const time of [car.bestSectors[sector], car.lastSectors[sector]]) {
+        if (time !== null && time > 0 && (found === null || time < found.seconds)) found = { seconds: time, driver: car.driver }
+      }
+    }
+    return found
+  }
+  return [best(0), best(1), best(2)]
+}
+
+/** A difference in best laps: "+0.512", "—" without a lap. */
+const bestGap = (seconds: number | null): string => (seconds === null ? '—' : `+${seconds.toFixed(3)}`)
+
+/**
+ * A row's Gap and Int. A race reads the game's gaps on the road. Practice and qualifying rank by
+ * best lap, where the game's road gaps mean nothing: there both are best-lap differences, to the
+ * first car shown and to the car above.
+ */
+export function rowGaps(rows: readonly FieldEntry[], index: number, sessionType: SessionKind): { gap: string; interval: string } {
+  const entry = rows[index]
+  if (sessionType === 'Race') {
+    return { gap: gapCell(entry.gapToLeader, entry.lapsToLeader, entry.place === 1), interval: entry.place === 1 ? '' : gapCell(entry.gapToNext, entry.lapsToNext, false) }
+  }
+  if (index === 0) return { gap: 'Leader', interval: '' }
+  const behind = (other: FieldEntry | undefined): number | null =>
+    other && entry.bestLap !== null && entry.bestLap > 0 && other.bestLap !== null && other.bestLap > 0 ? entry.bestLap - other.bestLap : null
+  return { gap: bestGap(behind(rows[0])), interval: bestGap(behind(rows[index - 1])) }
 }
 
 export type RelativeRow = {

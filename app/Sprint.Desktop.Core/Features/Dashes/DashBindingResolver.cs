@@ -47,6 +47,7 @@ public static class DashBindingResolver
             // The plan's targets. Null when none was set, never zero — see DashTargets.
             "target.lapTime" => context.Targets?.LapTimeSeconds,
             "target.fuelPerLapLiters" => context.Targets?.FuelPerLapLiters,
+            "target.stintFuelSpareLiters" => context.Targets?.StintFuelSpareLiters,
             "flags.summary" => FlagSummary(context.Frame.Flags),
             "flags.yellow" => context.Frame.Flags.Yellow,
             "flags.red" => context.Frame.Flags.Red,

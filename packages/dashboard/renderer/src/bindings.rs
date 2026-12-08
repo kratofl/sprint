@@ -85,6 +85,7 @@ pub fn resolve_binding<'a>(context: BindingContext<'a>, path: &str) -> BindingVa
         // The plan's targets: null when none was set, never zero.
         "target.lapTime" => optional_number(context.targets.and_then(|t| t.lap_time_seconds)),
         "target.fuelPerLapLiters" => optional_number(context.targets.and_then(|t| t.fuel_per_lap_liters)),
+        "target.stintFuelSpareLiters" => optional_number(context.targets.and_then(|t| t.stint_fuel_spare_liters)),
         "flags.summary" => Text(flag_summary(&frame.flags)),
         "flags.yellow" => Bool(frame.flags.yellow),
         "flags.red" => Bool(frame.flags.red),
@@ -198,7 +199,7 @@ mod tests {
     fn target_resolves_to_null_when_nothing_was_planned_and_to_the_plan_otherwise() {
         let f = base_frame();
         let none = DashTargets::default();
-        let plan = DashTargets { lap_time_seconds: Some(88.5), fuel_per_lap_liters: Some(2.4) };
+        let plan = DashTargets { lap_time_seconds: Some(88.5), fuel_per_lap_liters: Some(2.4), ..DashTargets::default() };
         let with = |targets| BindingContext { frame: &f, settings: None, targets };
         assert_eq!(resolve(&f, "target.lapTime"), BindingValue::Null);
         assert_eq!(resolve_binding(with(Some(&none)), "target.fuelPerLapLiters"), BindingValue::Null);
@@ -314,7 +315,7 @@ mod tests {
         assert_eq!(scene(r#","targets":5"#), None);
         assert_eq!(
             scene(r#","targets":{"lapTimeSeconds":88.5,"fuelPerLapLiters":"x"}"#),
-            Some(DashTargets { lap_time_seconds: Some(88.5), fuel_per_lap_liters: None })
+            Some(DashTargets { lap_time_seconds: Some(88.5), fuel_per_lap_liters: None, stint_fuel_spare_liters: None })
         );
     }
 }

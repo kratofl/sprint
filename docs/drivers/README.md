@@ -12,7 +12,7 @@ What Sprint does, page by page. To install it, see the [README](../../README.md#
 The session planner plans a daily race, the weekly race or a special event: pick the car and track,
 and it picks qualifying and race targets from your recorded laps, works out the fuel for every stint
 within the race's tank and virtual energy limits, and puts the targets on your wheel from the next
-lap. The fuel calculator does the sums without making a plan.
+lap, the fuel to spare at the end of your stint among them. The fuel calculator does the sums without making a plan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/session-plan-dark.png" />

@@ -28,6 +28,7 @@ export const dashboardWidgetTypes = [
   'arb_rear',
   'lights',
   'fuel_target',
+  'stint_fuel_target',
   'position',
   'class_position',
   'gap_ahead',

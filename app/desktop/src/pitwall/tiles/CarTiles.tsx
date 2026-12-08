@@ -312,7 +312,8 @@ function Radar({ wall, latest }: { wall: PitWall; latest: LinkSample | null }) {
         const y = -car.ahead * RADAR_SCALE
         if (Math.abs(x) > 64 || Math.abs(y) > 84) return null
         const near = alongside && car === nearest
-        return <rect key={car.id} x={x - 7} y={y - 14} width={14} height={28} rx={4} className={near ? 'pw-radar-car near' : 'pw-radar-car'} />
+        // Placed by a transform, so the CSS glides each car to where the next update puts it.
+        return <rect key={car.id} x={-7} y={-14} width={14} height={28} rx={4} style={{ transform: `translate(${x}px, ${y}px)` }} className={near ? 'pw-radar-car near' : 'pw-radar-car'} />
       })}
       <rect x={-7} y={-14} width={14} height={28} rx={4} className="pw-radar-you" />
       {side !== 0 && <path d={side > 0 ? 'M14 -20 A60 60 0 0 1 40 30' : 'M-14 -20 A60 60 0 0 0 -40 30'} className="pw-radar-warn" />}

@@ -203,12 +203,18 @@ setting changes on the next poll.
   (`PlanTargetDelivery.ResolveReferences`) and the latch only reads what was found, so until a poll has
   found it the tracker stays on its own session best.
 - **Absent is not zero.** Unset `DashTargets` members resolve to absent and widgets show no-data.
-  `fuel_target` is a signed delta, never the burn itself — a target that follows the burn can never
-  be missed: the last lap against `target.fuelPerLapLiters` (the engineer's, the plan's, or without a
-  plan your usual fuel per lap for that car and track, like the delta's fastest lap), in a race
-  as anywhere ("+0.74 L/lap"). It was once the litres to spare at the flag over the stops LMU's
-  strategy plans, a full tank each; a race reporting dozens of stops showed thousands of litres, and
-  the driver reads a per-lap figure (2026-12-06).
+- **Two fuel targets, both signed, never the burn itself** — a target that follows the burn can never
+  be missed. Both measure against `target.fuelPerLapLiters` (the engineer's, the plan's, or without a
+  plan your usual fuel per lap for that car and track, like the delta's fastest lap).
+  `fuel_target` (Lap Fuel Target) is the last lap against it, in a race as anywhere ("+0.74 L/lap").
+  `stint_fuel_target` (Stint Fuel Target) is `target.stintFuelSpareLiters`: the fuel in the tank less
+  that figure for every lap left in the planned stint, the one just started included ("+1.2 L").
+  Only in a race on a plan with stints, and not past the plan's last lap. It latches at the line with
+  the rest, from the stints the state poll worked out (`ResolveReferences`), laid over the race's laps
+  like the pit wall's stint tile (`RaceFuelEstimate.StintEndLap`, `planStints` in `pitwall/fuel.ts`):
+  the two must agree. Neither is the litres to spare at the flag over the stops LMU's strategy plans,
+  a full tank each, as `fuel_target` once was: a race reporting dozens of stops showed thousands of
+  litres (2026-12-06).
 - **The usual burn weighs today with history.** `car.fuelPerLapEstimateLiters` is the session's
   clean laps weighed with the lap-history median for the car and track, which counts as up to five
   laps (`LapUsageTracker`); the refuel and the fuel target read it.

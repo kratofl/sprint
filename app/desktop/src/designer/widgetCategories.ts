@@ -114,6 +114,7 @@ export const WIDGET_CATEGORY: Readonly<Record<DashWidgetType, WidgetCategory>> =
   fuel_time: 'Fuel & energy',
   fuel_laps: 'Fuel & energy',
   fuel_target: 'Fuel & energy',
+  stint_fuel_target: 'Fuel & energy',
   refuel: 'Fuel & energy',
   ve_laps: 'Fuel & energy',
   battery: 'Fuel & energy',

@@ -8,8 +8,8 @@ import { PitWallSlot } from './PitWallSlot'
 import { StackInspector, TileTray } from './EditPanels'
 
 /** The grid's padding and gap (PitWall.css `.pw-grid`), to turn a drag in pixels into cells. */
-const GRID_PAD = 10
-const GRID_GAP = 10
+const GRID_PAD = 0
+const GRID_GAP = 0
 
 type Drag = { tileId: string; mode: 'move' | 'resize'; startX: number; startY: number; stepX: number; stepY: number; dx: number; dy: number; overId: string | null }
 

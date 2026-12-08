@@ -34,6 +34,13 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 /// (<c>engineerFuel</c>) replaces the plan's <see cref="DashTargets.FuelPerLapLiters"/> the same way.
 /// </para>
 /// <para>
+/// <b>The stint's fuel is worked out at the line.</b> In a race on a plan with stints,
+/// <see cref="DashTargets.StintFuelSpareLiters"/> is the fuel in the tank there less the fuel per lap
+/// in force for every lap left in the planned stint, the one just started included. The stints are
+/// the plan's race fuel as <see cref="ResolveReferences"/> last worked it out, laid over the race's
+/// laps like the pit wall's stint tile (<see cref="RaceFuelEstimate.StintEndLap"/>).
+/// </para>
+/// <para>
 /// This is the only latch. <see cref="DeltaTracker.SetPlanReference"/> applies immediately and
 /// is called from here, so "when does a target change take effect" is decided in one place
 /// rather than once per delivery route.
@@ -105,6 +112,11 @@ public sealed class PlanTargetDelivery(
     // The driver's fastest lap for the context being driven, as the last ResolveReferences found
     // it; null without one. Replaced whole, read by the telemetry loop without a lock.
     private volatile FastestLap? _fastest;
+
+    // The active plan's race fuel (its stints), as the last ResolveReferences worked it out, with
+    // the plan figures it rests on; null without an active plan. Replaced whole, read by the
+    // telemetry loop without a lock.
+    private volatile PlannedRace? _race;
 
     // The game, car and track being driven, as the telemetry loop last saw them; read by
     // ResolveReferences. Null until a frame names all three.
@@ -189,10 +201,12 @@ public sealed class PlanTargetDelivery(
             ? aim?.TargetFor(kind)
             : null;
 
+        double? fuelPerLap = this._engineerFuel() ?? (aim is null ? this.DrivenFuelPerLap(frame.Session) : this.FuelPerLapFor(aim));
         this.Targets = new DashTargets
         {
             LapTimeSeconds = this._engineerTarget() ?? target?.LapTimeSeconds,
-            FuelPerLapLiters = this._engineerFuel() ?? (aim is null ? this.DrivenFuelPerLap(frame.Session) : this.FuelPerLapFor(aim)),
+            FuelPerLapLiters = fuelPerLap,
+            StintFuelSpareLiters = this.StintFuelSpare(aim, frame, fuelPerLap),
         };
         this.Reference = this.ReferenceFor(target, frame.Session);
     }
@@ -211,16 +225,47 @@ public sealed class PlanTargetDelivery(
             ? this._fuelHistory.Cached(FuelContext(driving))?.FuelPerLapLiters
             : null;
 
+    // The fuel in the tank less fuelPerLap for every lap left in the planned stint, the one just
+    // started included. Null outside a race, without stints for the plan in force (a plan swapped in
+    // since the last resolve has none yet), without a fuel per lap, or past the plan's last lap.
+    private double? StintFuelSpare(Aim? aim, TelemetryFrame frame, double? fuelPerLap)
+    {
+        if (frame.Session.SessionType != SessionType.Race
+            || fuelPerLap is not { } perLap
+            || aim?.RaceFuel is not { } inputs
+            || this._race is not { } race
+            || race.Inputs != inputs)
+        {
+            return null;
+        }
+
+        int completed = LapsCompleted(frame);
+        return race.Estimate.StintEndLap(completed) is { } endLap
+            ? frame.Car.FuelLiters - (perLap * (endLap - completed))
+            : null;
+    }
+
+    // The laps done at the line: the lap number the latch keys on less the one just started, or
+    // scoring's count for the player where that is ahead (scoring and telemetry tick apart).
+    private static int LapsCompleted(TelemetryFrame frame)
+    {
+        int byLap = Math.Max(0, frame.Lap.CurrentLap - 1);
+        int byScoring = frame.Field?.FirstOrDefault(car => car.IsPlayer)?.LapsCompleted ?? 0;
+        return Math.Max(byLap, byScoring);
+    }
+
     private static PlanContext FuelContext(LapHistoryContext driving) => new(driving.Game, driving.CarModel, driving.TrackCourse);
 
     /// <summary>
     /// Finds the reference curve of each lap the active plan targets (qualifying and race) in the
-    /// corpus, and the driver's fastest lap for what is being driven, for the next line to use. Reads the whole corpus and may wait on the store's lock,
+    /// corpus, the driver's fastest lap for what is being driven, and the active plan's race fuel
+    /// (its stints, by the planner's rule, <paramref name="liveTankLiters"/> standing in for a tank
+    /// the history lacks as in <see cref="RaceFuelEstimate.ForPlans"/>), for the next line to use. Reads the whole corpus and may wait on the store's lock,
     /// so never from the telemetry loop: the host calls it on every state poll, beside asking for
     /// every plan's race fuel, which over the cached corpus costs a lookup. A changed target, or a
     /// target lap that left the corpus, is picked up by the next call.
     /// </summary>
-    public void ResolveReferences()
+    public void ResolveReferences(double? liveTankLiters = null)
     {
         lock (this._resolveGate)
         {
@@ -233,6 +278,10 @@ public sealed class PlanTargetDelivery(
                     wanted.Add((sessionId, lapNumber));
                 }
             }
+
+            this._race = aim?.RaceFuel is { } inputs
+                ? new PlannedRace(inputs, RaceFuelEstimate.ForInputs(inputs, this._fuelHistory.ForRace(inputs.Context), liveTankLiters))
+                : null;
 
             IReadOnlyList<LapHistorySession> corpus = this._history.LoadAll();
             this._fastest = this._driving is { } driving ? Fastest(corpus, driving) : null;
@@ -337,6 +386,8 @@ public sealed class PlanTargetDelivery(
 
     private sealed record FastestLap(LapHistoryContext Context, LapReferenceCurve Curve, double LapTimeSeconds);
 
+    private sealed record PlannedRace(PlanFuelInputs Inputs, RaceFuelEstimate Estimate);
+
     // The planner only ever holds a qualifying and a race set, so practice, warmup and an
     // unreported session type get no target rather than the nearest one.
     private static SegmentKind? KindFor(SessionType sessionType) => sessionType switch
@@ -350,15 +401,26 @@ public sealed class PlanTargetDelivery(
     /// What the delivery reads off the active plan, copied out so it is never read while a
     /// <c>plan.*</c> command changes the plan on another thread. The targets are kept by
     /// reference: a target is replaced whole when the driver picks another, never changed in place.
+    /// <see cref="RaceFuel"/> is what the plan's race fuel is worked out from; null leaves the race
+    /// without stints.
     /// </summary>
-    public sealed record Aim(PlanContext Context, double? FuelPerLapLiters, PlanTarget? Qualifying, PlanTarget? Race)
+    public sealed record Aim(PlanContext Context, double? FuelPerLapLiters, PlanTarget? Qualifying, PlanTarget? Race, PlanFuelInputs? RaceFuel = null)
     {
         /// <summary>Copies what the delivery needs off <paramref name="plan"/>; call it under the planner's lock.</summary>
         public static Aim Of(SessionPlan plan) => new(
             new PlanContext(plan.Game, plan.Car, plan.Track),
             plan.FuelPerLapLiters,
             plan.TargetsFor(SegmentKind.Qualifying)?.LapTime,
-            plan.TargetsFor(SegmentKind.Race)?.LapTime);
+            plan.TargetsFor(SegmentKind.Race)?.LapTime,
+            new PlanFuelInputs(
+                new PlanContext(plan.Game, plan.Car, plan.Track),
+                plan.RaceLengthFormat,
+                plan.RaceLengthValue,
+                plan.FuelReserveLaps,
+                plan.AvgLapTimeSeconds,
+                plan.FuelPerLapLiters,
+                plan.TankLimitLiters,
+                plan.VirtualEnergyPercent));
 
         /// <summary>The lap-time target for <paramref name="kind"/>, or null when none was chosen.</summary>
         public PlanTarget? TargetFor(SegmentKind kind) => kind switch

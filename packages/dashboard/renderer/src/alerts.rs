@@ -1887,7 +1887,7 @@ mod tests {
             tracker.advance_to(0.0);
             tracker.evaluate(&l, &at(4.0, 0.0, 60.0, |f| f.lap.best_lap_time = 210.0), &P, None, Units::Metric);
             tracker.advance_to(100.0);
-            let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.4) };
+            let targets = DashTargets { lap_time_seconds: None, fuel_per_lap_liters: Some(4.4), ..DashTargets::default() };
             let popup = tracker.evaluate(&l, &at(5.0, 209.0, 56.0, |_| {}), &P, Some(&targets), Units::Metric).cloned();
             assert_eq!(matches!(popup, Some(DashAlertBanner::LapSummary(_))), enabled);
             tracker.advance_to(5200.0);

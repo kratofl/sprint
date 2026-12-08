@@ -27,7 +27,7 @@ import { DEFAULT_TIMING_COLUMNS, outNoteAt, type TimingColumn } from './timingCo
 import { waiting } from './waiting'
 import type { LinkHealth, LinkPeer, LiveLink } from '../bridge'
 import { pickLayer, shownLayer, startStack, stepStack } from './stack'
-import { carNumber, gapCell, lapClock, placesGained, relativeRows, sectorMarks, sectorStarts, timingSummary } from './timing'
+import { carNumber, gapCell, lapClock, lapMarks, placesGained, relativeRows, rowGaps, sectorBests, sectorMarks, sectorStarts, timingSummary } from './timing'
 import { fullStintLaps, planStints, range, stintRows, strategy } from './fuel'
 import type { RaceFuelEstimate } from '../bridge'
 import { damageRows, liveDelta, pressureRange, worstZone } from './carDomain'
@@ -275,6 +275,33 @@ test('sectors go purple for the class best and green for the car’s own best', 
   assert.deepEqual(marks.get(3), ['purple', null, null], 'purple within its own class')
 })
 
+test('laps go purple for the class best; outside a race the gaps are best-lap differences', () => {
+  const field = [
+    car(1, 1, { bestLap: 124.3, lastLap: 124.3 }),
+    car(2, 2, { bestLap: 124.8, lastLap: 124.8 }),
+    car(3, 3, { bestLap: 125.5, lastLap: 126 }),
+    car(4, 4, { carClass: 'LMGT3', bestLap: 140, lastLap: 141 }),
+    car(5, 5, { bestLap: null, lastLap: null }),
+  ]
+  const marks = lapMarks(field)
+  assert.deepEqual(marks.get(1), { last: 'purple', best: 'purple' })
+  assert.deepEqual(marks.get(2), { last: 'green', best: null })
+  assert.deepEqual(marks.get(3), { last: null, best: null })
+  assert.deepEqual(marks.get(4), { last: null, best: 'purple' }, 'purple within its own class')
+  assert.deepEqual(rowGaps(field, 0, 'Practice'), { gap: 'Leader', interval: '' })
+  assert.deepEqual(rowGaps(field, 2, 'Qualify'), { gap: '+1.200', interval: '+0.700' })
+  assert.deepEqual(rowGaps(field, 4, 'Practice'), { gap: '—', interval: '—' }, 'no lap yet')
+  assert.equal(rowGaps(field, 1, 'Race').gap, gapCell(field[1].gapToLeader, field[1].lapsToLeader, false), 'a race reads the road')
+})
+
+test('sector bests name who set them', () => {
+  const field = [car(1, 1, { lastSectors: [35.5, 54, null], bestSectors: [35.6, 53.6, null] }), car(2, 2, { lastSectors: [35.4, 53.9, null], bestSectors: [35.4, 53.9, null] })]
+  const [s1, s2, s3] = sectorBests(field)
+  assert.deepEqual(s1, { seconds: 35.4, driver: field[1].driver })
+  assert.deepEqual(s2, { seconds: 53.6, driver: field[0].driver })
+  assert.equal(s3, null)
+})
+
 test('the summary and the relative read the player’s car', () => {
   const field = [
     car(12, 1, { lapFraction: 0.30, bestLap: 124.3 }),
@@ -287,7 +314,9 @@ test('the summary and the relative read the player’s car', () => {
   const summary = timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field })
   assert.equal(summary.position, 'P3 · class P3')
   assert.equal(summary.timeLeft, '5:12:40')
-  assert.equal(summary.overallBest, '2:04.3 · #12')
+  assert.equal(summary.overallBest, `2:04.300 · ${field[0].driver}`)
+  assert.equal(summary.lastLap, '2:05.100')
+  assert.equal(timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field }, 'LMGT3').overallBest, '2:04.500 · Driver 46', 'the shown class only')
   assert.equal(summary.lap, `34 / ≈${Math.round(33 + 18760 / 125.1)}`)
   const rows = relativeRows(field, 2)
   assert.deepEqual(rows.map((row) => row.entry.id), [12, 41, 63, 17, 46])

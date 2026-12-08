@@ -283,6 +283,37 @@ public sealed record RaceFuelEstimate(
         return new RaceFuelEstimate(laps, lapTime, fuelPerLap, reserve, total, tankLiters, stints, energyPerLap);
     }
 
+    /// <summary>
+    /// The last lap of the stint the lap after <paramref name="lapsCompleted"/> falls in, with the
+    /// stints laid over the race's laps exactly as the pit wall's stint tile lays them
+    /// (<c>planStints</c> in <c>app/desktop/src/pitwall/fuel.ts</c>): the reserve rides in the last
+    /// stint, so when it costs a stop of its own the stint before ends early enough to leave that one
+    /// a lap. Null without the race's laps or stints, or past the race's last lap.
+    /// </summary>
+    public int? StintEndLap(int lapsCompleted)
+    {
+        if (this.Laps is not { } laps || laps <= 0 || this.Stints is not { } stints)
+        {
+            return null;
+        }
+
+        int count = Math.Min(stints.Liters.Count, laps);
+        long current = (long)lapsCompleted + 1;
+        long first = 1;
+        for (int number = 1; number <= count; number++)
+        {
+            long last = number == count ? laps : Math.Min(first + stints.LapsPerStint - 1, laps - (count - number));
+            if (first <= current && current <= last)
+            {
+                return (int)last;
+            }
+
+            first = last + 1;
+        }
+
+        return null;
+    }
+
     private static EstimateFigure? FromHistory(double? value, int laps) =>
         value is { } median ? new EstimateFigure(median, EstimateSource.History, laps) : null;
 

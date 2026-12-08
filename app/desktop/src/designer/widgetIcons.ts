@@ -106,6 +106,7 @@ const WIDGET_ICONS: Record<DashWidgetType, LucideIcon> = {
   arb_rear: ArrowDownToLine,
   lights: Lightbulb,
   fuel_target: Target,
+  stint_fuel_target: Target,
   position: Trophy,
   class_position: Layers,
   gap_ahead: ArrowUpFromLine,

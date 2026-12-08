@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Flag } from 'lucide-react'
 import { ClassTag } from '../../views/CarBadges'
-import type { FieldEntry } from '../pitWallData'
+import type { FieldEntry, SessionKind } from '../pitWallData'
 import { outCell } from '../raceControl'
-import { carName, carNumber, classLabel, classMark, classesOf, gapCell, inYellow, isOut, lapClock, placesGained, sectorMarks, timingRows, timingSummary, type SectorMark } from '../timing'
+import { carName, carNumber, classLabel, classMark, classesOf, inYellow, isOut, lapClock, lapMarks, placesGained, rowGaps, sectorBests, sectorMarks, timingRows, timingSummary, type LapMarks, type SectorMark } from '../timing'
 import { TyreChip } from '../../views/TyreMark'
 import { gridTemplate, outNoteAt, TIMING_COLUMN_SPECS, type OutNote, type TimingColumn } from '../timingColumns'
 import { TileFrame, type FrameProps, type TileData } from '../tileFrame'
@@ -34,6 +34,9 @@ function PitCell({ entry }: { entry: FieldEntry }) {
 type RowContext = {
   field: readonly FieldEntry[]
   marks: readonly [SectorMark, SectorMark, SectorMark]
+  laps: LapMarks
+  /** Gap and Int as the session reads them (timing.ts rowGaps). */
+  gaps: { gap: string; interval: string }
   out: boolean
   yellow: boolean
   outNote: OutNote | null
@@ -82,11 +85,11 @@ function Cell({ column, entry, row }: { column: TimingColumn; entry: FieldEntry;
         )
       }
       if (out) return note?.span === 2 ? null : <span />
-      if (column === 'gap') return <span className="r tabular">{gapCell(entry.gapToLeader, entry.lapsToLeader, entry.place === 1)}</span>
-      return <span className="r tabular muted">{entry.place === 1 ? '' : gapCell(entry.gapToNext, entry.lapsToNext, false)}</span>
+      if (column === 'gap') return <span className="r tabular">{row.gaps.gap}</span>
+      return <span className="r tabular muted">{row.gaps.interval}</span>
     }
     case 'last':
-      return <span className="r tabular">{out ? '—' : lapClock(entry.lastLap)}</span>
+      return <span className={`r tabular pw-sec ${out ? '' : (row.laps.last ?? '')}`}>{out ? '—' : lapClock(entry.lastLap, 3)}</span>
     case 'lastSectors':
       return entry.lastSectors.map((time, index) => (
         <span key={index} className={`r tabular pw-sec ${out ? '' : (row.marks[index] ?? '')}`}>
@@ -94,7 +97,7 @@ function Cell({ column, entry, row }: { column: TimingColumn; entry: FieldEntry;
         </span>
       ))
     case 'best':
-      return <span className="r tabular muted">{lapClock(entry.bestLap)}</span>
+      return <span className={`r tabular pw-sec ${row.laps.best ?? 'muted'}`}>{lapClock(entry.bestLap, 3)}</span>
     case 'pit':
       return (
         <span className="c">
@@ -120,10 +123,14 @@ function Cell({ column, entry, row }: { column: TimingColumn; entry: FieldEntry;
   }
 }
 
+/** The session as the tile's title names it. */
+const sessionName = (kind: SessionKind): string => (kind === 'Qualify' ? 'Qualifying' : kind === 'Unknown' ? 'Session' : kind)
+
 /**
- * The field: a summary strip (lap, position, time left, last, best, overall best), then every car
- * in the tile's own `columns` (timingColumns.ts): gaps, last lap and its sectors (purple the class
- * best, green its own best) and so on. A car shown blue gets a blue edge and a flag by its name,
+ * The field: the session in the title, a summary strip (lap, position, time left, last, best, the
+ * best lap of the cars shown and whose), the best of each sector and who set it, then every car in
+ * the tile's own `columns` (timingColumns.ts): gaps (best-lap differences outside a race), last lap
+ * and best lap and the sectors (purple the class best, green its own best) and so on. A car shown blue gets a blue edge and a flag by its name,
  * one in a sector under a yellow a yellow edge and flag, one stopped on track a tag, penalties to
  * serve a red count, and a car out of the race stays in its place dimmed, saying so where its gap
  * was. The header filters by class.
@@ -149,14 +156,16 @@ export function TimingTile({ data, frame, columns }: { data: TileData; frame: Fr
       <TileFrame frame={frame} title="Timing" />
     )
   }
-  const summary = timingSummary(wall)
+  const summary = timingSummary(wall, shownClass)
   const marks = sectorMarks(wall.field)
+  const laps = lapMarks(wall.field)
   const rows = timingRows(wall.field, shownClass)
+  const bests = sectorBests(rows)
   const template = gridTemplate(columns)
   const outNote = outNoteAt(columns)
   const penaltyColumn = columns.includes('penalties')
   return (
-    <TileFrame frame={frame} title="Timing" extra={filter} bodyClass="pw-flush pw-timing">
+    <TileFrame frame={frame} title={`Timing · ${sessionName(wall.session.sessionType)}`} extra={filter} bodyClass="pw-flush pw-timing">
       <div className="pw-summary">
         {(
           [
@@ -174,6 +183,15 @@ export function TimingTile({ data, frame, columns }: { data: TileData; frame: Fr
           </div>
         ))}
       </div>
+      <div className="pw-sector-bests" aria-label="Best sectors">
+        {bests.map((best, index) => (
+          <div key={index}>
+            <span className="muted">Best S{index + 1}</span>
+            <b className="tabular pw-sec purple">{best ? best.seconds.toFixed(3) : '—'}</b>
+            <span className="pw-ellipsis">{best?.driver ?? ''}</span>
+          </div>
+        ))}
+      </div>
       <div className="pw-table" role="table" aria-label="Timing">
         <div className="pw-trow head" role="row" style={{ gridTemplateColumns: template }}>
           {columns.flatMap((column) =>
@@ -184,11 +202,11 @@ export function TimingTile({ data, frame, columns }: { data: TileData; frame: Fr
             )),
           )}
         </div>
-        {rows.map((entry) => {
+        {rows.map((entry, index) => {
           const out = isOut(entry)
           const yellow = inYellow(entry, wall.session.yellowSectors)
           const rowClass = ['pw-trow', entry.isPlayer && 'you', yellow ? 'yellow' : entry.blueFlag && !out && 'blue', out && 'out'].filter(Boolean).join(' ')
-          const row: RowContext = { field: wall.field, marks: marks.get(entry.id) ?? [null, null, null], out, yellow, outNote, penaltyColumn }
+          const row: RowContext = { field: wall.field, marks: marks.get(entry.id) ?? [null, null, null], laps: laps.get(entry.id) ?? { last: null, best: null }, gaps: rowGaps(rows, index, wall.session.sessionType), out, yellow, outNote, penaltyColumn }
           return (
             <div key={entry.id} role="row" className={rowClass} style={{ gridTemplateColumns: template }}>
               {columns.map((column) => (
