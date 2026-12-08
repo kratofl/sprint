@@ -651,11 +651,11 @@
   opacity: 0.7;
 }
 
-/* Picked: full strength, ringed in the class colour. A class without a colour (IC) shows it by
-   strength alone, like the dimmed ones beside it, rather than a white ring that reads as focus. */
+/* Picked: full strength, ringed in the class colour; a class without a colour (IC) in grey rather
+   than white, which would read as focus. */
 .chip.class-tag.planner-badge.selected {
   opacity: 1;
-  outline: 2px solid var(--tag, transparent);
+  outline: 2px solid var(--tag, var(--label-secondary));
   outline-offset: 2px;
 }
 
@@ -702,6 +702,8 @@
 
 .planner-tile-name {
   font-weight: 600;
+  /* Tight on the model line below it: the two read as one car. */
+  line-height: 16px;
 }
 
 .planner-tile-laps {

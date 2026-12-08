@@ -18,6 +18,7 @@ import {
   planLapStats,
   positiveOrNull,
   practiceSummary,
+  carForClass,
   carsInClass,
   circuitTiles,
   classGroups,
@@ -268,6 +269,15 @@ test('the class badges are the classes the cars are in, fastest first, with ELMS
   assert.deepEqual(classGroups(cars), ['HYP', 'LMP2', 'LMGT3'])
   assert.deepEqual(carsInClass(cars, 'LMP2').map((entry) => entry.name), ['LMP2 ELMS', 'Unknown car'])
   assert.equal(carsInClass(cars, null).length, 4)
+})
+
+test('picking a class keeps a car it shows, else picks its own first car', () => {
+  const cars = [car('Hypercar Porsche', 'HYP', 40), car('Unknown car', null), car('LMP2 ELMS', 'LMP2 ELMS'), car('Innovative Chevrolet', 'IC')]
+
+  assert.equal(carForClass(cars, 'IC', 'Hypercar Porsche'), 'Innovative Chevrolet')
+  assert.equal(carForClass(cars, 'LMP2', 'Hypercar Porsche'), 'LMP2 ELMS')
+  assert.equal(carForClass(cars, 'HYP', 'Hypercar Porsche'), 'Hypercar Porsche')
+  assert.equal(carForClass(cars, 'GTE', 'Hypercar Porsche'), 'Unknown car')
 })
 
 const track = (name: string, circuitId: string, layout: string, laps: number): PlanPickerTrack => ({ track: name, circuitId, circuit: circuitId, layout, country: null, laps })
