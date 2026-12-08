@@ -226,7 +226,7 @@
       field,
       car: {
         tyres: [tyre('FrontLeft', [92, 88, 84], 95, 610, 82, 171), tyre('FrontRight', [99, 95, 90], 101, 640, 76, 173),
-          tyre('RearLeft', [88, 85, 82], 90, 480, 85, 170), tyre('RearRight', [89, 87, 84], 91, 495, 83, 171)],
+          tyre('RearLeft', [68, 80, 82], 86, 480, 85, 170), tyre('RearRight', [89, 87, 84], 91, 495, 83, 171)],
         fuelLiters: 38.6, fuelPerLapLiters: 3.51, fuelCapacityLiters: 90, virtualEnergy: 0.42, virtualEnergyPerLap: 0.039, battery: 0.63,
         damage: { dents: [1, 2, 1, 0, 0, 0, 1, 0], lastImpact: { sessionTime: 7900, magnitude: 14, lap: 29 }, overheating: false, detachedParts: false },
       },

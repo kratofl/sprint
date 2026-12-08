@@ -89,7 +89,7 @@ export function TyreDrawing({ tyre }: { tyre: TyreCorner }) {
   )
 }
 
-/** The four tyres round the car, and the colour key. */
+/** The four tyres as they sit on the car, and the colour key. */
 export function TyresTile({ data, frame }: { data: TileData; frame: FrameProps }) {
   const wall = data.pitWall
   const tyres = wall?.car.tyres ?? []
@@ -102,9 +102,6 @@ export function TyresTile({ data, frame }: { data: TileData; frame: FrameProps }
         <>
           <div className="pw-tyres">
             <TyreDrawing tyre={tyres[0]} />
-            <div className="pw-tyres-car">
-              <SchematicCar label="The car" />
-            </div>
             <TyreDrawing tyre={tyres[1]} />
             <TyreDrawing tyre={tyres[2]} />
             <TyreDrawing tyre={tyres[3]} />

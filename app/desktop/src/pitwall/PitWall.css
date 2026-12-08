@@ -465,8 +465,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -517,8 +517,8 @@
 }
 
 .pw-summary b {
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -949,23 +949,27 @@
 .pw-meters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
 }
 
+/* Values side by side, split by hairlines rather than boxed. */
 .pw-meter {
   display: flex;
   flex-direction: column;
-  padding: 6px 10px;
-  border-radius: var(--radius-control);
-  background: var(--control-fill);
-  font-size: 12px;
+  padding: 0 12px;
+  border-left: 1px solid var(--divider);
+  font-size: 11px;
   line-height: 16px;
 }
 
+.pw-meter:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
 .pw-meter b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 20px;
 }
 
 .pw-meter .meter {
@@ -1050,13 +1054,13 @@
 .pw-target-last {
   display: flex;
   flex-direction: column;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .pw-big {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 30px;
+  line-height: 26px;
 }
 
 .pw-target-secs {
@@ -1067,9 +1071,9 @@
 
 .pw-target-secs b,
 .pw-target-last b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 20px;
 }
 
 .good {
@@ -1090,39 +1094,12 @@
 .pw-tyres {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 320px));
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 8px;
+  justify-content: center;
+  gap: 0 32px;
   align-items: center;
   min-height: 0;
-}
-
-.pw-tyres-car {
-  display: grid;
-  grid-column: 2;
-  grid-row: 1 / 3;
-  place-items: center;
-  height: 100%;
-  min-height: 0;
-}
-
-.pw-tyres-car svg {
-  max-height: 100%;
-}
-
-.pw-tyres > .pw-corner:nth-child(3) {
-  grid-column: 3;
-  grid-row: 1;
-}
-
-.pw-tyres > .pw-corner:nth-child(4) {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.pw-tyres > .pw-corner:nth-child(5) {
-  grid-column: 3;
-  grid-row: 2;
 }
 
 .pw-corner {
@@ -1157,10 +1134,13 @@
   background: var(--heat-cold);
 }
 
-.pw-band.ok,
 .pw-key.ok {
-  fill: var(--heat-good);
   background: var(--heat-good);
+}
+
+/* In the window a tread band is quiet: colour is kept for a tyre off it. */
+.pw-band.ok {
+  fill: var(--control-fill);
 }
 
 .pw-band.warm,
@@ -1198,7 +1178,7 @@
 .pw-t-core.hot { stroke: var(--heat-hot); }
 
 .pw-t-brake.cold { fill: var(--heat-cold); }
-.pw-t-brake.ok { fill: var(--heat-good); }
+.pw-t-brake.ok { fill: var(--label-tertiary); }
 .pw-t-brake.warm { fill: var(--heat-warm); }
 .pw-t-brake.hot { fill: var(--heat-hot); }
 
@@ -1212,7 +1192,7 @@
 .pw-t-val {
   fill: var(--label);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-anchor: middle;
 }
@@ -1317,8 +1297,8 @@
   stroke: var(--red-500);
 }
 
-/* A wheel by the tread it has left, on the Colours setting's wear marks. */
-.pw-wear.ok { fill: var(--heat-good); }
+/* A wheel by the tread it has left, on the Colours setting's wear marks: quiet with tread to spare. */
+.pw-wear.ok { fill: var(--control-fill); }
 .pw-wear.warm { fill: var(--heat-warm); }
 .pw-wear.hot { fill: var(--heat-hot); }
 
