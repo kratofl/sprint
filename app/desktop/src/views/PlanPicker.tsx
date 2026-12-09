@@ -3,7 +3,7 @@ import { Check, History } from 'lucide-react'
 import type { PlanPicker as Picker, PlanPickerTrack } from '../bridge'
 import { classTone } from '../carMarks'
 import { Flag, MakerLogo } from './CarBadges'
-import { carsInClass, circuitTiles, classGroup, classGroups } from './SessionPlannerDomain'
+import { carForClass, carsInClass, circuitTiles, classGroup, classGroups } from './SessionPlannerDomain'
 
 /** How many circuits show before "N more tracks": driven ones come first. */
 const VISIBLE_CIRCUITS = 8
@@ -22,7 +22,7 @@ const mostDriven = (layouts: readonly PlanPickerTrack[]): PlanPickerTrack => lay
 /**
  * The New plan dialog's car and track picker, as tiles rather than long lists (the driver's call,
  * 2026-12-05): the last pairings as one click each, the classes as their own badges (the picked one
- * ringed in its colour), the class's cars as tiles with the maker's logo, and the circuits as tiles
+ * ringed in its colour; picking one moves the car into it), the class's cars as tiles with the maker's logo, and the circuits as tiles
  * with their flag, the driven ones first with the driver's laps; a circuit with several layouts asks
  * which after it is picked. A picked tile is lighter, edged and checked, never orange.
  */
@@ -83,7 +83,11 @@ export function PlanPicker({ picker, car, track, onPick }: { picker: Picker; car
                 role="radio"
                 aria-checked={tag === group}
                 className={`chip class-tag planner-badge ${classTone(tag)}${tag === group ? ' selected' : ''}`}
-                onClick={() => setGroup(tag)}
+                onClick={() => {
+                  setGroup(tag)
+                  const next = carForClass(picker.cars, tag, car)
+                  if (next !== null && next !== car) onPick({ car: next })
+                }}
               >
                 {tag}
               </button>

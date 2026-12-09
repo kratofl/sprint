@@ -651,9 +651,11 @@
   opacity: 0.7;
 }
 
+/* Picked: full strength, ringed in the chip's own fill: the class colour, or the neutral chip's
+   (IC, a class without a colour). */
 .chip.class-tag.planner-badge.selected {
   opacity: 1;
-  outline: 2px solid var(--tag, var(--label));
+  outline: 2px solid var(--tag, var(--subtle-selected));
   outline-offset: 2px;
 }
 
@@ -700,6 +702,8 @@
 
 .planner-tile-name {
   font-weight: 600;
+  /* Tight on the model line below it: the two read as one car. */
+  line-height: 16px;
 }
 
 .planner-tile-laps {

@@ -71,6 +71,12 @@ public static class GameTrackCatalog
         [
             new("Grand Prix", ["Autodromo Enzo e Dino Ferrari", "Imola"]),
         ]),
+        new("indianapolis", "Indianapolis Motor Speedway", "Indianapolis", "US",
+        [
+            // The game's own name is unconfirmed until a session there logs it, named like Daytona's
+            // road course for now; "Indianapolis Road Course" is the setup folder.
+            new("Road Course", ["Indianapolis Motor Speedway Road Course", "Indianapolis Motor Speedway", "Indianapolis Road Course", "Indianapolis"]),
+        ]),
         new("interlagos", "Autódromo José Carlos Pace", "Interlagos", "BR",
         [
             new("Grand Prix", ["Autódromo José Carlos Pace", "Interlagos"]),
@@ -118,6 +124,12 @@ public static class GameTrackCatalog
         [
             new("Grand Prix", ["Circuit de Spa-Francorchamps", "Spa-Francorchamps", "Spa"]),
             new("Endurance", ["Circuit de Spa-Francorchamps Endurance", "Spa-Francorchamps Endurance"]),
+        ]),
+        new("watkins-glen", "Watkins Glen International", "Watkins Glen", "US",
+        [
+            new("Grand Prix", ["Watkins Glen International", "Watkins Glen"]),
+            // The short layout's own name is unconfirmed; "Watkinsglen Short" is its setup folder.
+            new("Short", ["Watkins Glen International Short", "Watkins Glen Short", "Watkinsglen Short"]),
         ]),
     ];
 

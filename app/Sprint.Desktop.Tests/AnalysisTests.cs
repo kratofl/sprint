@@ -171,6 +171,9 @@ public sealed class AnalysisTests
     [Theory]
     [InlineData("Daytonarc", "daytona", "Road Course")]
     [InlineData("Long Beach", "long-beach", "Street Circuit")]
+    [InlineData("Watkins Glen International", "watkins-glen", "Grand Prix")]
+    [InlineData("Watkinsglen Short", "watkins-glen", "Short")]
+    [InlineData("Indianapolis Road Course", "indianapolis", "Road Course")]
     public void TheSetupFoldersOfTheAmericanCircuitsAreKnown(string folder, string circuitId, string layout)
     {
         Assert.Equal(circuitId, GameTrackCatalog.CircuitId(Lmu, folder));

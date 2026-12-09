@@ -542,6 +542,17 @@ const CLASS_ORDER: readonly string[] = ['HYP', 'LMP2', 'LMP3', 'LMGT3', 'GTE']
 export const carsInClass = (cars: readonly PlanPickerCar[], group: string | null): PlanPickerCar[] =>
   cars.filter((car) => group === null || classGroup(car.marks.classTag) === group || car.marks.classTag === null || car.marks.classTag === 'Other')
 
+/**
+ * The car picked once a class is: the current one while the class still shows it, else the class's
+ * own first car (driven first), so the plan never stays on a car the tiles no longer show. Null
+ * when the class has no car.
+ */
+export function carForClass(cars: readonly PlanPickerCar[], group: string | null, current: string): string | null {
+  const shown = carsInClass(cars, group)
+  if (shown.some((car) => car.name === current)) return current
+  return (shown.find((car) => classGroup(car.marks.classTag) === group) ?? shown[0])?.name ?? null
+}
+
 /** One circuit tile: the circuit, its layouts (picked after it when there are several) and the laps on all of them. */
 export type CircuitTile = { circuitId: string; circuit: string; country: string | null; laps: number; layouts: PlanPickerTrack[] }
 
