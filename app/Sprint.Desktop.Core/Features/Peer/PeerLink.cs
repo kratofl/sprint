@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using Sprint.Contracts;
 using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Features.Diagnostics;
+using Sprint.Desktop.Features.Live;
 using Sprint.Desktop.Features.PitWall;
 using Sprint.Desktop.Features.SessionPlanning;
 using Sprint.Desktop.Features.Sharing;
@@ -192,6 +193,12 @@ public static class PeerLinkRules
     /// <summary>How often the driver sends the pit wall board (session, field and car).</summary>
     public static readonly TimeSpan Board = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// How often, at most, the driver sends what moves between boards (<see cref="PitWallMoves"/>): every
+    /// telemetry frame, about 30 a second. A little under the frame spacing, so a late step does not skip one.
+    /// </summary>
+    public static readonly TimeSpan Moves = TimeSpan.FromMilliseconds(25);
+
     /// <summary>How often the driver sends the cars around it.</summary>
     public static readonly TimeSpan Radar = TimeSpan.FromMilliseconds(100);
 
@@ -304,6 +311,10 @@ public sealed class PeerLink(
     // Written by the telemetry loop, read by the worker.
     private volatile LiveTarget? _target;
     private volatile TelemetryFrame? _frame;
+
+    /// <summary>Follows every frame, so no lockup falls between two boards; the worker reads <see cref="_flatSpots"/>.</summary>
+    private readonly FlatSpotTracker _flatSpotTracker = new();
+    private volatile IReadOnlyList<FlatSpot> _flatSpots = [];
     private long _lastFrameTicks;
 
     // Written by a command, read by the worker.
@@ -428,6 +439,9 @@ public sealed class PeerLink(
         this.Wake();
     }
 
+    /// <summary>Engineer: what moved since the newest board; empty without a link or fresh moves.</summary>
+    public PitWallMoves Moves() => this._pitWall?.Moves(DateTimeOffset.UtcNow) ?? PitWallMoves.Empty;
+
     /// <summary>Engineer: one lap's traces for the pit wall; empty when there is no such lap or no link.</summary>
     public PitWallTrace Trace(PitWallTraceLap lap) => this._pitWall?.Trace(lap) ?? PitWallTrace.Empty;
 
@@ -441,10 +455,14 @@ public sealed class PeerLink(
             this._target = target;
     }
 
-    /// <summary>A new telemetry frame. Cheap: notes the time and, while sharing, keeps a sample at up to 33 Hz and wakes the worker to send it.</summary>
+    /// <summary>
+    /// A new telemetry frame. Cheap: notes the time, follows the tyres' flat spots and, while sharing,
+    /// keeps a sample at up to 33 Hz and wakes the worker to send it.
+    /// </summary>
     public void Observe(TelemetryFrame frame)
     {
         this._frame = frame;
+        this._flatSpots = this._flatSpotTracker.Update(frame);
         Interlocked.Exchange(ref this._lastFrameTicks, frame.Timestamp.UtcTicks);
         if (!this._sharing || this._target is null || !this._gate.Admit(frame.Timestamp))
             return;
@@ -860,7 +878,7 @@ public sealed class PeerLink(
     }
 
     /// <summary>
-    /// Driver: the pit wall's share of the stream. Board and radar only while frames arrive; the
+    /// Driver: the pit wall's share of the stream. Board, moves and radar only while frames arrive; the
     /// plan and target whenever they change and again every few seconds, so parts lost on the way
     /// are filled in and an engineer who joined late catches up. Not sharing sends null instead.
     /// </summary>
@@ -872,7 +890,14 @@ public sealed class PeerLink(
             if (now - link.LastBoard >= PeerLinkRules.Board)
             {
                 link.LastBoard = now;
-                this.SendBlob(link, "board", link.NextVersion(now), JsonSerializer.SerializeToUtf8Bytes(link.Board.Build(frame), PitWallWire.Json), remote);
+                this.SendBlob(link, "board", link.NextVersion(now), JsonSerializer.SerializeToUtf8Bytes(link.Board.Build(frame, this._flatSpots), PitWallWire.Json), remote);
+            }
+
+            if (now - link.LastMoves >= PeerLinkRules.Moves && frame.Timestamp != link.MovesFrame)
+            {
+                link.LastMoves = now;
+                link.MovesFrame = frame.Timestamp;
+                this.SendBlob(link, "moves", link.NextVersion(now), JsonSerializer.SerializeToUtf8Bytes(link.Mover.Build(frame, this._flatSpots), PitWallWire.Json), remote);
             }
 
             if (now - link.LastRadar >= PeerLinkRules.Radar)
@@ -951,6 +976,9 @@ public sealed class PeerLink(
             {
                 case "board" when PitWallWire.ReadBoard(payload) is { } board:
                     wall.Board(board, now);
+                    break;
+                case "moves" when PitWallWire.ReadMoves(payload) is { } moves:
+                    wall.Moves(moves, now);
                     break;
                 case "plan":
                     using (JsonDocument plan = JsonDocument.Parse(payload))
@@ -1139,6 +1167,9 @@ public sealed class PeerLink(
         /// <summary>Driver: builds the boards, remembering start places and the impact lap.</summary>
         public PitWallBoardBuilder Board { get; } = new();
 
+        /// <summary>Driver: builds the moves, carrying the other cars between scores.</summary>
+        public PitWallMover Mover { get; } = new();
+
         /// <summary>Driver: what the planner offered at the last look.</summary>
         public PitWallShare? Offer { get; set; }
 
@@ -1150,6 +1181,11 @@ public sealed class PeerLink(
         public DateTimeOffset LastBoard { get; set; } = DateTimeOffset.MinValue;
 
         public DateTimeOffset LastRadar { get; set; } = DateTimeOffset.MinValue;
+
+        public DateTimeOffset LastMoves { get; set; } = DateTimeOffset.MinValue;
+
+        /// <summary>Driver: the timestamp of the frame the last moves came from, so one frame goes out once.</summary>
+        public DateTimeOffset MovesFrame { get; set; } = DateTimeOffset.MinValue;
 
         /// <summary>Driver: the plan payload last sent ("null" while not sharing), its version and when.</summary>
         public string PlanJson { get; set; } = "";

@@ -273,7 +273,7 @@ internal sealed record LmuScoringInfo
 
     /// <summary>
     /// mSectorFlag: 1 while a local yellow is out in that sector; green sectors read other values above 0 (-1 reads as
-    /// invalid). Read in mSector's order (index 0 is sector 3); the header itself is unsure of that order.
+    /// invalid). Sector 1, 2, 3 in order, unlike mSector; the header itself is unsure, a live yellow settled it.
     /// </summary>
     public IReadOnlyList<sbyte> SectorFlags { get; init; } = [0, 0, 0];
     public bool InRealtime { get; init; }

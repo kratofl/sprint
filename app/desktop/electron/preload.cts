@@ -72,6 +72,8 @@ contextBridge.exposeInMainWorld('sprint', {
   setDebugOnTop: (onTop: boolean): void => ipcRenderer.send('sprint:debug-on-top', onTop),
   /** A lap of the linked driver's for the pit wall's traces: current, last, best or target. */
   pitWallTrace: (lap: string): Promise<unknown> => ipcRenderer.invoke('sprint:pitwall-trace', lap),
+  /** What moved since the newest pit wall board: every car's place and our tyres. */
+  pitWallMoves: (): Promise<unknown> => ipcRenderer.invoke('sprint:pitwall-moves'),
   /** A training HUD window's feed (electron/hud.ts): its own part of each frame. */
   subscribeHud: (listener: (message: unknown) => void): (() => void) => {
     const onMessage = (_event: Electron.IpcRendererEvent, message: unknown): void => listener(message)

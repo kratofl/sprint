@@ -3,7 +3,7 @@ import { DashColoursContext } from '@sprint/dashboard'
 import type { LinkSample } from '../../bridge'
 import type { CarDamage, PitWall, TyreCorner, TyrePosition } from '../pitWallData'
 import { brakeHeat, tyreHeat, wearHeat } from '../../colours'
-import { damageRows, dentOf, pressureRange, PRESSURE_TARGET, ticksIn, worstZone } from '../carDomain'
+import { damageRows, dentOf, flatSpotLevel, pressureRange, PRESSURE_TARGET, ticksIn, worstZone, type FlatSpotLevel } from '../carDomain'
 import { carAlongside } from '../stack'
 import { carNumber, playerOf } from '../timing'
 import { TileEmpty, TileFrame, type FrameProps, type TileData } from '../tileFrame'
@@ -89,7 +89,26 @@ export function TyreDrawing({ tyre }: { tyre: TyreCorner }) {
   )
 }
 
-/** The four tyres as they sit on the car, and the colour key. */
+const FLAT_SPOT_NAME: Record<FlatSpotLevel, string> = { none: 'None', light: 'Light', medium: 'Medium', heavy: 'Heavy' }
+const FLAT_SPOT_STEPS: Record<FlatSpotLevel, number> = { none: 0, light: 1, medium: 2, heavy: 3 }
+
+/** A tyre's flat spot in three steps under its drawing, like the dash's segmented bars. */
+function FlatSpotMeter({ position, level }: { position: TyrePosition; level: FlatSpotLevel }) {
+  const steps = FLAT_SPOT_STEPS[level]
+  return (
+    <div className="pw-flat">
+      <span className="pw-flat-label">Flat spot</span>
+      <span className={`pw-flat-meter ${level}`} role="meter" aria-valuemin={0} aria-valuemax={3} aria-valuenow={steps} aria-valuetext={FLAT_SPOT_NAME[level]} aria-label={`${CORNER_NAME[position]} flat spot`}>
+        {[1, 2, 3].map((step) => (
+          <i key={step} className={step <= steps ? 'on' : undefined} />
+        ))}
+      </span>
+      <span className={level === 'none' ? 'muted' : 'pw-flat-name'}>{FLAT_SPOT_NAME[level]}</span>
+    </div>
+  )
+}
+
+/** The four tyres as they sit on the car, each with its flat spot, and the colour key. */
 export function TyresTile({ data, frame }: { data: TileData; frame: FrameProps }) {
   const wall = data.pitWall
   const tyres = wall?.car.tyres ?? []
@@ -101,10 +120,12 @@ export function TyresTile({ data, frame }: { data: TileData; frame: FrameProps }
       ) : (
         <>
           <div className="pw-tyres">
-            <TyreDrawing tyre={tyres[0]} />
-            <TyreDrawing tyre={tyres[1]} />
-            <TyreDrawing tyre={tyres[2]} />
-            <TyreDrawing tyre={tyres[3]} />
+            {tyres.map((tyre) => (
+              <div key={tyre.position} className="pw-tyre-cell">
+                <TyreDrawing tyre={tyre} />
+                {tyre.flatSpot !== null && <FlatSpotMeter position={tyre.position} level={flatSpotLevel(tyre.flatSpot)} />}
+              </div>
+            ))}
           </div>
           <div className="pw-legend">
             <span>

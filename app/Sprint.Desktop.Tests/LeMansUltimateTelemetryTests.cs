@@ -1425,11 +1425,11 @@ public sealed class LeMansUltimateTelemetryTests
         WriteVehicle(buffer, 0, id: 7, driver: "A. Leader", car: "Toyota #7", carClass: "Hyper", place: 1);
         WriteVehicle(buffer, 1, id: 3, driver: "E. Varga", car: "Oreca #63", carClass: "LMP2", place: 2);
         WriteBool(buffer, LmuBinary.VehicleScoringBase + LmuBinary.VehicleScoringSize + 196, true);
-        // mGamePhase@108 (6 = full course yellow), mSectorFlag[3]@110 in mSector's order: index 0 is sector 3.
+        // mGamePhase@108 (6 = full course yellow), mSectorFlag[3]@110, sector 1 first.
         // 1 is a yellow; a green sector reads above it (11 here).
         buffer[LmuBinary.ScoringStart + 108] = 6;
-        buffer[LmuBinary.ScoringStart + 110] = 1;
-        buffer[LmuBinary.ScoringStart + 111] = 11;
+        buffer[LmuBinary.ScoringStart + 110] = 11;
+        buffer[LmuBinary.ScoringStart + 111] = 1;
         buffer[LmuBinary.ScoringStart + 112] = 1;
         // The leader: mNumPenalties@194 and mFlag@504 (6 = blue).
         BitConverter.TryWriteBytes(buffer.AsSpan(LmuBinary.VehicleScoringBase + 194, sizeof(short)), (short)2);

@@ -174,6 +174,9 @@ export class NativeHost {
     return this.json(`/api/pitwall/trace?lap=${lap}`)
   }
 
+  /** What moved since the newest pit wall board: every car's place and our tyres, 30 times a second. */
+  async pitWallMoves(): Promise<unknown> { return this.json('/api/pitwall/moves') }
+
   /** `GET /api/debug`, the dev debug window's snapshot; a Debug host only (a Release one answers 404). */
   async debug(): Promise<unknown> { return this.json('/api/debug', undefined, 2000) }
 

@@ -6,8 +6,8 @@ import type { HudMessage } from './hud/hudModel'
 import { parseUpdateStatus } from './shell/updates'
 import { parseSetupDriven, parseSetupLibrary, parseSetupSheet } from './views/SetupsDomain'
 import type { SetupDriven, SetupLibrary, SetupSheet } from './views/SetupsDomain'
-import { EMPTY_TRACE, parsePitWall, parsePitWallLayout, parsePitWallTrace } from './pitwall/pitWallData'
-import type { PitWall, PitWallLayout, PitWallTrace, TraceLap } from './pitwall/pitWallData'
+import { EMPTY_MOVES, EMPTY_TRACE, parsePitWall, parsePitWallLayout, parsePitWallMoves, parsePitWallTrace } from './pitwall/pitWallData'
+import type { PitWall, PitWallLayout, PitWallMoves, PitWallTrace, TraceLap } from './pitwall/pitWallData'
 import { parseRaceFuelEstimate } from './views/SessionPlannerDomain'
 
 export type AppView = 'Home' | 'SessionPlanner' | 'OnTrack' | 'Analysis' | 'Dashes' | 'Devices' | 'Setups' | 'RaceEngineer' | 'Settings' | 'Help'
@@ -534,6 +534,8 @@ export type SprintBridge = {
   openPitWall(target?: { kind: 'page' | 'tile'; id: string }): Promise<void>
   /** A lap of the linked driver's, for the pit wall's traces; an empty trace when there is none. */
   pitWallTrace(lap: TraceLap): Promise<PitWallTrace>
+  /** What moved since the newest board (`withMoves`); nothing moved without a link or a driver build that sends it. */
+  pitWallMoves(): Promise<PitWallMoves>
   /** Dev runs only: opens the debug window, or brings it forward (electron/debugWindow.ts). */
   openDebugWindow(): Promise<void>
   /**
@@ -594,6 +596,7 @@ type RawBridge = {
   /** Both absent in an older preview stub. */
   openPitWall?(target?: { kind: 'page' | 'tile'; id: string }): Promise<unknown>
   pitWallTrace?(lap: string): Promise<unknown>
+  pitWallMoves?(): Promise<unknown>
   /**
    * The preload always exposes all three; a packaged build's main process handles none of them, so they
    * are only called from dev-only code. Absent in the preview harness's stub before the debug window.
@@ -1286,6 +1289,7 @@ export const bridge: SprintBridge = raw
       subscribeOpenDashSettings: (listener) => (raw.subscribeOpenDashSettings ? raw.subscribeOpenDashSettings(listener) : () => undefined),
       openPitWall: async (target) => { await raw.openPitWall?.(target) },
       pitWallTrace: async (lap) => (raw.pitWallTrace ? parsePitWallTrace(await raw.pitWallTrace(lap).catch(() => null)) : EMPTY_TRACE),
+      pitWallMoves: async () => (raw.pitWallMoves ? parsePitWallMoves(await raw.pitWallMoves().catch(() => null)) : EMPTY_MOVES),
       openDebugWindow: async () => { await raw.openDebugWindow?.() },
       subscribeDebug: (listener) => (raw.subscribeDebug ? raw.subscribeDebug(listener) : () => undefined),
       setDebugOnTop: (onTop) => raw.setDebugOnTop?.(onTop),
@@ -1335,6 +1339,7 @@ export const bridge: SprintBridge = raw
       subscribeOpenDashSettings: () => () => undefined,
       openPitWall: async () => undefined,
       pitWallTrace: async () => EMPTY_TRACE,
+      pitWallMoves: async () => EMPTY_MOVES,
       openDebugWindow: async () => undefined,
       subscribeDebug: () => () => undefined,
       setDebugOnTop: () => undefined,

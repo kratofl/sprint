@@ -7,7 +7,7 @@ import { bridge, type LiveLink, type SprintCommand, type SprintState } from '../
 import { ConfirmDialog } from '../shell/ContentDialog'
 import { addPage, deletePage, duplicatePage, findTile, movePage, nextPageName, renamePage, setDetached, shownPage, withLiveWindows } from './layoutOps'
 import { emptyHistory, record, redo, undo, type History } from './history'
-import type { PitWallLayout } from './pitWallData'
+import { withMoves, type PitWallLayout, type PitWallMoves } from './pitWallData'
 import type { PitWallRoute } from './route'
 import type { TileData, WallActions } from './tileFrame'
 import { KIND_LABEL } from './tileFrame'
@@ -15,6 +15,7 @@ import { OwnWindowBar, PitWallBar, PitWallStatus, RenameDialog, type PageAction 
 import { PitWallGrid } from './PitWallGrid'
 import { PitWallSlot } from './PitWallSlot'
 import { SessionStrip } from './tiles/RaceTiles'
+import { useMoves } from './useMoves'
 import { waiting } from './waiting'
 import './PitWall.css'
 // The class colours the wall's bars and dots wear (classMark).
@@ -27,10 +28,17 @@ const SAVED_MS = 2000
 
 const newId = (): string => crypto.randomUUID()
 
-/** The board, the newest sample, the link's health and the radio, for the tiles; empty unless this PC is the linked engineer. */
-const tileData = (link: LiveLink, actions: WallActions): TileData =>
+/** Whether this PC is the linked engineer, the only side with a pit wall to show. */
+const isEngineer = (link: LiveLink): link is Extract<LiveLink, { phase: 'Connected' | 'Interrupted' }> =>
   (link.phase === 'Connected' || link.phase === 'Interrupted') && link.role === 'Engineer'
-    ? { pitWall: link.pitWall, latest: link.latest, health: link.health, radio: link.radio?.side === 'Engineer' ? link.radio : null, actions }
+
+/**
+ * The board with the newest moves laid over it, the newest sample, the link's health and the radio,
+ * for the tiles; empty unless this PC is the linked engineer.
+ */
+const tileData = (link: LiveLink, moves: PitWallMoves, actions: WallActions): TileData =>
+  isEngineer(link)
+    ? { pitWall: link.pitWall && withMoves(link.pitWall, moves), latest: link.latest, health: link.health, radio: link.radio?.side === 'Engineer' ? link.radio : null, actions }
     : { pitWall: null, latest: null, health: null, radio: null, actions }
 
 const send = async (command: SprintCommand): Promise<void> => {
@@ -139,9 +147,12 @@ export function PitWallRoot({ route }: { route: PitWallRoute }) {
     document.title = name ? `Pit wall · ${name}` : 'Pit wall'
   }, [layout, route])
 
+  // The map and the tyres move between the state polls.
+  const moves = useMoves(sprint !== null && isEngineer(sprint.link))
+
   if (!sprint || !layout) return <div className="pw-root" />
   // Windows a tile opens or puts back save at once, from any window, like a page's ↗.
-  const data = tileData(sprint.link, { send, layout, place: (target, out) => void change((latestLayout) => setDetached(latestLayout, target, out)) })
+  const data = tileData(sprint.link, moves, { send, layout, place: (target, out) => void change((latestLayout) => setDetached(latestLayout, target, out)) })
   const props = { layout, link: sprint.link, data, saved, arrange, change }
   return (
     <DashColoursContext value={colours}>

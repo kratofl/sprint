@@ -3,6 +3,23 @@ import type { CarDamage, PitWallTrace, TyrePressures } from './pitWallData'
 // The car, worked out for the tyre, pressure, damage and traces tiles. Pure. Tyre and brake
 // colours come from the app-wide Colours setting (`colours.ts`).
 
+/** How bad a tyre's flat spot is, as the Tyres tile shows it. */
+export type FlatSpotLevel = 'none' | 'light' | 'medium' | 'heavy'
+
+/**
+ * Where each level starts, in metres the worst strip was scraped. Set from test drives in LMU
+ * (2026-12-10): four partial lockups on one front, 9 m, were a light vibration; a wheel stood for
+ * half a second scrapes about 27 m, a spin with the wheels locked 30–40 m per tyre.
+ */
+const FLAT_SPOT_FROM = { light: 5, medium: 15, heavy: 40 } as const
+
+export function flatSpotLevel(meters: number): FlatSpotLevel {
+  if (meters >= FLAT_SPOT_FROM.heavy) return 'heavy'
+  if (meters >= FLAT_SPOT_FROM.medium) return 'medium'
+  if (meters >= FLAT_SPOT_FROM.light) return 'light'
+  return 'none'
+}
+
 /** The band the pressure chart shades as the target, kPa. */
 export const PRESSURE_TARGET = { low: 168, high: 172 } as const
 
