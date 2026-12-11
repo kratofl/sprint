@@ -80,7 +80,7 @@ public static class PeerBlobs
 public sealed class PeerBlobAssembler
 {
     /// <summary>The kinds a driver sends; anything else is dropped before it takes any memory.</summary>
-    public static IReadOnlySet<string> Kinds { get; } = new HashSet<string>(StringComparer.Ordinal) { "board", "plan", "target" };
+    public static IReadOnlySet<string> Kinds { get; } = new HashSet<string>(StringComparer.Ordinal) { "board", "moves", "plan", "target" };
 
     private readonly Dictionary<string, Pending> _kinds = new(StringComparer.Ordinal);
 

@@ -1,4 +1,5 @@
 using Sprint.Desktop.Api.Telemetry;
+using Sprint.Desktop.Features.Live;
 
 namespace Sprint.Desktop.Features.PitWall;
 
@@ -38,7 +39,8 @@ public sealed class PitWallBoardBuilder
     private double? _impactTime;
     private int? _impactLap;
 
-    public PitWallBoard Build(TelemetryFrame frame)
+    /// <summary>The board for <paramref name="frame"/>; <paramref name="flatSpots"/> from the driver's <see cref="FlatSpotTracker"/>.</summary>
+    public PitWallBoard Build(TelemetryFrame frame, IReadOnlyList<FlatSpot> flatSpots)
     {
         ArgumentNullException.ThrowIfNull(frame);
         this.FollowStart(frame);
@@ -48,7 +50,7 @@ public sealed class PitWallBoardBuilder
         IReadOnlyList<PitWallCar> field = [.. (frame.Field ?? [])
             .OrderBy(car => car.Place > 0 ? car.Place : int.MaxValue)
             .Select(car => this.Car(car, length))];
-        return new PitWallBoard(Session(frame, length), field, this.Status(frame));
+        return new PitWallBoard(Session(frame, length), field, this.Status(frame, flatSpots));
     }
 
     /// <summary>
@@ -149,7 +151,7 @@ public sealed class PitWallBoardBuilder
 
     private static double? Round(double? value, int digits) => value is { } known ? Math.Round(known, digits) : null;
 
-    private PitWallCarStatus Status(TelemetryFrame frame)
+    private PitWallCarStatus Status(TelemetryFrame frame, IReadOnlyList<FlatSpot> flatSpots)
     {
         // Virtual energy and the battery are fractions on the pit wall. The game does not document
         // their scale, so this assumes the first non-zero reading of a session tells: above 1 it is
@@ -174,7 +176,7 @@ public sealed class PitWallBoardBuilder
 
         return new PitWallCarStatus
         {
-            Tyres = [.. Corners.Select(corner => Tyre(frame, corner))],
+            Tyres = [.. Corners.Select(corner => Tyre(frame, corner, flatSpots))],
             FuelLiters = Math.Round(frame.Car.FuelLiters, 2),
             FuelPerLapLiters = Math.Round(frame.Car.FuelPerLapLiters, 3),
             FuelCapacityLiters = frame.Car.FuelCapacityLiters,
@@ -195,7 +197,8 @@ public sealed class PitWallBoardBuilder
         };
     }
 
-    private static PitWallTyre Tyre(TelemetryFrame frame, TirePosition corner)
+    /// <summary>One corner's tyre as the board and <see cref="PitWallMover"/> send it.</summary>
+    internal static PitWallTyre Tyre(TelemetryFrame frame, TirePosition corner, IReadOnlyList<FlatSpot> flatSpots)
     {
         TireState tire = frame.Tires.FirstOrDefault(candidate => candidate.Position == corner) ?? new TireState { Position = corner };
         return new PitWallTyre
@@ -210,6 +213,7 @@ public sealed class PitWallBoardBuilder
             WearPercent = Math.Round(tire.WearPercent, 1),
             Compound = tire.Compound,
             OptimalTemp = Math.Round(tire.OptimalTempCelsius, 1),
+            FlatSpot = flatSpots.FirstOrDefault(spot => spot.Position == corner)?.Severity ?? 0,
         };
     }
 

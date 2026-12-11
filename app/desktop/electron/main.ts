@@ -431,6 +431,9 @@ ipcMain.handle('sprint:open-pit-wall', (_event: IpcMainInvokeEvent, target: unkn
 /** A lap of the linked driver's, for the pit wall's traces (too large for the polled state). */
 ipcMain.handle('sprint:pitwall-trace', (_event: IpcMainInvokeEvent, lap: unknown) => nativeHost.pitWallTrace(readTraceLap(lap)))
 
+/** What moved since the newest pit wall board, for the map and tyres between the state polls. */
+ipcMain.handle('sprint:pitwall-moves', () => nativeHost.pitWallMoves())
+
 ipcMain.on('sprint:subscribe', (event: IpcMainEvent) => {
   subscribers.add(event.sender)
   event.sender.once('destroyed', () => subscribers.delete(event.sender))

@@ -57,6 +57,8 @@ public sealed class PitWallAccumulator
     private long _receivedAt;
     private IReadOnlyList<PitWallRadarCar> _radar = [];
     private DateTimeOffset _radarAt;
+    private PitWallMoves? _moves;
+    private DateTimeOffset _movesAt;
     private JsonElement? _plan;
     private PitWallTrace? _target;
 
@@ -112,6 +114,26 @@ public sealed class PitWallAccumulator
             this._radarAt = at;
             this._state = null;
         }
+    }
+
+    public void Moves(PitWallMoves moves, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(moves);
+        lock (this._gate)
+        {
+            this._moves = moves;
+            this._movesAt = at;
+        }
+    }
+
+    /// <summary>
+    /// The newest moves, to lay over <see cref="State"/>: empty before the first board, when the
+    /// driver's build sends none, or when they are older than <see cref="RadarLife"/>.
+    /// </summary>
+    public PitWallMoves Moves(DateTimeOffset now)
+    {
+        lock (this._gate)
+            return this._board is not null && this._moves is { } moves && now - this._movesAt <= RadarLife ? moves : PitWallMoves.Empty;
     }
 
     /// <summary>The plan the driver shares, or null when the driver stopped sharing it.</summary>
@@ -196,6 +218,7 @@ public sealed class PitWallAccumulator
         this._stintStops = null;
         this._traces.Reset();
         this._board = null;
+        this._moves = null;
         this._events.Clear();
         this._still.Clear();
         this._stopped.Clear();

@@ -172,5 +172,6 @@ export const COLOUR_PREVIEW_TYRES: readonly TyreCorner[] = (['FrontLeft', 'Front
     wearPercent: 46,
     compound: 'Medium',
     optimalTemp: PREVIEW_IDEAL,
+    flatSpot: null,
   }
 })

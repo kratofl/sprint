@@ -127,7 +127,7 @@ internal static class LmuParser
             LapDistance = LmuBinary.ReadDouble(bytes, 88),
             NumVehicles = LmuBinary.ReadInt32(bytes, 104),
             GamePhase = LmuBinary.ReadByte(bytes, 108),
-            // mYellowFlagState@109, then mSectorFlag[3]@110 in mSector's order (index 0 is sector 3).
+            // mYellowFlagState@109, then mSectorFlag[3]@110, sector 1 first.
             SectorFlags = [unchecked((sbyte)LmuBinary.ReadByte(bytes, 110)), unchecked((sbyte)LmuBinary.ReadByte(bytes, 111)), unchecked((sbyte)LmuBinary.ReadByte(bytes, 112))],
             SessionTimeRemaining = LmuBinary.ReadSingle(bytes, 340),
             AveragePathWetness = LmuBinary.ReadDouble(bytes, 332),

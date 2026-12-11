@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FieldEntry, PitWallCar, PitWallLayout, PitWallPage, PitWallTile, PitWallTrace } from './pitWallData'
-import { parsePitWall, parsePitWallLayout, parsePitWallTrace } from './pitWallData'
+import { EMPTY_MOVES, parsePitWall, parsePitWallLayout, parsePitWallMoves, parsePitWallTrace, withMoves } from './pitWallData'
 import {
   addPage,
   addTile,
@@ -33,7 +33,7 @@ import { pickLayer, shownLayer, startStack, stepStack } from './stack'
 import { carNumber, gapCell, lapClock, lapMarks, placesGained, relativeRows, rowGaps, sectorBests, sectorMarks, sectorStarts, timingSummary } from './timing'
 import { fullStintLaps, planStints, range, stintRows, strategy } from './fuel'
 import type { RaceFuelEstimate } from '../bridge'
-import { damageRows, liveDelta, pressureRange, worstZone } from './carDomain'
+import { damageRows, flatSpotLevel, liveDelta, pressureRange, worstZone } from './carDomain'
 import { feedLine, flagState, outCell, stoppedCars, stoppedSummary } from './raceControl'
 import { rejoin, trafficText } from './pitStop'
 import { FUEL_NEEDS_UPDATE, fuelSend, fuelText, openable, ownWindows, plannedFuel, stepFuel, stepTarget, targetText } from './radio'
@@ -539,4 +539,27 @@ test('Windows lists what is out, pages first, and offers the rest', () => {
   const offer = openable(layout)
   assert.deepEqual(offer.pages.map((target) => target.id), ['race'])
   assert.deepEqual(offer.tiles.map((target) => target.name), ['Timing · race', 'Tyres · car'])
+})
+
+test('the newest moves place each car and our tyres over the board, and nothing moved keeps the board', () => {
+  const wall = parsePitWall({ session: { track: 'Spa' }, field: [{ id: 1, lapFraction: 0.1, x: 1, z: 1 }, { id: 2, lapFraction: 0.5 }], car: { fuelLiters: 40 } })
+  assert.ok(wall)
+  assert.equal(withMoves(wall, EMPTY_MOVES), wall)
+  // The host's empty answer is EMPTY_MOVES itself, so a poll without moves changes no state.
+  assert.equal(parsePitWallMoves({ field: [], tyres: [] }), EMPTY_MOVES)
+
+  const tyre = (position: string) => ({ position, middle: 90 })
+  const moves = parsePitWallMoves({ field: [{ id: 1, lapFraction: 0.12, x: 5, z: 6 }, { id: 9, lapFraction: 0.9 }], tyres: ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight'].map(tyre) })
+  const moved = withMoves(wall, moves)
+
+  assert.deepEqual(moved.field.map((car) => [car.id, car.lapFraction, car.x, car.z]), [[1, 0.12, 5, 6], [2, 0.5, 0, 0]])
+  assert.deepEqual(moved.car.tyres.map((corner) => corner.middle), [90, 90, 90, 90])
+  assert.equal(moved.car.fuelLiters, 40)
+})
+
+test('a flat spot reads by its worst strip, and a driver too old to estimate one sends none', () => {
+  assert.deepEqual([0, 4.9, 5, 14.9, 15, 39.9, 40].map(flatSpotLevel), ['none', 'none', 'light', 'light', 'medium', 'medium', 'heavy'])
+
+  const moves = parsePitWallMoves({ field: [], tyres: [{ position: 'FrontLeft', flatSpot: 8.9 }, { position: 'FrontRight' }] })
+  assert.deepEqual(moves.tyres.map((corner) => corner.flatSpot), [8.9, null])
 })

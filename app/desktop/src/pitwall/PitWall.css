@@ -1220,6 +1220,53 @@
   min-height: 0;
 }
 
+/* A tyre and its flat spot under it, one cell of the four. */
+.pw-tyre-cell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.pw-tyre-cell > .pw-corner {
+  flex: 1;
+}
+
+.pw-flat {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  font-size: 12px;
+}
+
+.pw-flat-label {
+  color: var(--label-tertiary);
+}
+
+.pw-flat-name {
+  font-weight: 600;
+}
+
+.pw-flat-meter {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pw-flat-meter i {
+  width: 14px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--control-fill);
+}
+
+/* Light is neutral; medium and heavy wear the Colours setting's warm and hot. */
+.pw-flat-meter.light i.on { background: var(--label-secondary); }
+.pw-flat-meter.medium i.on { background: var(--heat-warm); }
+.pw-flat-meter.heavy i.on { background: var(--heat-hot); }
+
 .pw-corner {
   position: relative;
   display: flex;
@@ -1252,13 +1299,10 @@
   background: var(--heat-cold);
 }
 
+.pw-band.ok,
 .pw-key.ok {
+  fill: var(--heat-good);
   background: var(--heat-good);
-}
-
-/* In the window a tread band is quiet: colour is kept for a tyre off it. */
-.pw-band.ok {
-  fill: var(--control-fill);
 }
 
 .pw-band.warm,

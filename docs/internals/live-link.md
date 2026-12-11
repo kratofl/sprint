@@ -48,7 +48,16 @@ The server path ([live-telemetry.md](live-telemetry.md)) is separate and untouch
 ## The pit wall over the link
 
 The engineer's pit wall (`Features/PitWall/`) gets more than samples: a board (session, field, car)
-twice a second, radar ten times a second, and the shared plan and its target lap.
+twice a second, the moves (every car's place, our tyres) with every frame, radar ten times a second,
+and the shared plan and its target lap.
+
+- **The map moves at 30 fps, not at LMU's scoring rate.** LMU scores the field five times a second;
+  the driver's desktop carries each other car on from its last score at the speed it made between
+  the last two (`PitWallMover`), our own car comes from its telemetry. The engineer lays the newest
+  moves over the board in the renderer (`withMoves`), polled from `/api/pitwall/moves`, because the
+  whole state is polled only four times a second. Sending the whole board that often would cost the
+  driver's upload about a megabit while racing online. A driver build without moves leaves the wall at
+  the board's rate; no level is needed, as an older engineer drops the unknown blob kind.
 
 - **Anything bigger than a datagram is a blob** (`PeerBlobs`): deflated, base64url (JSON escapes
   nothing in it), cut into numbered parts of one `version`. Base64 with `+` and `/` would be escaped
@@ -75,8 +84,8 @@ twice a second, radar ten times a second, and the shared plan and its target lap
   (`PitWallAccumulator`), from the changes between boards on the game's clock (`Elapsed`): the game
   says none of them. So an engineer who links mid-race sees only what changed since, a stop counts
   only when it was seen from its pit entry, and a full course yellow and a safety car stay one phase
-  because LMU reports them as one. The order of LMU's `mSectorFlag` is read like `mSector`
-  (sector 3 first); its own header is unsure, so check it the first time a yellow is live.
+  because LMU reports them as one. LMU's `mSectorFlag` runs sector 1, 2, 3, unlike `mSector`
+  (sector 3 first): its header is unsure, and a car stood in sector 1 lit index 0.
   Until a stop is measured, the pit loss is the track's typical one for our class
   (`GamePitLossCatalog`), looked up by the board's `game`: a driver build before that field sends
   none, so its engineer gets no typical figure.

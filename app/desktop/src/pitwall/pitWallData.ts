@@ -164,6 +164,8 @@ export type TyreCorner = {
   compound: string
   /** The compound's ideal, °C; 0 when the game names none (or the driver's Sprint is older). */
   optimalTemp: number
+  /** How flat-spotted: metres its worst strip of tread was scraped (FlatSpotTracker); null when the driver's Sprint is too old to say. */
+  flatSpot: number | null
 }
 
 export type CarDamage = {
@@ -255,6 +257,17 @@ export type PitWallTrace = {
 }
 
 export const EMPTY_TRACE: PitWallTrace = { lap: null, lapTime: null, distance: [], speed: [], throttle: [], brake: [], steering: [] }
+
+/**
+ * What moved since the newest board (`GET /api/pitwall/moves`), about 30 times a second: every
+ * car's place on the track and our tyres. Empty without a link or from a driver's older Sprint.
+ */
+export type PitWallMoves = {
+  field: { id: number; lapFraction: number; x: number; z: number }[]
+  tyres: readonly TyreCorner[]
+}
+
+export const EMPTY_MOVES: PitWallMoves = { field: [], tyres: [] }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const finite = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
@@ -391,6 +404,7 @@ const parseTyre = (value: unknown): TyreCorner | null => {
     wearPercent: finite(value.wearPercent),
     compound: text(value.compound),
     optimalTemp: finite(value.optimalTemp),
+    flatSpot: optional(value.flatSpot),
   }
 }
 
@@ -407,11 +421,16 @@ const parseDamage = (value: unknown): CarDamage | null => {
   }
 }
 
+/** Front left, front right, rear left, rear right: one of each the host sent. */
+const parseTyres = (value: unknown): TyreCorner[] => {
+  const tyres = Array.isArray(value) ? value.map(parseTyre).filter((tyre): tyre is TyreCorner => tyre !== null) : []
+  return TYRE_POSITIONS.flatMap((position) => tyres.filter((tyre) => tyre.position === position).slice(0, 1))
+}
+
 const parseCar = (value: unknown): PitWallCar => {
   const row = isRecord(value) ? value : {}
-  const tyres = Array.isArray(row.tyres) ? row.tyres.map(parseTyre).filter((tyre): tyre is TyreCorner => tyre !== null) : []
   return {
-    tyres: TYRE_POSITIONS.flatMap((position) => tyres.filter((tyre) => tyre.position === position).slice(0, 1)),
+    tyres: parseTyres(row.tyres),
     fuelLiters: finite(row.fuelLiters),
     fuelPerLapLiters: finite(row.fuelPerLapLiters),
     fuelCapacityLiters: optional(row.fuelCapacityLiters),
@@ -507,6 +526,38 @@ export const parsePitWallLayout = (value: unknown): PitWallLayout | null => {
       : [],
   )
   return pages.length > 0 ? { pages, mainBounds: parseBounds(value.mainBounds) } : null
+}
+
+/**
+ * Narrows one moves answer; anything malformed moves nothing. Nothing is always `EMPTY_MOVES`
+ * itself, so a poll that brings no moves leaves the wall's state alone instead of re-rendering it.
+ */
+export const parsePitWallMoves = (value: unknown): PitWallMoves => {
+  if (!isRecord(value)) return EMPTY_MOVES
+  const field = Array.isArray(value.field)
+    ? value.field.flatMap((row: unknown) =>
+        isRecord(row) && typeof row.id === 'number' ? [{ id: row.id, lapFraction: Math.min(1, Math.max(0, finite(row.lapFraction))), x: finite(row.x), z: finite(row.z) }] : [],
+      )
+    : []
+  const tyres = parseTyres(value.tyres)
+  return field.length === 0 && tyres.length === 0 ? EMPTY_MOVES : { field, tyres }
+}
+
+/**
+ * The wall with the newest moves laid over its board: each car's place and our four tyres. The
+ * same wall when nothing moved, so the tiles see no change between boards from an older driver.
+ */
+export const withMoves = (wall: PitWall, moves: PitWallMoves): PitWall => {
+  if (moves.field.length === 0 && moves.tyres.length === 0) return wall
+  const places = new Map(moves.field.map((move) => [move.id, move]))
+  return {
+    ...wall,
+    field: wall.field.map((car) => {
+      const move = places.get(car.id)
+      return move ? { ...car, lapFraction: move.lapFraction, x: move.x, z: move.z } : car
+    }),
+    car: moves.tyres.length === 4 ? { ...wall.car, tyres: moves.tyres } : wall.car,
+  }
 }
 
 /** Narrows one trace answer; anything malformed is an empty trace. Channels are cut to the shortest. */

@@ -988,11 +988,12 @@ internal sealed class LmuTelemetryMapper
     };
 
     /// <summary>
-    /// Whether mSectorFlag shows a yellow in <paramref name="sector"/> (1–3); the array runs like mSector, sector 3 first.
-    /// Only 1 is a yellow: a green sector reads above it too (a recorded green practice read so on every frame).
+    /// Whether mSectorFlag shows a yellow in <paramref name="sector"/> (1–3). The array runs sector 1, 2, 3, not like
+    /// mSector: a car stood in sector 1 lit index 0. Only 1 is a yellow: a green sector reads above it too (a recorded
+    /// green practice read so on every frame).
     /// </summary>
     private static bool SectorYellow(LmuScoringInfo scoring, int sector) =>
-        scoring.SectorFlags.Count == 3 && scoring.SectorFlags[sector % 3] == 1;
+        scoring.SectorFlags.Count == 3 && scoring.SectorFlags[sector - 1] == 1;
 
     private static SessionType MapSessionType(int session)
     {

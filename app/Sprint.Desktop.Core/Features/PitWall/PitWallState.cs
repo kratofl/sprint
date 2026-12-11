@@ -156,6 +156,12 @@ public sealed record PitWallTyre
     public string Compound { get; init; } = "";
 
     public double OptimalTemp { get; init; }
+
+    /// <summary>
+    /// How flat-spotted the tyre is (<see cref="Live.FlatSpot.Severity"/>, metres the worst strip was
+    /// scraped); null from a driver's Sprint too old to estimate it.
+    /// </summary>
+    public double? FlatSpot { get; init; }
 }
 
 /// <summary>The last impact: when (session seconds), how hard, and on which lap when the driver's desktop saw it happen.</summary>
@@ -250,6 +256,18 @@ public sealed record PitWallPitLoss(double? Lane, int LaneStops, double? Standin
 
 /// <summary>What the driver's desktop sends twice a second as the <c>board</c> blob.</summary>
 public sealed record PitWallBoard(PitWallSession Session, IReadOnlyList<PitWallCar> Field, PitWallCarStatus Car);
+
+/// <summary>Where one car is now: how far round the lap (0..1) and its world position from above, metres.</summary>
+public sealed record PitWallMove(int Id, double LapFraction, double X, double Z);
+
+/// <summary>
+/// What moves between boards, sent about 30 times a second: every car's place on the track and our
+/// car's tyres. The engineer lays it over the newest board (<c>GET /api/pitwall/moves</c>).
+/// </summary>
+public sealed record PitWallMoves(IReadOnlyList<PitWallMove> Field, IReadOnlyList<PitWallTyre> Tyres)
+{
+    public static readonly PitWallMoves Empty = new([], []);
+}
 
 /// <summary>
 /// One lap's traces against distance (0..1): speed km/h, pedals 0..1, steering -1..1, at most
@@ -353,6 +371,14 @@ public static class PitWallWire
                     : null,
             });
     }
+
+    /// <summary>Moves, or null when the payload is not them. Throws <see cref="JsonException"/> on malformed JSON.</summary>
+    public static PitWallMoves? ReadMoves(ReadOnlySpan<byte> payload) =>
+        JsonSerializer.Deserialize<PitWallMoves>(payload, Json) is { } moves
+            ? new PitWallMoves(
+                [.. (moves.Field ?? []).OfType<PitWallMove>()],
+                [.. (moves.Tyres ?? []).OfType<PitWallTyre>().Select(tyre => tyre with { Compound = tyre.Compound ?? "" })])
+            : null;
 
     /// <summary>A lap trace, or null when the payload is null or its arrays are missing or uneven.</summary>
     public static PitWallTrace? ReadTrace(ReadOnlySpan<byte> payload)

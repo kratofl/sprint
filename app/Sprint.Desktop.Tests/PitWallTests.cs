@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Sprint.Contracts;
 using Sprint.Desktop.Api.Telemetry;
+using Sprint.Desktop.Features.Live;
 using Sprint.Desktop.Features.Peer;
 using Sprint.Desktop.Features.PitWall;
 using Sprint.Desktop.Features.SessionPlanning;
@@ -58,7 +59,7 @@ public sealed class PitWallTests
     {
         // A full grid with the longest names the game allows, and the busiest radar.
         TelemetryFrame frame = RaceFrame(T0, Grid(60, lapsCompleted: 12, name: new string('W', 32)));
-        byte[] board = JsonSerializer.SerializeToUtf8Bytes(new PitWallBoardBuilder().Build(frame), PitWallWire.Json);
+        byte[] board = JsonSerializer.SerializeToUtf8Bytes(new PitWallBoardBuilder().Build(frame, []), PitWallWire.Json);
         PeerRadarMessage radar = new([.. Enumerable.Range(0, PitWallBoardBuilder.RadarCars).Select(id => new PitWallRadarCar(int.MaxValue - id, new string('W', 32), -39.9, -39.9))]);
 
         IEnumerable<PeerMessage> messages = PeerBlobs.Split("board", long.MaxValue, board).Cast<PeerMessage>()
@@ -76,10 +77,10 @@ public sealed class PitWallTests
     public void StartPlacesAreTheGridAndStayWhileThePlacesChange()
     {
         PitWallBoardBuilder builder = new();
-        builder.Build(RaceFrame(T0, Grid(3, lapsCompleted: 0)));
+        builder.Build(RaceFrame(T0, Grid(3, lapsCompleted: 0)), []);
         IReadOnlyList<FieldCar> later = [.. Grid(3, lapsCompleted: 2).Select(car => car with { Place = 4 - car.Place })];
 
-        PitWallBoard board = builder.Build(RaceFrame(T0.AddMinutes(4), later, sessionTime: 240));
+        PitWallBoard board = builder.Build(RaceFrame(T0.AddMinutes(4), later, sessionTime: 240), []);
 
         Assert.All(board.Field, car => Assert.Equal(4 - car.Place, car.StartPlace));
         Assert.Equal(1, board.Field[0].Place);
@@ -88,11 +89,11 @@ public sealed class PitWallTests
     [Fact]
     public void StartPlacesAreUnknownForARaceJoinedLateAndOutsideARace()
     {
-        PitWallBoard late = new PitWallBoardBuilder().Build(RaceFrame(T0, Grid(3, lapsCompleted: 5)));
+        PitWallBoard late = new PitWallBoardBuilder().Build(RaceFrame(T0, Grid(3, lapsCompleted: 5)), []);
         PitWallBoard practice = new PitWallBoardBuilder().Build(RaceFrame(T0, Grid(3, lapsCompleted: 0)) with
         {
             Session = new SessionInfo { Track = "Spa", SessionType = SessionType.Practice, TrackLengthMeters = 7004 },
-        });
+        }, []);
 
         Assert.All(late.Field, car => Assert.Null(car.StartPlace));
         Assert.All(practice.Field, car => Assert.Null(car.StartPlace));
@@ -102,10 +103,10 @@ public sealed class PitWallTests
     public void ARestartedRaceRecordsItsGridAgain()
     {
         PitWallBoardBuilder builder = new();
-        builder.Build(RaceFrame(T0, Grid(2, lapsCompleted: 0), sessionTime: 600));
+        builder.Build(RaceFrame(T0, Grid(2, lapsCompleted: 0), sessionTime: 600), []);
         IReadOnlyList<FieldCar> swapped = [.. Grid(2, lapsCompleted: 0).Select(car => car with { Place = 3 - car.Place })];
 
-        PitWallBoard restarted = builder.Build(RaceFrame(T0.AddMinutes(1), swapped, sessionTime: 5));
+        PitWallBoard restarted = builder.Build(RaceFrame(T0.AddMinutes(1), swapped, sessionTime: 5), []);
 
         Assert.All(restarted.Field, car => Assert.Equal(car.Place, car.StartPlace));
     }
@@ -115,14 +116,14 @@ public sealed class PitWallTests
     {
         PitWallBoardBuilder builder = new();
         TelemetryFrame before = RaceFrame(T0, Grid(1, 3)) with { Damage = new DamageState { LastImpactSessionTime = 100, LastImpactMagnitude = 2 } };
-        Assert.Null(builder.Build(before).Car.Damage?.LastImpact?.Lap);
+        Assert.Null(builder.Build(before, []).Car.Damage?.LastImpact?.Lap);
 
         TelemetryFrame hit = before with
         {
             Lap = new LapState { CurrentLap = 9 },
             Damage = new DamageState { Dents = [0, 2, 0, 0, 0, 0, 0, 1], LastImpactSessionTime = 412.5, LastImpactMagnitude = 14.2 },
         };
-        PitWallDamage? damage = builder.Build(hit).Car.Damage;
+        PitWallDamage? damage = builder.Build(hit, []).Car.Damage;
 
         Assert.Equal(new PitWallImpact(412.5, 14.2, 9), damage?.LastImpact);
         Assert.Equal(new[] { 0, 2, 0, 0, 0, 0, 0, 1 }, damage?.Dents);
@@ -144,6 +145,68 @@ public sealed class PitWallTests
         Assert.Equal(2, alongside.Id);
         Assert.Equal(10, alongside.Ahead, precision: 1);
         Assert.Equal(2, alongside.Right, precision: 1);
+    }
+
+    [Fact]
+    public void MovesCarryACarOnBetweenScoresAcrossTheLineAndHoldOneThatStoodStill()
+    {
+        PitWallMover mover = new();
+        FieldCar runner = Car(1, 1) with { LapDistanceMeters = 6994, PositionX = 0 };
+        FieldCar parked = Car(2, 2) with { LapDistanceMeters = 100, PositionX = 50 };
+        mover.Build(RaceFrame(T0, [runner, parked]), []);
+
+        // 16 m in 0.2 s on the game's clock across the line (7004 m): 80 m/s, though the score was
+        // noticed 30 ms late. The parked car scores where it was.
+        IReadOnlyList<FieldCar> scored = [runner with { LapDistanceMeters = 6, PositionX = 16 }, parked];
+        mover.Build(RaceFrame(T0.AddMilliseconds(230), scored, sessionTime: 30.2), []);
+        PitWallMoves later = mover.Build(RaceFrame(T0.AddMilliseconds(330), scored, sessionTime: 30.2), []);
+        PitWallMoves longAfter = mover.Build(RaceFrame(T0.AddSeconds(5), scored, sessionTime: 30.2), []);
+
+        Assert.Equal([new PitWallMove(1, Math.Round(14 / 7004.0, 4), 24, 0), new PitWallMove(2, Math.Round(100 / 7004.0, 4), 50, 0)], later.Field);
+        // Carried no further than Ahead past the last score.
+        Assert.Equal(Math.Round((6 + (80 * PitWallMover.Ahead.TotalSeconds)) / 7004, 4), longAfter.Field[0].LapFraction);
+    }
+
+    [Fact]
+    public void MovesTakeOurOwnCarFromItsTelemetry()
+    {
+        FieldCar own = Car(1, 1) with { IsPlayer = true, LapDistanceMeters = 700, PositionX = 10, PositionZ = 20 };
+        TelemetryFrame frame = RaceFrame(T0, [own]) with
+        {
+            Lap = new LapState { TrackPosition = 0.25f },
+            Car = new CarState { Pose = new CarPose { PositionX = 12.34, PositionZ = 21 } },
+        };
+
+        PitWallMoves moves = new PitWallMover().Build(frame, []);
+
+        Assert.Equal([new PitWallMove(1, 0.25, 12.3, 21)], moves.Field);
+        Assert.Equal(4, moves.Tyres.Count);
+    }
+
+    [Fact]
+    public void EachTyreCarriesItsFlatSpotOverTheWire()
+    {
+        byte[] wire = JsonSerializer.SerializeToUtf8Bytes(new PitWallMover().Build(RaceFrame(T0, [Car(1, 1)]), [new FlatSpot(TirePosition.FrontRight, 8.9, 4, 3.1)]), PitWallWire.Json);
+
+        PitWallMoves? moves = PitWallWire.ReadMoves(wire);
+
+        Assert.NotNull(moves);
+        Assert.Equal(new double?[] { 0, 8.9, 0, 0 }, moves.Tyres.Select(tyre => tyre.FlatSpot));
+    }
+
+    [Fact]
+    public void TheEngineerHandsOutMovesOnlyWhileTheyAreFresh()
+    {
+        PitWallAccumulator wall = new();
+        PitWallMoves moves = new([new PitWallMove(7, 0.5, 1, 2)], []);
+        wall.Moves(moves, T0);
+        Assert.Same(PitWallMoves.Empty, wall.Moves(T0));
+
+        wall.Board(new PitWallBoardBuilder().Build(RaceFrame(T0, Grid(2, lapsCompleted: 1)), []), T0);
+        wall.Moves(moves, T0);
+
+        Assert.Same(moves, wall.Moves(T0.AddMilliseconds(500)));
+        Assert.Same(PitWallMoves.Empty, wall.Moves(T0 + PitWallAccumulator.RadarLife + TimeSpan.FromMilliseconds(1)));
     }
 
     [Fact]
@@ -521,9 +584,9 @@ public sealed class PitWallTests
     {
         PitWallBoardBuilder builder = new();
         TelemetryFrame full = RaceFrame(T0, Grid(1, 3)) with { Energy = new EnergyState { VirtualEnergy = 50, StateOfCharge = 0.6f } };
-        Assert.Equal(0.5, builder.Build(full).Car.VirtualEnergy);
+        Assert.Equal(0.5, builder.Build(full, []).Car.VirtualEnergy);
 
-        PitWallCarStatus low = builder.Build(full with { Energy = new EnergyState { VirtualEnergy = 0.8f, StateOfCharge = 0.6f } }).Car;
+        PitWallCarStatus low = builder.Build(full with { Energy = new EnergyState { VirtualEnergy = 0.8f, StateOfCharge = 0.6f } }, []).Car;
 
         Assert.Equal(0.008, low.VirtualEnergy ?? 0, precision: 4);
         Assert.Equal(0.6, low.Battery ?? 0, precision: 4);

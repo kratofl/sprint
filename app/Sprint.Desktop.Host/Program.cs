@@ -707,6 +707,10 @@ app.MapGet("/api/pitwall/trace", (string? lap) =>
     Enum.TryParse(lap, ignoreCase: true, out PitWallTraceLap which) && Enum.IsDefined(which)
         ? Results.Json(peerLink.Trace(which), json)
         : Results.BadRequest(new { error = "lap must be current, last, best or target" }));
+
+// What moved since the newest board (engineer side): every car's place and our tyres, laid over
+// state.link.pitWall. Polled 30 times a second while a pit wall window shows, so not in /api/state.
+app.MapGet("/api/pitwall/moves", () => Results.Json(peerLink.Moves(), json));
 app.MapPost("/api/shutdown", () =>
 {
     app.Lifetime.StopApplication();

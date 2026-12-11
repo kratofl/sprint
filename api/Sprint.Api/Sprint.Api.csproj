@@ -15,6 +15,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
     <PackageReference Include="InfluxDB.Client" Version="5.1.0" />
+    <!-- Pinned past JwtBearer's IdentityModel (10.0.2): CVE-2026-128145 is fixed in 10.0.16. Drop once IdentityModel lifts it. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
