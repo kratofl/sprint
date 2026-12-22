@@ -63,6 +63,7 @@ export function AnalysisView({
   focusSessionId,
   weekendOf,
   openLapImport = false,
+  droppedLap,
   onImportResults,
 }: {
   runtime: RuntimeState
@@ -73,6 +74,8 @@ export function AnalysisView({
   weekendOf?: string
   /** Opens the lap file picker on mount (File › Import a friend's lap…), once. */
   openLapImport?: boolean
+  /** A lap file dropped on the window, opened for import once. */
+  droppedLap?: File
   /** Opens the shell's import dialog; absent when the game has no results archive. */
   onImportResults?: () => void
 }) {
@@ -152,11 +155,17 @@ export function AnalysisView({
 
   // File › Import a friend's lap… lands here with the picker open. Like `focusSessionId` it is
   // handed off for one render, so it opens once; the picker itself is not a dependency.
-  const { open: openLapFile } = lapFileImport
+  const { open: openLapFile, openDropped: openDroppedLapFile } = lapFileImport
   const openOnMount = useRef(openLapFile)
   useEffect(() => {
     if (openLapImport) void openOnMount.current()
   }, [openLapImport])
+
+  // A lap file dropped on the window (shell/fileDrop.ts), handed off the same way.
+  const openDropped = useRef(openDroppedLapFile)
+  useEffect(() => {
+    if (droppedLap) openDropped.current(droppedLap)
+  }, [droppedLap])
 
   const { session, courseLaps } = analysis
   const entries = sessionEntries(analysis.sessions, plans)

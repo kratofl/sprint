@@ -331,14 +331,9 @@ ipcMain.handle('sprint:lap-export', async (event: IpcMainInvokeEvent, sessionId:
  */
 let openedLapFile: { token: string; bytes: Uint8Array<ArrayBuffer> } | undefined
 
-/** Opens a .sprintlap a friend sent and has the host read it, without filing it yet. */
-ipcMain.handle('sprint:lap-open', async (event: IpcMainInvokeEvent) => {
+/** Has the host read a .sprintlap, without filing it yet. */
+async function openLapFile(filePath: string): Promise<unknown> {
   openedLapFile = undefined
-  const owner = BrowserWindow.fromWebContents(event.sender)
-  const options = { properties: ['openFile' as const], filters: LAP_FILE_FILTERS }
-  const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
-  const filePath = choice.filePaths[0]
-  if (choice.canceled || !filePath) return { outcome: 'cancelled' }
   try {
     if ((await stat(filePath)).size > MAX_LAP_FILE_BYTES) return { outcome: 'failed', error: 'That file is far too large to be a Sprint lap file.' }
     const bytes = Uint8Array.from(await readFile(filePath))
@@ -350,6 +345,21 @@ ipcMain.handle('sprint:lap-open', async (event: IpcMainInvokeEvent) => {
   } catch (error) {
     return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be read.' }
   }
+}
+
+/** Opens a .sprintlap a friend sent, picked in an open dialog. */
+ipcMain.handle('sprint:lap-open', async (event: IpcMainInvokeEvent) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options = { properties: ['openFile' as const], filters: LAP_FILE_FILTERS }
+  const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+  const filePath = choice.filePaths[0]
+  return choice.canceled || !filePath ? { outcome: 'cancelled' } : openLapFile(filePath)
+})
+
+/** The same for one dropped on the window (its path, from the preload). */
+ipcMain.handle('sprint:lap-open-dropped', (_event: IpcMainInvokeEvent, filePath: unknown) => {
+  if (typeof filePath !== 'string' || path.extname(filePath).toLowerCase() !== '.sprintlap') throw new Error('A lap file is required.')
+  return openLapFile(filePath)
 })
 
 /** The driver confirmed: files the opened lap into the corpus. */
@@ -453,13 +463,6 @@ ipcMain.handle('sprint:send-command', (_event: IpcMainInvokeEvent, command: unkn
 /** The Dashes page opens a dash in its own designer window, or brings that window forward. */
 ipcMain.handle('sprint:open-dash-designer', (_event: IpcMainInvokeEvent, dashId: unknown) => {
   designers.open(readDesignerDashId(dashId))
-})
-
-/** A designer's "Alerts and Ack": the main window comes forward (never in a hidden agent run) on Dashes > Settings. */
-ipcMain.handle('sprint:open-dash-settings', () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (!agentRun) bringToFront()
-  mainWindow.webContents.send('sprint:open-dash-settings')
 })
 
 /** The Race engineer page opens the pit wall; a page tab marked ↗ brings that page's window forward. */

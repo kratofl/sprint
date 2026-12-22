@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, ListFilter, X } from 'lucide-react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronRight, ListFilter, X } from 'lucide-react'
 import { MenuLayer, type MenuAnchor } from './Menu'
 import { filterChoices, flipFilterVerb, removeFilter, toggleFilterValue, valuesLabel, verbLabel, type FilterProperty, type FilterSentence } from './listView'
 
@@ -16,8 +16,8 @@ export type FilterModel<T> = {
 const MENU_WIDTH = 260
 
 /**
- * The toolbar's Filter (F): a pill with its key, opening the properties; a property opens its
- * values, each with how many items have it, and picking one adds it to that property's sentence
+ * The toolbar's Filter (F): a pill with its key, opening the properties; a property folds its
+ * values out under it, each with how many items have it, and picking one adds it to that property's sentence
  * (FilterSentences shows them under the toolbar). The page holds `open` (shell/pageTools.ts), so
  * View › Filter… and the F key open the same menu.
  */
@@ -44,67 +44,69 @@ export function FilterButton<T>({ open, onOpenChange, model }: { open: boolean; 
         Filter
         <kbd className="kbd">F</kbd>
       </button>
-      {open && <FilterMenu anchor={{ x: box ? box.right - MENU_WIDTH : 0, y: box ? box.bottom + 4 : 0 }} start={null} model={model} onClose={close} />}
+      {open && <FilterMenu anchor={{ x: box ? box.right - MENU_WIDTH : 0, y: box ? box.bottom + 4 : 0 }} only={null} model={model} onClose={close} />}
     </>
   )
 }
 
 /**
- * The menu behind Filter and behind a sentence's value: the properties, or (from `start`, or once
- * one is picked) that property's values as checkboxes that stay open for several picks.
+ * The menu behind Filter and behind a sentence's value. Filter lists every property, one at a time
+ * folding its values out under it; a sentence (`only`) shows that one property's values. The values
+ * are checkboxes, and the menu stays open for several picks.
  */
-function FilterMenu<T>({ anchor, start, model, onClose }: { anchor: MenuAnchor; start: string | null; model: FilterModel<T>; onClose: () => void }) {
-  const [propertyId, setPropertyId] = useState<string | null>(start)
-  const property = model.properties.find((candidate) => candidate.id === propertyId)
-
-  if (!property) {
+function FilterMenu<T>({ anchor, only, model, onClose }: { anchor: MenuAnchor; only: string | null; model: FilterModel<T>; onClose: () => void }) {
+  const [unfolded, setUnfolded] = useState<string | null>(null)
+  const property = model.properties.find((candidate) => candidate.id === only)
+  if (property) {
     return (
-      <MenuLayer anchor={anchor} label="Filter by" width={MENU_WIDTH} onClose={onClose}>
-        <span className="menu-head">Filter by</span>
-        {model.properties.map((candidate) => (
-          <button key={candidate.id} type="button" role="menuitem" className="menu-item" onClick={() => setPropertyId(candidate.id)}>
-            <span className="menu-item-label">{candidate.label}</span>
-            <ChevronRight className="menu-item-trail" />
-          </button>
-        ))}
+      <MenuLayer anchor={anchor} label={property.label} width={MENU_WIDTH} onClose={onClose}>
+        <span className="menu-head">{property.label}</span>
+        <FilterValues model={model} property={property.id} />
       </MenuLayer>
     )
   }
-
-  const picked = model.sentences.find((sentence) => sentence.property === property.id)?.values ?? []
-  const choices = filterChoices(model.items, model.properties, model.sentences, property.id)
   return (
-    // Keyed on the property, so the keyboard lands on its first value.
-    <MenuLayer key={property.id} anchor={anchor} label={property.label} width={MENU_WIDTH} onClose={onClose}>
-      {start === null ? (
-        <button type="button" role="menuitem" className="menu-item menu-item-back" onClick={() => setPropertyId(null)}>
-          <ChevronLeft />
-          <span className="menu-item-label">{property.label}</span>
-        </button>
-      ) : (
-        <span className="menu-head">{property.label}</span>
-      )}
-      {choices.length === 0 && <span className="menu-empty">Nothing to filter by yet</span>}
-      {choices.map((choice) => {
-        const on = picked.includes(choice.value)
+    <MenuLayer anchor={anchor} label="Filter by" width={MENU_WIDTH} onClose={onClose}>
+      <span className="menu-head">Filter by</span>
+      {model.properties.map((candidate) => {
+        const open = candidate.id === unfolded
         return (
-          <button
-            key={choice.value}
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={on}
-            className="menu-item"
-            onClick={() => model.onChange(toggleFilterValue(model.sentences, property.id, choice.value))}
-          >
-            <span className="menu-item-check">{on && <Check />}</span>
-            {model.valueIcon?.(property.id, choice.value)}
-            <span className="menu-item-label">{choice.value}</span>
-            <span className="menu-item-count tabular">{choice.count}</span>
-          </button>
+          <Fragment key={candidate.id}>
+            <button type="button" role="menuitem" aria-expanded={open} className="menu-item" onClick={() => setUnfolded(open ? null : candidate.id)}>
+              <span className="menu-item-label">{candidate.label}</span>
+              <ChevronRight className="menu-item-trail" />
+            </button>
+            {open && <FilterValues model={model} property={candidate.id} />}
+          </Fragment>
         )
       })}
     </MenuLayer>
   )
+}
+
+/** One property's values as a menu's checkbox items, each with how many items have it. */
+function FilterValues<T>({ model, property }: { model: FilterModel<T>; property: string }) {
+  const picked = model.sentences.find((sentence) => sentence.property === property)?.values ?? []
+  const choices = filterChoices(model.items, model.properties, model.sentences, property)
+  if (choices.length === 0) return <span className="menu-empty">Nothing to filter by yet</span>
+  return choices.map((choice) => {
+    const on = picked.includes(choice.value)
+    return (
+      <button
+        key={choice.value}
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={on}
+        className="menu-item"
+        onClick={() => model.onChange(toggleFilterValue(model.sentences, property, choice.value))}
+      >
+        <span className="menu-item-check">{on && <Check />}</span>
+        {model.valueIcon?.(property, choice.value)}
+        <span className="menu-item-label">{choice.value}</span>
+        <span className="menu-item-count tabular">{choice.count}</span>
+      </button>
+    )
+  })
 }
 
 /**
@@ -153,7 +155,7 @@ export function FilterSentences<T>({ model, count }: { model: FilterModel<T>; co
       {menu && (
         <FilterMenu
           anchor={menu.anchor}
-          start={menu.property}
+          only={menu.property}
           model={model}
           onClose={() => {
             menu.origin.focus()

@@ -11,6 +11,8 @@ import { ViewRouter, type NavigationTarget } from './shell/ViewRouter'
 import { CommandPalette } from './shell/CommandPalette'
 import { ToastHost } from './shell/ToastHost'
 import { ImportResultsDialog } from './shell/ImportResultsDialog'
+import { FileUp } from 'lucide-react'
+import { sortDrop, useFileDrop } from './shell/fileDrop'
 import { FirstRun } from './firstRun/FirstRun'
 import type { FirstRunActions } from './firstRun/FirstRun'
 import { parseSettings } from './views/SettingsDomain'
@@ -118,9 +120,6 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
     setFocus(target)
   }, [navigate])
 
-  // A dash designer's "Alerts and Ack" brings this window forward on Dashes > Settings.
-  useEffect(() => bridge.subscribeOpenDashSettings(() => openItem({ view: 'Dashes', settings: true })), [openItem])
-
   // Hands `focus` off for exactly one render, then clears it. The target view
   // reads it on mount (its own effect, keyed on the id) before this fires, so
   // the hand-off is invisible; anything after — including a remount from
@@ -190,6 +189,14 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
       live = false
     }
   }, [firstRunDone])
+
+  // Setups and lap files dropped anywhere on the window open on the page that imports them.
+  const draggingFiles = useFileDrop(firstRunDone, (files) => {
+    const dropped = sortDrop(files)
+    if (dropped.kind === 'setups') openItem({ view: 'Setups', droppedSetups: dropped.files })
+    else if (dropped.kind === 'lap') openItem({ view: 'Analysis', droppedLap: dropped.file })
+    else showToast({ tone: 'info', title: 'Nothing imported', message: dropped.reason })
+  })
 
   // The manual action re-offers declined sessions: "Not now" silenced a prompt, not the laps.
   const scanForImport = useCallback(() => bridge.resultsImportScan(true), [])
@@ -429,6 +436,12 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
           </ToolbarCrumbsContext>
         </ExplorerContext>
       </main>
+      {draggingFiles && (
+        <div className="file-drop" aria-hidden="true">
+          <FileUp size={24} strokeWidth={1.5} />
+          <span>Drop setups (.svm, .zip) or a lap file (.sprintlap) to import</span>
+        </div>
+      )}
       <StatusBar
         sprint={runtime.kind === 'ready' ? runtime.sprint : null}
         build={build}

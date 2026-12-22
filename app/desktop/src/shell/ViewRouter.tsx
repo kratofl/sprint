@@ -24,11 +24,12 @@ export type NavigationTarget =
   | { view: 'Analysis'; sessionId?: string }
   | { view: 'Analysis'; weekendOf: string }
   | { view: 'Analysis'; importLap: true }
+  | { view: 'Analysis'; droppedLap: File }
   | { view: 'Dashes'; dashId?: string }
   | { view: 'Dashes'; newDash: true }
-  | { view: 'Dashes'; settings: true }
   | { view: 'Devices'; deviceId?: string }
   | { view: 'Setups'; importSetups?: true }
+  | { view: 'Setups'; droppedSetups: readonly File[] }
   | { view: 'RaceEngineer' }
   | { view: 'Settings' }
   | { view: 'Help'; section?: 'shortcuts' }
@@ -90,6 +91,7 @@ export function ViewRouter({
           focusSessionId={focus?.view === 'Analysis' && 'sessionId' in focus ? focus.sessionId : undefined}
           weekendOf={focus?.view === 'Analysis' && 'weekendOf' in focus ? focus.weekendOf : undefined}
           openLapImport={focus?.view === 'Analysis' && 'importLap' in focus}
+          droppedLap={focus?.view === 'Analysis' && 'droppedLap' in focus ? focus.droppedLap : undefined}
           onImportResults={onImportResults}
         />
       )
@@ -100,7 +102,6 @@ export function ViewRouter({
           send={send}
           focusDashId={focus?.view === 'Dashes' && 'dashId' in focus ? focus.dashId : undefined}
           openNewDash={focus?.view === 'Dashes' && 'newDash' in focus}
-          openSettings={focus?.view === 'Dashes' && 'settings' in focus}
         />
       )
     case 'Devices':
@@ -110,7 +111,8 @@ export function ViewRouter({
         <SetupsView
           send={send}
           revision={runtime.kind === 'ready' ? runtime.sprint.setupsRevision : 0}
-          openImport={focus?.view === 'Setups' && focus.importSetups === true}
+          openImport={focus?.view === 'Setups' && 'importSetups' in focus}
+          dropped={focus?.view === 'Setups' && 'droppedSetups' in focus ? focus.droppedSetups : undefined}
         />
       )
     case 'RaceEngineer':

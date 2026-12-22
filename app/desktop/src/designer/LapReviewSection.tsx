@@ -16,21 +16,21 @@ const LAP_ALERT = dashAlertFromSettings(dashAlertDefaults.find((alert) => alert.
  * a page (the driver's call, 2026-12-06: placed, moved and sized, not picked into fixed boxes).
  * Its widgets (the lap time, the delta to the best, and the fields) come from their own library and
  * are edited with the Layout section's tools over `lapReviewView`; the stage shows the review with
- * its made-up lap where they sit. Turning it on and timing it is app-wide, on Dashes > Settings.
+ * its made-up lap where they sit. Turning it on and timing it is app-wide, with the alerts (DashSettings.tsx).
  */
 export function LapReviewSection({
   doc,
   frame,
   previewState,
   modes,
-  onOpenDashSettings,
+  onOpenAlerts,
 }: {
   doc: DesignerDocApi
   frame: TelemetryFrame | null
   /** The car state the title bar picked for the stage. */
   previewState: DashPreviewState
   modes: ModeActions
-  onOpenDashSettings: () => void
+  onOpenAlerts: () => void
 }) {
   const { layout, apply } = doc
   const view = useMemo(() => lapReviewView(layout), [layout])
@@ -39,7 +39,7 @@ export function LapReviewSection({
   const { theme } = useContext(DashColoursContext)
 
   const backdrop = (width: number, height: number) => <ReviewBackdrop layout={layout} view={view} frame={frame} palette={themedPalette(theme)} units={units} width={width} height={height} />
-  const panel = <ReviewPanel layout={layout} onReset={() => apply(resetLapReview)} onOpenDashSettings={onOpenDashSettings} />
+  const panel = <ReviewPanel layout={layout} onReset={() => apply(resetLapReview)} onOpenAlerts={onOpenAlerts} />
 
   return (
     <LayoutSection
@@ -79,7 +79,7 @@ function ReviewBackdrop({
   return <DashCanvas layout={shown} frame={frame} width={width} height={height} pageId={layout.pages[0]?.id} alertBanner={banner} />
 }
 
-function ReviewPanel({ layout, onReset, onOpenDashSettings }: { layout: DashLayout; onReset: () => void; onOpenDashSettings: () => void }) {
+function ReviewPanel({ layout, onReset, onOpenAlerts }: { layout: DashLayout; onReset: () => void; onOpenAlerts: () => void }) {
   return (
     <aside className="designer-pane designer-inspector" aria-label="Lap review">
       <div className="designer-panel-head">
@@ -88,8 +88,8 @@ function ReviewPanel({ layout, onReset, onOpenDashSettings }: { layout: DashLayo
       <p className="field-hint">Shown after each timed lap. Drag fields from the left onto it, then move and size them like a page's widgets.</p>
       <div className="designer-group">
         <h3 className="designer-group-title">On every dash</h3>
-        <p className="field-hint">Turning it on or off and how long it stays up are set for every dash on the Dashes page.</p>
-        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenDashSettings}>
+        <p className="field-hint">Turning it on or off and how long it stays up are set for every dash at once.</p>
+        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenAlerts}>
           <Bell size={16} />
         </button>
       </div>

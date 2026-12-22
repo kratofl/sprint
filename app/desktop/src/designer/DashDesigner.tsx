@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Gauge, LayoutDashboard, Redo2, Settings2, Timer, Undo2 } from 'lucide-react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { ChevronLeft, Gauge, LayoutDashboard, Redo2, Settings2, Timer, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { DashColoursContext, DashUnitsContext, type DashLayout, type DashPreviewState } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
@@ -8,6 +8,7 @@ import { bridge, type DashCategoryLists, type DashMode, type SprintCommand, type
 import { buildDashCreate, buildDashDelete, buildDashReset, buildDashSetCategory, buildDashSetScreenProfile, layoutScreenProfile, parseDashLayouts, screenChoices, type ScreenChoice } from '../views/DashesDomain'
 import { deviceHasScreen, deviceScreenSizes, parseDashRules, parseDevices } from '../views/DevicesDomain'
 import { openDashDesigner } from '../views/dashDesigner'
+import { DashSettings } from '../views/DashSettings'
 import { parseSettings } from '../views/SettingsDomain'
 import { useDesignerDoc, type DesignerDocApi } from './useDesignerDoc'
 import { LayoutSection, type VersionInfo } from './LayoutSection'
@@ -156,6 +157,7 @@ export function DashDesigner({ dashId }: { dashId: string }) {
         modes={sprint.dashModes}
         screens={screenChoices(deviceScreenSizes(sprint.devices))}
         losses={sprint.dashRefitLosses[host.id] ?? {}}
+        alerts={<DashSettings layouts={layouts} devices={parseDevices(sprint.devices)} alerts={sprint.dashAlerts} buttons={sprint.buttons} send={send} />}
         send={send}
         duplicate={duplicate}
         mark={markFor(currentBuild(sprint), settings.logo)}
@@ -177,6 +179,7 @@ function DesignerWindow({
   modes,
   screens,
   losses,
+  alerts,
   send,
   duplicate,
   mark,
@@ -191,6 +194,8 @@ function DesignerWindow({
   screens: { fitting: ScreenChoice[]; other: ScreenChoice[] }
   /** Screen profile id → widgets a change to that size would leave out of the dash as saved. */
   losses: Readonly<Record<string, number>>
+  /** The alerts and Ack every dash shares (DashSettings.tsx), as the Dashes page shows them. */
+  alerts: ReactNode
   send: (command: SprintCommand) => Promise<void>
   /** Copies the dash (as saved) and opens the copy in its own window once it exists. */
   duplicate: () => Promise<void>
@@ -243,6 +248,13 @@ function DesignerWindow({
   }
   const { layout } = doc
   const [section, setSection] = useState<Section>('layout')
+  // The alerts every dash shares, opened from a section over it: back, or a click on the rail, leaves them.
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const openAlerts = () => setAlertsOpen(true)
+  const showSection = (next: Section) => {
+    setAlertsOpen(false)
+    setSection(next)
+  }
   const [chosenPageId, setChosenPageId] = useState(() => host.pages[0]?.id ?? host.idlePage?.id ?? '')
   // How the Layout section shows the dash; kept here so it survives a trip to another section.
   const [view, setView] = useState<CanvasView>('outline')
@@ -303,7 +315,7 @@ function DesignerWindow({
     event.preventDefault()
     const index = SECTIONS.findIndex((candidate) => candidate.id === section)
     const next = SECTIONS[(index + (event.key === 'ArrowDown' ? 1 : SECTIONS.length - 1)) % SECTIONS.length]
-    setSection(next.id)
+    showSection(next.id)
     document.getElementById(`${tabsId}-${next.id}`)?.focus()
   }
 
@@ -317,12 +329,14 @@ function DesignerWindow({
       aria-controls={`${tabsId}-panel`}
       tabIndex={section === id ? 0 : -1}
       className={section === id ? 'rail-item active' : 'rail-item'}
-      onClick={() => setSection(id)}
+      onClick={() => showSection(id)}
     >
       <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
       <span className="rail-item-label">{label}</span>
     </button>
   )
+
+  const sectionLabel = SECTIONS.find((candidate) => candidate.id === section)?.label ?? ''
 
   return (
     <div className="designer ready">
@@ -358,21 +372,29 @@ function DesignerWindow({
       {/* One rounded panel: the pages as tabs (another section's name) as its toolbar, the section's panes under it. */}
       <div className="designer-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${section}`}>
         <div className="designer-tabbar">
-          {section === 'layout' ? (
+          {alertsOpen ? (
+            <>
+              <button type="button" className="icon-button" aria-label={`Back to ${sectionLabel}`} title={`Back to ${sectionLabel}`} onClick={() => setAlertsOpen(false)} autoFocus>
+                <ChevronLeft size={16} />
+              </button>
+              <h1 className="designer-tabbar-title">Alerts and Ack</h1>
+            </>
+          ) : section === 'layout' ? (
             <PageTabs layout={layout} pageId={shownPage(layout, chosenPageId)?.id ?? ''} onSelectPage={setChosenPageId} apply={doc.apply} modes={modes} />
           ) : (
-            <h1 className="designer-tabbar-title">{SECTIONS.find((candidate) => candidate.id === section)?.label}</h1>
+            <h1 className="designer-tabbar-title">{sectionLabel}</h1>
           )}
         </div>
         <div className="designer-stage">
           {section === 'layout' && (
             <LayoutSection doc={doc} frame={frame} chosenPageId={chosenPageId} modes={modeActions} view={view} previewState={previewState} showGrid={showGrid} version={version} />
           )}
-          {section === 'review' && (
-            <LapReviewSection doc={doc} frame={frame} previewState={previewState} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />
+          {alertsOpen && <div className="designer-alerts">{alerts}</div>}
+          {!alertsOpen && section === 'review' && (
+            <LapReviewSection doc={doc} frame={frame} previewState={previewState} modes={modeActions} onOpenAlerts={openAlerts} />
           )}
-          {section === 'pitLimiter' && <PitLimiterSection doc={doc} pageId={chosenPageId} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />}
-          {section === 'settings' && (
+          {!alertsOpen && section === 'pitLimiter' && <PitLimiterSection doc={doc} pageId={chosenPageId} modes={modeActions} onOpenAlerts={openAlerts} />}
+          {!alertsOpen && section === 'settings' && (
             <SettingsSection
               layout={layout}
               apply={doc.apply}
@@ -383,7 +405,7 @@ function DesignerWindow({
               onScreenProfile={(profileId) => void runAfterSave(() => send(buildDashSetScreenProfile(layout.id, profileId)), 'The screen size could not be changed.')}
               onDuplicate={() => void runAfterSave(duplicate, 'The dash could not be duplicated.')}
               onReset={() => void runAfterSave(() => send(buildDashReset(layout.id)), 'The dash could not be reset.')}
-              onOpenDashSettings={() => void bridge.openDashSettings()}
+              onOpenAlerts={openAlerts}
               onDelete={() => void send(buildDashDelete(layout.id)).catch((error: unknown) => setActionError(error instanceof Error ? error.message : 'The dash could not be deleted.'))}
             />
           )}

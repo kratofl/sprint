@@ -4,8 +4,6 @@ import { DashColoursContext, DashUnitsContext, dashAlertDefaults, dashAlertFromS
 import type { DashAlertSettings, DashAlertType, DashLaunchWindow, DashLayout } from '@sprint/dashboard'
 import type { ButtonState, SprintCommand } from '../bridge'
 import { NumberBox } from '../designer/controls'
-import { PageCrumbs } from '../shell/PageCrumbs'
-import { PageHeader } from '../shell/PageHeader'
 import { Slider } from '../shell/Slider'
 import { Status } from '../shell/Status'
 import { Switch } from '../shell/Switch'
@@ -59,7 +57,8 @@ const alertOf = (alerts: readonly DashAlertSettings[], type: DashAlertType): Das
   alerts.find((alert) => alert.type === type) ?? dashAlertDefaults.find((alert) => alert.type === type) ?? dashAlertDefaults[0]
 
 /**
- * Dash settings, at the foot of the Dashes sidebar: what every dash shares. Acknowledge (the
+ * Dash settings, at the foot of the Dashes sidebar and behind the designer's "Alerts and Ack"
+ * (each names it in its own toolbar): what every dash shares. Acknowledge (the
  * wheel button that takes an alert down on every dash), then every alert in groups, each with its
  * switch. The picked alert plays on a real dash on the right, with its size, colours and duration
  * below it; it plays again on every change and on Play again.
@@ -95,8 +94,6 @@ export function DashSettings({
 
   return (
     <div className="dash-settings">
-      <PageHeader title="Dashes" />
-      <PageCrumbs root={{ label: 'Dash settings' }} trail={[]} />
       <p className="muted dash-settings-intro">Alerts, the Ack button and the lap review show the same on every dash you drive with.</p>
 
       {error && (

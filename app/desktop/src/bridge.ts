@@ -482,6 +482,8 @@ export type SprintBridge = {
   exportLap(sessionId: string, lapNumber: number): Promise<LapExportResult>
   /** Opens a file dialog and has the host read the chosen `.sprintlap`; nothing is filed until `importLapFile`. */
   openLapFile(): Promise<LapFileOpenResult>
+  /** The same for a `.sprintlap` dropped on the window. */
+  openDroppedLapFile(file: File): Promise<LapFileOpenResult>
   /** Files the opened lap file into the corpus: the driver confirmed what `openLapFile` showed. */
   importLapFile(token: string): Promise<LapImportResult>
   /** Forgets the opened lap file: the driver cancelled. */
@@ -539,10 +541,6 @@ export type SprintBridge = {
   resizeHud(width: number, height: number, done: boolean): void
   /** Opens a dash in its own designer window, or brings that window forward. */
   openDashDesigner(dashId: string): Promise<void>
-  /** From a designer window: brings the main window forward on Dashes > Settings. */
-  openDashSettings(): Promise<void>
-  /** The main window: called when a designer asks for Dashes > Settings (`openDashSettings`). */
-  subscribeOpenDashSettings(listener: () => void): () => void
   /** Opens the pit wall, or brings it forward; with a target, brings that page's or tile's own window forward. */
   openPitWall(target?: { kind: 'page' | 'tile'; id: string }): Promise<void>
   /** A lap of the linked driver's, for the pit wall's traces; an empty trace when there is none. */
@@ -570,6 +568,7 @@ type RawBridge = {
   /** Absent in an older preview stub. */
   exportLap?(sessionId: string, lapNumber: number): Promise<unknown>
   openLapFile?(): Promise<unknown>
+  openDroppedLapFile?(file: File): Promise<unknown>
   importLapFile?(token: string): Promise<unknown>
   discardLapFile?(token: string): Promise<unknown>
   exportDash?(dashId: string): Promise<unknown>
@@ -609,9 +608,6 @@ type RawBridge = {
   resizeHud?(width: number, height: number, done: boolean): void
   /** Absent in the preview harness's stub. */
   openDashDesigner?(dashId: string): Promise<unknown>
-  /** Both absent in the preview harness's stub. */
-  openDashSettings?(): Promise<unknown>
-  subscribeOpenDashSettings?(listener: () => void): () => void
   /** Both absent in an older preview stub. */
   openPitWall?(target?: { kind: 'page' | 'tile'; id: string }): Promise<unknown>
   pitWallTrace?(lap: string): Promise<unknown>
@@ -1260,6 +1256,8 @@ export const bridge: SprintBridge = raw
       exportLap: async (sessionId, lapNumber) =>
         raw.exportLap ? parseLapExportResult(await raw.exportLap(sessionId, lapNumber).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       openLapFile: async () => (raw.openLapFile ? parseLapFileOpenResult(await raw.openLapFile().catch(() => null)) : { outcome: 'failed', error: noLapFiles }),
+      openDroppedLapFile: async (file) =>
+        raw.openDroppedLapFile ? parseLapFileOpenResult(await raw.openDroppedLapFile(file).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       importLapFile: async (token) =>
         raw.importLapFile ? parseLapImportResult(await raw.importLapFile(token).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       discardLapFile: async (token) => { await raw.discardLapFile?.(token).catch(() => null) },
@@ -1311,8 +1309,6 @@ export const bridge: SprintBridge = raw
           : () => undefined,
       resizeHud: (width, height, done) => raw.resizeHud?.(width, height, done),
       openDashDesigner: async (dashId) => { await raw.openDashDesigner?.(dashId) },
-      openDashSettings: async () => { await raw.openDashSettings?.() },
-      subscribeOpenDashSettings: (listener) => (raw.subscribeOpenDashSettings ? raw.subscribeOpenDashSettings(listener) : () => undefined),
       openPitWall: async (target) => { await raw.openPitWall?.(target) },
       pitWallTrace: async (lap) => (raw.pitWallTrace ? parsePitWallTrace(await raw.pitWallTrace(lap).catch(() => null)) : EMPTY_TRACE),
       pitWallMoves: async () => (raw.pitWallMoves ? parsePitWallMoves(await raw.pitWallMoves().catch(() => null)) : EMPTY_MOVES),
@@ -1329,6 +1325,7 @@ export const bridge: SprintBridge = raw
       analysisTrace: async () => null,
       exportLap: async () => ({ outcome: 'failed', error: noLapFiles }),
       openLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
+      openDroppedLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       importLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       discardLapFile: async () => undefined,
       exportDash: async () => ({ outcome: 'failed', error: noDashFiles }),
@@ -1365,8 +1362,6 @@ export const bridge: SprintBridge = raw
       subscribeHud: () => () => undefined,
       resizeHud: () => undefined,
       openDashDesigner: async () => undefined,
-      openDashSettings: async () => undefined,
-      subscribeOpenDashSettings: () => () => undefined,
       openPitWall: async () => undefined,
       pitWallTrace: async () => EMPTY_TRACE,
       pitWallMoves: async () => EMPTY_MOVES,

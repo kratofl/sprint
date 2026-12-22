@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('sprint', {
   exportLap: (sessionId: string, lapNumber: number): Promise<unknown> => ipcRenderer.invoke('sprint:lap-export', sessionId, lapNumber),
   /** A lap file in two steps: open it (the host reads it, nothing is filed), then import or discard it. */
   openLapFile: (): Promise<unknown> => ipcRenderer.invoke('sprint:lap-open'),
+  /** The same for a lap file dropped on the window; only its path crosses. */
+  openDroppedLapFile: (file: File): Promise<unknown> => ipcRenderer.invoke('sprint:lap-open-dropped', webUtils.getPathForFile(file)),
   importLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-import', token),
   discardLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-discard', token),
   /** A dash as a .sprintdash file, and one back as a dash of its own. */
@@ -27,7 +29,7 @@ contextBridge.exposeInMainWorld('sprint', {
   setupDriven: (id: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-driven', id),
   /** A setup version as the game's file, saved wherever the driver picks except the game's folder. */
   exportSetup: (id: string, version: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-export', id, version),
-  /** Setup files or zips dropped on the Setups page, read by the host for the import dialog; only their paths cross. */
+  /** Setup files or zips dropped on the window, read by the host for the import dialog; only their paths cross. */
   reviewSetupImport: (files: readonly File[]): Promise<unknown> =>
     ipcRenderer.invoke('sprint:setup-import-review', files.map((file) => webUtils.getPathForFile(file)).filter((path) => path.length > 0)),
   /** The same, from an open dialog (File › Import setups…, the Setups sidebar's +). */
@@ -57,14 +59,6 @@ contextBridge.exposeInMainWorld('sprint', {
   syncDown: (): Promise<unknown> => ipcRenderer.invoke('sprint:cloud-pull'),
   /** Opens a dash in its own designer window, or brings that window forward (electron/designerWindows.ts). */
   openDashDesigner: (dashId: string): Promise<unknown> => ipcRenderer.invoke('sprint:open-dash-designer', dashId),
-  /** A designer's "Alerts and Ack": brings the main window forward on Dashes > Settings. */
-  openDashSettings: (): Promise<unknown> => ipcRenderer.invoke('sprint:open-dash-settings'),
-  /** The main window hears that request here. */
-  subscribeOpenDashSettings: (listener: () => void): (() => void) => {
-    const onOpen = (): void => listener()
-    ipcRenderer.on('sprint:open-dash-settings', onOpen)
-    return () => { ipcRenderer.removeListener('sprint:open-dash-settings', onOpen) }
-  },
   /** Opens the pit wall, or brings it (or a page's or tile's own window) forward (electron/pitWallWindows.ts). */
   openPitWall: (target?: { kind: 'page' | 'tile'; id: string }): Promise<unknown> => ipcRenderer.invoke('sprint:open-pit-wall', target),
   /** Dev runs only (electron/debugWindow.ts): opens the debug window, or brings it forward. */
