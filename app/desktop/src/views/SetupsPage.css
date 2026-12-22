@@ -47,17 +47,25 @@
   text-overflow: ellipsis;
 }
 
+/* Many variants wrap onto more lines in their own column instead of running over the figures; one
+   line keeps the row at 32px (22px pills + 5px above and below). */
 .setups-pills {
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 5px 0;
 }
 
-/* A variant: a pill, quiet until it is the row's picked one, which is filled. */
+/* A variant: a pill, quiet until it is the row's picked one, which is filled. A name longer than
+   the column ends in an ellipsis (its title has it whole). */
 .setups-pill {
-  display: inline-flex;
+  display: inline-block;
   flex: none;
-  align-items: center;
+  max-width: 100%;
   height: 22px;
+  overflow: hidden;
   padding: 0 8px;
+  line-height: 20px;
+  text-overflow: ellipsis;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: none;
@@ -78,8 +86,9 @@
 }
 
 .setups-pill.add {
+  display: inline-grid;
   width: 22px;
-  justify-content: center;
+  place-items: center;
   padding: 0;
   color: var(--label-tertiary);
 }
@@ -117,23 +126,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-
-/* Files dragged over the page: the whole page is the drop target. */
-.setups-drop {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px dashed var(--control-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  color: var(--label-secondary);
-  pointer-events: none;
 }
 
 /* The Undo bar after a delete: a small floating layer at the foot of the page. */

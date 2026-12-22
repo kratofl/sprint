@@ -53,15 +53,15 @@
   -webkit-app-region: no-drag;
 }
 
-/* The panel, as the main window's: inset 8px from the window's right and the status bar, rounded,
-   a hairline round it. */
+/* The panel, as the main window's: inset 8px from the window's right and 4px over the status bar
+   (its own padding makes up the rest), rounded, a hairline round it. */
 .designer-panel {
   grid-area: panel;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 0 8px 8px 0;
+  margin: 0 8px 4px 0;
   overflow: clip;
   border: 1px solid var(--layer-stroke);
   border-radius: var(--radius-card);
@@ -113,6 +113,14 @@
   min-width: 0;
   min-height: 0;
   overflow: clip;
+}
+
+/* The alerts every dash shares (DashSettings.tsx), over the whole stage, laid out as on Dashes. */
+.designer-alerts {
+  position: absolute;
+  inset: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
 }
 
 /* The small layer over the canvas (the selection bar). */
@@ -238,7 +246,7 @@
 }
 
 .designer-view-caption {
-  padding: 0 6px 0 0;
+  padding: 0 6px 0 8px;
   color: var(--label-secondary);
   font-size: 12px;
 }

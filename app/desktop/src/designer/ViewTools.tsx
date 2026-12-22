@@ -6,6 +6,8 @@ import { Segmented } from './controls'
 /**
  * The title bar's view group in the Layout section: "View" and how the canvas shows the dash
  * (`CanvasView`); once that is the real dash, what it shows (live or a sample moment) and the grid.
+ * Those two come before the switch: the group is held at the right, so they appear to its left and
+ * the switch stays under the pointer.
  */
 export function ViewTools({
   view,
@@ -24,10 +26,6 @@ export function ViewTools({
 }) {
   return (
     <div className="designer-view-tools" role="group" aria-label="View">
-      <span className="designer-view-caption" aria-hidden="true">
-        View
-      </span>
-      <Segmented label="View" value={view} options={CANVAS_VIEWS} onChange={onView} />
       {view !== 'outline' && (
         <>
           <label className="designer-preview" title="What the dash shows while you design">
@@ -52,6 +50,10 @@ export function ViewTools({
           </button>
         </>
       )}
+      <span className="designer-view-caption" aria-hidden="true">
+        View
+      </span>
+      <Segmented label="View" value={view} options={CANVAS_VIEWS} onChange={onView} />
     </div>
   )
 }

@@ -121,7 +121,6 @@ export function DashesView({
   send = () => Promise.resolve(),
   focusDashId,
   openNewDash = false,
-  openSettings = false,
 }: {
   runtime?: RuntimeState
   send?: (command: SprintCommand) => Promise<void>
@@ -129,10 +128,8 @@ export function DashesView({
   focusDashId?: string
   /** Opens the New dash dialog on mount (the command palette's "Create dash"), applied once like `focusDashId`. */
   openNewDash?: boolean
-  /** Shows Dash settings on mount (the designer's "Alerts and Ack"), applied once like `focusDashId`. */
-  openSettings?: boolean
 } = {}) {
-  const [showing, setShowing] = useState<Showing>(openSettings ? { kind: 'settings' } : { kind: 'dashes', filter: ALL_DASHES })
+  const [showing, setShowing] = useState<Showing>({ kind: 'dashes', filter: ALL_DASHES })
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [sentences, setSentences] = useState<FilterSentence[]>([])
@@ -168,10 +165,6 @@ export function DashesView({
   useEffect(() => {
     if (openNewDash) setDialog({ kind: 'newDash' })
   }, [openNewDash])
-
-  useEffect(() => {
-    if (openSettings) setShowing({ kind: 'settings' })
-  }, [openSettings])
 
   useEffect(() => {
     const known = pendingCreateIds.current
@@ -385,7 +378,11 @@ export function DashesView({
       </Explorer>
 
       {showing.kind === 'settings' ? (
-        <DashSettings layouts={layouts} devices={state.devices} alerts={state.alerts} buttons={state.buttons} send={send} />
+        <>
+          <PageHeader title="Dashes" />
+          <PageCrumbs root={{ label: 'Dash settings' }} trail={[]} />
+          <DashSettings layouts={layouts} devices={state.devices} alerts={state.alerts} buttons={state.buttons} send={send} />
+        </>
       ) : (
         <div className="dashes">
           <PageHeader title="Dashes">

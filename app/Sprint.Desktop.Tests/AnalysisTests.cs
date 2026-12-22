@@ -181,6 +181,17 @@ public sealed class AnalysisTests
         Assert.Equal("US", GameTrackCatalog.Country(Lmu, folder));
     }
 
+    [Theory]
+    [InlineData("Silverstone Grand Prix Circuit", "Grand Prix")]
+    [InlineData("Silverstone Grand Prix Circuit - ELMS", "Grand Prix · ELMS")]
+    [InlineData("Silverstone Grand Prix Circuit - WEC", "Grand Prix · WEC")]
+    public void EverySeriesNameOfSilverstoneIsTheOneCircuit(string track, string layout)
+    {
+        Assert.Equal("silverstone", GameTrackCatalog.CircuitId(Lmu, track));
+        Assert.Equal(layout, GameTrackCatalog.LayoutLabel(Lmu, track));
+        Assert.Equal("GB", GameTrackCatalog.Country(Lmu, track));
+    }
+
     [Fact]
     public void PickingACircuitWithSeveralLayoutsLeavesTheLayoutUnanswered()
     {

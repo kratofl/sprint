@@ -42,7 +42,8 @@ is at the top and fills as you go.
 
 A lap opens with its line on the track and every channel the car recorded, against your best here.
 Up to four more laps join it with + Lap (Ctrl+L): your own, imported or one a friend sent as a lap
-file. Every chart draws them all, and Where the time goes says which corners it gains and loses.
+file. Drop a lap file anywhere on the window to import it. Every chart draws them all, and Where the
+time goes says which corners it gains and loses.
 [ and ] step to the lap before or after. A wheel button set to Mark this spot leaves a note on the
 lap where you pressed it, to read and rewrite here afterwards.
 
@@ -115,6 +116,6 @@ the engineer sees when you've read it.
 Setups shows the game's setups by car, Race then Quali, a row per track with its variants (Dry or
 Wet, Esport or Safe). It stays in step with the game's setup folder: change a value on a setup's
 page and "Save to the game" writes it there, ready to load in the garage, and every save keeps a
-version you can look back at. Drop `.svm` files or a setup shop's zip on the page to add them; + after
-a track's variants copies a setup as another variant. Delete puts the file in the recycle bin, with
-Undo at the foot of the page. Export… saves a setup as a file wherever you pick.
+version you can look back at. Drop `.svm` files or a setup shop's zip anywhere on Sprint's window to
+add them; + after a track's variants copies a setup as another variant. Delete puts the file in the
+recycle bin, with Undo at the foot of the page. Export… saves a setup as a file wherever you pick.

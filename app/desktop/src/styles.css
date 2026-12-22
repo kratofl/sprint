@@ -133,14 +133,16 @@ a:hover {
    One grid on .app. The window's colour carries the chrome: the menu strip across the top, the
    rail down the left, the status bar along the foot, with no lines between them. The content is
    one rounded panel inset in the window, a hairline round it: the toolbar is its top, .content
-   the rest. The explorer column is `auto`: a page with its own sidebar (`hasExplorer`, shell/nav.ts) renders one
+   the rest. The inset is 8px at the right; the strip's and the status bar's own padding make up
+   most of it at the top and foot, so the panel sits flush under the strip and 4px over the
+   status bar, and all three gaps read the same. The explorer column is `auto`: a page with its own sidebar (`hasExplorer`, shell/nav.ts) renders one
    there, framed so it and the panel read as one shape; every other page renders none and the
    column folds to nothing. */
 
 .app {
   display: grid;
   grid-template-columns: 56px auto minmax(0, 1fr);
-  grid-template-rows: 32px 48px minmax(0, 1fr) 24px;
+  grid-template-rows: 32px 40px minmax(0, 1fr) 24px;
   grid-template-areas:
     "strip strip strip"
     "rail explorer toolbar"
@@ -157,7 +159,7 @@ a:hover {
   grid-area: content;
   min-width: 0;
   overflow-y: auto;
-  margin: 0 8px 8px 0;
+  margin: 0 8px 4px 0;
   padding: 16px 20px;
   border: 1px solid var(--layer-stroke);
   border-top: 0;
@@ -165,6 +167,24 @@ a:hover {
   background: var(--surface);
 }
 
+/* Setups or a lap file dragged in from outside, over the whole panel (shell/fileDrop.ts); the window
+   takes the drop, so this only shows it. */
+.file-drop {
+  z-index: 5;
+  display: flex;
+  grid-row: toolbar-start / content-end;
+  grid-column: content;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 8px 4px 0;
+  border: 1px dashed var(--control-stroke);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--label-secondary);
+  pointer-events: none;
+}
 
 /* The trails layer, painted once from plain strokes (no filters). The entrance only fades and
    slides the finished layer and does not hold its end state, so it settles into a static paint. */
@@ -248,7 +268,6 @@ a:hover {
 /* Under the strip's menus: two classes, so it beats `.menu-layer`'s z-index further down. */
 .menu-layer.menu-strip-layer {
   z-index: -1;
-  -webkit-app-region: no-drag;
 }
 
 .menu-strip-menu {
@@ -295,11 +314,11 @@ a:hover {
   -webkit-app-region: no-drag;
 }
 
-/* Electron reads drag regions in document order, not by what is drawn on top: the toolbar and the
-   explorer's head come after the strip, and would drag the window under a menu hanging over them.
-   While one is open, they stop dragging. */
-.app:has(.menu-strip-flyout) :is(.titlebar, .explorer-head) {
-  -webkit-app-region: no-drag;
+/* A press on a drag region goes to the OS and never reaches the page, so it could not close an open
+   menu, popover or select, whatever is drawn over it. While one is open, nothing in the window drags
+   (every window: the strip, the toolbar, the designer's title bar, the pit wall's). */
+:root:has(.menu-layer, select:open) * {
+  -webkit-app-region: no-drag !important;
 }
 
 /* ── Toolbar (40px): the panel's top, no line under it: it runs into the page ──
@@ -315,7 +334,7 @@ a:hover {
   column-gap: 12px;
   height: 40px;
   min-width: 0;
-  margin: 8px 8px 0 0;
+  margin: 0 8px 0 0;
   padding: 0 8px 0 16px;
   border: 1px solid var(--layer-stroke);
   border-bottom: 0;
@@ -539,7 +558,7 @@ button.titlebar-path-crumb:hover {
   align-items: center;
   gap: 2px;
   min-height: 0;
-  padding: 8px 0;
+  padding: 4px 0;
   overflow: hidden auto;
 }
 
@@ -692,7 +711,7 @@ button.titlebar-path-crumb:hover {
   flex-direction: column;
   width: 248px;
   min-height: 0;
-  margin: 8px 0;
+  margin: 0 0 4px;
   border: 1px solid var(--layer-stroke);
   border-right: 0;
   border-radius: var(--radius-card) 0 0 var(--radius-card);
@@ -1484,8 +1503,7 @@ button.titlebar-path-crumb:hover {
 }
 
 /* Focus = the edge turns to the focus colour and doubles to 2px (1px border + 1px
-   ring), no outline. The state rules set background-color only: the `background`
-   shorthand would also wipe the select's drawn chevron (a background-image). */
+   ring), no outline. */
 :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'])):focus,
 :where(select, textarea):focus,
 .input:focus-within {
@@ -1505,23 +1523,86 @@ button.titlebar-path-crumb:hover {
   color: var(--label-secondary);
 }
 
-/* Native select with a drawn chevron (no hex in a data URI; follows the text colour). */
+/* Every select opens the app's dropdown, not the OS list: Chromium's customizable select
+   (base-select) dressed as `.menu-flyout` and `.menu-item`, the picked option ticked in brand.
+   Keyboard, typeahead and the value stay native. Select and list both need base-select, each in a
+   rule of its own: the build's CSS minifier drops `::picker(select)` from a shared selector list,
+   and the list then opens invisibly. */
 :where(select) {
-  appearance: none;
-  padding-right: 24px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 50%,
-    calc(100% - 11px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
+  appearance: base-select;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+/* Its chevron: Lucide's chevron-down as a mask, the one the app's menu buttons carry. */
+:where(select)::picker-icon {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: var(--label-secondary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+::picker(select) {
+  appearance: base-select;
+  min-width: 160px;
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--acrylic-stroke);
+  border-radius: var(--radius-card);
+  background: var(--acrylic);
+  box-shadow: var(--shadow-flyout);
+  backdrop-filter: blur(14px);
+  color: var(--label);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  ::picker(select) {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
 }
 
 :where(select) option {
-  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--label);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+:where(select) option + option {
+  margin-top: 2px;
+}
+
+:where(select) option:is(:hover, :focus-visible):not(:disabled) {
+  outline: none;
+  background: var(--subtle-selected);
+}
+
+:where(select) option:disabled {
+  color: var(--label-disabled);
+}
+
+/* The tick: Lucide's check as a mask, so it takes the brand colour (the label's under the pointer). */
+:where(select) option::checkmark {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background: var(--brand-500);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+:where(select) option:hover::checkmark {
+  background: currentColor;
 }
 
 :where(input[type='checkbox'], input[type='radio'], input[type='range']) {
@@ -3187,9 +3268,9 @@ button.filter-sentence-part:hover {
   color: inherit;
 }
 
-.menu-item.menu-item-back {
-  color: var(--label-secondary);
-  font-size: 12px;
+/* An item that folds its values out under it (Filter's properties): its chevron turns down. */
+.menu-item[aria-expanded='true'] > svg.menu-item-trail {
+  transform: rotate(90deg);
 }
 
 .menu-empty {

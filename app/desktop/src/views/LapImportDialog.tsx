@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { bridge } from '../bridge'
-import type { LapFileOffer } from '../bridge'
+import type { LapFileOffer, LapFileOpenResult } from '../bridge'
 import { ContentDialog } from '../shell/ContentDialog'
 import { importNotice, lapFileFacts, lapFileFailed } from './AnalysisDomain'
 import type { LapFileNotice } from './AnalysisDomain'
@@ -12,16 +12,16 @@ type LapImport = { phase: 'closed' } | { phase: 'confirm'; offer: LapFileOffer }
 
 /**
  * Importing a friend's `.sprintlap` (#198), for Sessions: `open` shows the
- * file picker, the host reads the file without filing it, and `dialog` shows what it holds until
+ * file picker and `openDropped` takes a file dropped on the window, the host reads the file without filing it, and `dialog` shows what it holds until
  * the driver adds it or cancels. Nothing goes into the corpus before Add. A file that cannot be
  * read, and how the add went, come back through `onNotice` for the page's own infobar.
  */
-export function useLapFileImport(onNotice: (notice: LapFileNotice | null) => void): { open: () => void; dialog: ReactNode } {
+export function useLapFileImport(onNotice: (notice: LapFileNotice | null) => void): { open: () => void; openDropped: (file: File) => void; dialog: ReactNode } {
   const [state, setState] = useState<LapImport>({ phase: 'closed' })
 
-  const open = async () => {
+  const read = async (opening: Promise<LapFileOpenResult>) => {
     onNotice(null)
-    const result = await bridge.openLapFile()
+    const result = await opening
     if (result.outcome === 'opened') setState({ phase: 'confirm', offer: result.offer })
     else if (result.outcome === 'failed') onNotice(lapFileFailed(result.error))
   }
@@ -39,7 +39,8 @@ export function useLapFileImport(onNotice: (notice: LapFileNotice | null) => voi
   }
 
   return {
-    open: () => void open(),
+    open: () => void read(bridge.openLapFile()),
+    openDropped: (file) => void read(bridge.openDroppedLapFile(file)),
     dialog: state.phase === 'closed' ? null : <LapImportDialog offer={state.offer} adding={state.phase === 'adding'} onAdd={(offer) => void add(offer)} onCancel={cancel} />,
   }
 }

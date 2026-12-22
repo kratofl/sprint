@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Check, FileOutput, FileUp, FolderOpen, Plus, SlidersVertical, Trash2, X } from 'lucide-react'
 import { bridge, type SprintCommand } from '../bridge'
 import { Explorer, ExplorerGroup, ExplorerRow, ExplorerSearch } from '../shell/Explorer'
@@ -61,13 +61,24 @@ const UNDO_KEY = platform === 'mac' ? '⌘Z' : 'Ctrl+Z'
  * Setups: the setups Le Mans Ultimate stores, kept in step with its setup folder by the host
  * (SetupLibrary in Core). Two pages: the list (the sidebar's cars, the picked car's setups by
  * category with a row per track and its variants as pills, the picked setup in the property
- * panel) and one setup opened full width (SetupsPages.tsx). Adding files (dropped on the page, the
+ * panel) and one setup opened full width (SetupsPages.tsx). Adding files (dropped on the window, the
  * sidebar's +, New setup, File › Import setups…) goes through a review dialog; a delete goes to the
  * recycle bin at once with Undo at the foot. Everything that changes a setup is a command the host
  * runs; the list is fetched again on a visit, after each command, and when the game's folder
  * changed (`revision`).
  */
-export function SetupsView({ send, revision, openImport }: { send: (command: SprintCommand) => Promise<void>; revision: number; openImport: boolean }) {
+export function SetupsView({
+  send,
+  revision,
+  openImport,
+  dropped,
+}: {
+  send: (command: SprintCommand) => Promise<void>
+  revision: number
+  openImport: boolean
+  /** Setup files dropped on the window (shell/fileDrop.ts), handed off for one render like `openImport`. */
+  dropped?: readonly File[]
+}) {
   const [opened, setOpened] = useState<{ id: string; version: string | null } | null>(null)
   const [shown, setShown] = useState(0)
   const [carKey, setCarKey] = useState<string | null>(null)
@@ -80,7 +91,6 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
   const [review, setReview] = useState<SetupImportReview | null>(null)
   const [notice, setNotice] = useState<SetupsNotice | null>(null)
   const [deleted, setDeleted] = useState<{ id: string; name: string } | null>(null)
-  const [dropping, setDropping] = useState(false)
   const folds = useFolds()
   // Both only ever count up, so their sum moves whenever either does.
   const refresh = shown + revision
@@ -116,6 +126,12 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
   useEffect(() => {
     if (openImport) pickFiles()
   }, [openImport])
+
+  useEffect(() => {
+    if (!dropped) return
+    setNotice(null)
+    void bridge.reviewSetupImport(dropped).then(showReview)
+  }, [dropped])
 
   const remove = async (setup: SetupItem) => {
     setNotice(null)
@@ -267,6 +283,7 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
           }}
         />
         {undoBar}
+        {importDialog}
       </>
     )
   }
@@ -287,27 +304,6 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
     const box = event.currentTarget.getBoundingClientRect()
     const anchor = kind === 'setup' && (event.clientX > 0 || event.clientY > 0) ? { x: event.clientX, y: event.clientY } : { x: box.left, y: box.bottom + 4 }
     setMenu({ kind, setupId: setup.id, anchor, origin: event.currentTarget })
-  }
-
-  // Files dragged in from Explorer: the whole page takes the drop.
-  const hasFiles = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes('Files')
-  const dropHandlers = {
-    onDragOver: (event: DragEvent<HTMLElement>) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-      event.dataTransfer.dropEffect = 'copy'
-      setDropping(true)
-    },
-    onDragLeave: (event: DragEvent<HTMLElement>) => {
-      if (event.relatedTarget === null || !event.currentTarget.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null)) setDropping(false)
-    },
-    onDrop: (event: DragEvent<HTMLElement>) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-      setDropping(false)
-      setNotice(null)
-      void bridge.reviewSetupImport([...event.dataTransfer.files]).then(showReview)
-    },
   }
 
   return (
@@ -341,7 +337,7 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
         {setups.length > 0 && cars.length === 0 && <p className="explorer-none">No setups match.</p>}
       </Explorer>
 
-      <div className={dropping ? 'setups dropping' : 'setups'} aria-busy={library.kind === 'loading'} {...dropHandlers}>
+      <div className="setups" aria-busy={library.kind === 'loading'}>
         <PageHeader title="Setups">
           {car && (
             <>
@@ -432,12 +428,6 @@ export function SetupsView({ send, revision, openImport }: { send: (command: Spr
                 onOpen={() => setOpened({ id: picked.id, version: null })}
               />
             )}
-          </div>
-        )}
-        {dropping && (
-          <div className="setups-drop" aria-hidden="true">
-            <FileUp size={24} strokeWidth={1.5} />
-            <span>Drop .svm files or a zip to add them</span>
           </div>
         )}
         {undoBar}
@@ -568,7 +558,7 @@ function SetupList({
   onMenu: (kind: SetupsMenu['kind'], setup: SetupItem, event: ReactMouseEvent<HTMLElement>) => void
 }) {
   const columns = SETUP_COLUMNS.map((column) => column.id).filter((column) => shown.includes(column))
-  const grid = { gridTemplateColumns: ['200px', 'minmax(0, 1fr)', ...columns.map((column) => COLUMN_WIDTHS[column])].join(' ') }
+  const grid = { gridTemplateColumns: ['200px', 'minmax(140px, 1fr)', ...columns.map((column) => COLUMN_WIDTHS[column])].join(' ') }
   const cell = (setup: SetupItem, column: SetupColumn) => {
     const laps = driven.get(setup.id)
     switch (column) {

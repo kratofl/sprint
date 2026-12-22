@@ -1341,7 +1341,7 @@
 .pw-t-core.hot { stroke: var(--heat-hot); }
 
 .pw-t-brake.cold { fill: var(--heat-cold); }
-.pw-t-brake.ok { fill: var(--label-tertiary); }
+.pw-t-brake.ok { fill: var(--heat-good); }
 .pw-t-brake.warm { fill: var(--heat-warm); }
 .pw-t-brake.hot { fill: var(--heat-hot); }
 

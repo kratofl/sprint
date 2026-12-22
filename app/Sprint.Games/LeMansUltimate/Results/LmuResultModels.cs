@@ -54,8 +54,12 @@ public sealed class LmuSessionResult
     /// <summary>Every scored driver in the session, in file order.</summary>
     public IReadOnlyList<LmuDriverResult> Drivers { get; init; } = [];
 
-    /// <summary>The local player's entry, if the file marks one (<c>isPlayer=1</c>).</summary>
-    public LmuDriverResult? Player => this.Drivers.FirstOrDefault(d => d.IsPlayer);
+    /// <summary>
+    /// The local player's entry when the file alone can tell: the one human in it. Online the game
+    /// marks every human (<c>isPlayer=1</c>), so there it is null rather than whoever is listed
+    /// first; <see cref="LmuResultsImporter"/> then looks for the local driver by name.
+    /// </summary>
+    public LmuDriverResult? Player => this.Drivers.Where(d => d.IsPlayer).Take(2).ToList() is [LmuDriverResult only] ? only : null;
 }
 
 /// <summary>One driver's entry within a session result: identity, standings, and laps.</summary>
@@ -79,7 +83,7 @@ public sealed class LmuDriverResult
     /// <summary>Vehicle/livery name as written by the sim.</summary>
     public string VehicleName { get; init; } = "";
 
-    /// <summary>True when this entry is the local player (<c>isPlayer=1</c>).</summary>
+    /// <summary>True when a human drove this entry (<c>isPlayer=1</c>): online that is the whole field, not only the local player.</summary>
     public bool IsPlayer { get; init; }
 
     /// <summary>Overall grid position, or null (absent in practice/qualifying files).</summary>

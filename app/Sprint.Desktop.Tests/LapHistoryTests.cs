@@ -166,6 +166,44 @@ public sealed class LapHistoryTests
         Assert.Equal(2, store.Sessions.Count);
     }
 
+    [Theory]
+    [InlineData(10)] // Restarted: the clock runs back.
+    [InlineData(5000)] // A server joined mid-session: a later clock, only the lap count starts over.
+    public void TheSameKindOfSessionStartedAgainIsItsOwnSessionWithAllItsLaps(double secondClock)
+    {
+        CollectingLapHistoryStore store = new CollectingLapHistoryStore();
+        LapHistoryRecorder recorder = NewRecorder(store);
+
+        recorder.Ingest(OnClock(600, Frame(SessionType.Practice, lap: 1)));
+        recorder.Ingest(OnClock(731, Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0)));
+        recorder.Ingest(OnClock(861, Frame(SessionType.Practice, lap: 3, lastLapTime: 130.0)));
+        recorder.Ingest(OnClock(secondClock, Frame(SessionType.Practice, lap: 1)));
+        recorder.Ingest(OnClock(secondClock + 129, Frame(SessionType.Practice, lap: 2, lastLapTime: 129.0)));
+
+        Assert.Equal(
+            [[131.0, 130.0], [129.0]],
+            store.Sessions.Select(session => session.Laps.Select(lap => lap.LapTimeSeconds).ToArray()));
+    }
+
+    [Fact]
+    public void TheGarageScreenReportingNoLapDoesNotEndTheSession()
+    {
+        CollectingLapHistoryStore store = new CollectingLapHistoryStore();
+        LapHistoryRecorder recorder = NewRecorder(store);
+
+        recorder.Ingest(OnClock(600, Frame(SessionType.Practice, lap: 1)));
+        recorder.Ingest(OnClock(731, Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0)));
+        TelemetryFrame garage = OnClock(760, Frame(SessionType.Practice, lap: 0));
+        recorder.Ingest(garage with { Session = garage.Session with { InCar = false } });
+        recorder.Ingest(OnClock(800, Frame(SessionType.Practice, lap: 2, lastLapTime: 131.0)));
+        recorder.Ingest(OnClock(930, Frame(SessionType.Practice, lap: 3, lastLapTime: 130.0)));
+
+        Assert.Equal([131.0, 130.0], Assert.Single(store.Sessions).Laps.Select(lap => lap.LapTimeSeconds));
+    }
+
+    private static TelemetryFrame OnClock(double sessionTime, TelemetryFrame frame) =>
+        frame with { Session = frame.Session with { SessionTime = sessionTime } };
+
     [Fact]
     public void ALapIsNotFiledUntilTheGameHasNamedTheTrackAndCar()
     {

@@ -284,7 +284,8 @@ normalises on blur; defaults to today. NEVER three separate day/month/year selec
 
 The full field shows the value; the trigger on the right is a small icon button with a chevron-down.
 Use for 6+ options, data-driven labels, saved form values, rare settings, or tight space. NEVER
-make the whole dropdown a button, or use a select to switch panes.
+make the whole dropdown a button, or use a select to switch panes. Desktop: every `<select>` opens
+the app's dropdown (the menu flyout's look, the picked option ticked), never the OS list.
 
 ### Segmented control
 
@@ -352,7 +353,8 @@ navigation, the panel is the content. Every page is one click on the rail.
   neutral fill and full colour, never brand colour. It is above navigation, not a sidebar: no names,
   no fold. There is no On track page: the session being recorded is the newest entry in
   [Sessions](#sessions), and the HUD is Tools' (HUD while driving, Arrange HUD, HUD settings…).
-- **Panel: the content.** One panel inset 8px in the window, rounded, a `--layer-stroke` hairline
+- **Panel: the content.** One panel inset 8px from the window's right edge, flush under the menu
+  strip and 4px over the status bar (their own padding makes up the rest, so the gaps read alike), rounded, a `--layer-stroke` hairline
   round it, on `surface`: the 40px toolbar on top runs into the page with no line under it.
 - **Sidebar: an area's own navigation** (248px, the explorer slot beside the rail;
   `shell/Explorer.tsx`). On the window's colour with its own hairline edge, rounded at the left and
@@ -458,8 +460,8 @@ a menu with the current value checked).
 ### Filter
 
 A list page's Filter (`shell/FilterBar.tsx`, the model in `shell/listView.ts`): the toolbar's
-`Filter F` pill opens the properties the list filters by (Class, Car, Track…); a property opens its
-values, each with how many items it would leave and the picked ones checked, and the menu stays open
+`Filter F` pill opens the properties the list filters by (Class, Car, Track…); a property folds
+its values out under it, one property at a time, each with how many items it would leave and the picked ones checked, and the menu stays open
 for several picks. What is picked reads as a sentence under the toolbar, "Track is Monza", "Car is
 any of 2 cars": the verb flips is / is not on a click, the values open that property's menu again,
 × removes it. Several sentences narrow together. The count at the strip's right says what is left
@@ -517,7 +519,8 @@ none, an empty state offers Add device.
 The sidebar is "Dashes" with its search and + (New dash), then All dashes and the categories, each
 with its count, the built-in ones first and your own marked "yours" (right-click renames or deletes
 one); Dash settings (the alerts every dash shares and their Ack; colours stay in Settings) sits at its
-foot. The toolbar names the picked category, then Filter (screen, category), Display (tiles or
+foot, and opens inside the designer too (Settings › Alerts and Ack, the lap review's and the pit
+limiter's bell), never by jumping to the main window. The toolbar names the picked category, then Filter (screen, category), Display (tiles or
 list, grouped by category or not, by name or screen size, screen and page count shown or not),
 Import… and New dash, the primary, last. The dashes are grouped by category, each a still of its
 first page (a picture, never live) with its name, screen size and page count. A click picks one for the property panel: a large still,
@@ -656,7 +659,8 @@ there, what the game saves shows up here, and every save keeps a version.
 - **Delete** moves the file to the recycle bin and keeps its versions in Sprint; a glass bar at the
   page's foot says so with Undo (Ctrl+Z, ⌘Z) for ten seconds. A setup deleted in the folder leaves
   the list too.
-- **Adding files.** Drop `.svm` files or a setup shop's zip on the page, or pick them (the sidebar's
+- **Adding files.** Drop `.svm` files or a setup shop's zip anywhere on the window (a `.sprintlap`
+  dropped the same way opens on Sessions; `shell/fileDrop.ts`), or pick them (the sidebar's
   +, New setup, File › Import setups…). The "Add setups" dialog reviews them before anything is
   written: each file with its track as a picker (from the zip's folders or the name; dashed "Pick a
   track" when neither says) and what it is as (category and variant from the name, else Not sorted);

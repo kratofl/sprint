@@ -129,4 +129,11 @@ public interface IResultsImporter
     /// one-off pass, never a poll. Empty for an archive that does not name liveries.
     /// </summary>
     IReadOnlyList<ResultsCar> ListCars() => [];
+
+    /// <summary>
+    /// The entry as imports read it until December 2026, when that took another driver for the
+    /// local one; null when it did not, or when nothing says who the local driver is. Only for
+    /// finding what those imports filed.
+    /// </summary>
+    ImportedSession? ReadAsStranger(ResultsArchiveEntry entry) => null;
 }

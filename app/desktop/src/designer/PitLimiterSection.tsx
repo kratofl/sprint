@@ -25,19 +25,19 @@ const PIT_FRAME = previewFrame('pit')
  * three looks are picked above the stage; with the gear or the box the driver drops widgets of the
  * overlay's own on an empty copy of the grid, with the Layout section's tools (`LayoutSection`
  * with an overlay, over `pitLimiterView`). The stage shows the page chosen in Layout faded back and
- * the overlay at full strength over it. Turning it on or off is app-wide, on Dashes > Settings.
+ * the overlay at full strength over it. Turning it on or off is app-wide, with the alerts (DashSettings.tsx).
  */
 export function PitLimiterSection({
   doc,
   pageId,
   modes,
-  onOpenDashSettings,
+  onOpenAlerts,
 }: {
   doc: DesignerDocApi
   /** The page the overlay is shown over (the one chosen in the Layout section). */
   pageId: string
   modes: ModeActions
-  onOpenDashSettings: () => void
+  onOpenAlerts: () => void
 }) {
   const { layout, apply } = doc
   const style = pitLimiterStyle(layout)
@@ -50,7 +50,7 @@ export function PitLimiterSection({
 
   const backdrop = (width: number, height: number) => <PitBackdrop layout={layout} pageId={underId} width={width} height={height} />
   const choices = <StyleChoices style={style} tracked={layout.colSizes !== undefined} onStyle={(next) => apply((current) => setPitLimiterStyle(current, next))} />
-  const panel = <PitPanel layout={layout} onClear={() => apply(clearPitLimiterWidgets)} onOpenDashSettings={onOpenDashSettings} />
+  const panel = <PitPanel layout={layout} onClear={() => apply(clearPitLimiterWidgets)} onOpenAlerts={onOpenAlerts} />
 
   if (style === 'full') return <FullScreenStage layout={layout} backdrop={backdrop} aboveStage={choices} panel={panel} />
   return (
@@ -162,7 +162,7 @@ function StyleThumb({ style }: { style: DashPitLimiterStyle }) {
 }
 
 /** The section's panel while nothing is selected: what the overlay is, where it is turned on, and clearing its widgets. */
-function PitPanel({ layout, onClear, onOpenDashSettings }: { layout: DashLayout; onClear: () => void; onOpenDashSettings: () => void }) {
+function PitPanel({ layout, onClear, onOpenAlerts }: { layout: DashLayout; onClear: () => void; onOpenAlerts: () => void }) {
   const style = pitLimiterStyle(layout)
   return (
     <aside className="designer-pane designer-inspector" aria-label="Pit limiter">
@@ -172,8 +172,8 @@ function PitPanel({ layout, onClear, onOpenDashSettings }: { layout: DashLayout;
       <p className="field-hint">Shown over the dash while the pit limiter is on. Spots you leave empty show the dash underneath.</p>
       <div className="designer-group">
         <h3 className="designer-group-title">On every dash</h3>
-        <p className="field-hint">Turning it on or off is set for every dash on the Dashes page.</p>
-        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenDashSettings}>
+        <p className="field-hint">Turning it on or off is set for every dash at once.</p>
+        <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" onClick={onOpenAlerts}>
           <Bell size={16} />
         </button>
       </div>

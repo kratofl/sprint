@@ -17,6 +17,10 @@ public sealed class LmuResultsImporter : IResultsImporter
 
     private readonly LmuResultsReader _reader;
 
+    // Who drives on this machine, as far as the archive has been walked for it (LocalDriverNames).
+    private readonly List<string> _localNames = [];
+    private IEnumerator<string>? _soloNames;
+
     /// <param name="directory">Directory holding the result XMLs. Need not exist yet.</param>
     public LmuResultsImporter(string directory)
         : this(new LmuResultsReader(directory))
@@ -42,21 +46,94 @@ public sealed class LmuResultsImporter : IResultsImporter
             file.Length,
             file.LastWriteTimeUtc))];
 
-    public ImportedSession? Read(ResultsArchiveEntry entry)
+    public ImportedSession? Read(ResultsArchiveEntry entry) =>
+        this.Parse(entry) is { } result ? Map(result, this.LocalDriver(result)) : null;
+
+    public ImportedSession? ReadAsStranger(ResultsArchiveEntry entry)
+    {
+        // Until an archive says who the local driver is, nobody in it is known to be a stranger.
+        if (this.Parse(entry) is not { } result
+            || result.Drivers.FirstOrDefault(driver => driver.IsPlayer) is not { } first
+            || !this.LocalDriverNames().Any()
+            || this.LocalDriverNames().Contains(first.Name, StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        return Map(result, first);
+    }
+
+    private LmuSessionResult? Parse(ResultsArchiveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
         // The id is this importer's own key and a path only to this importer, so a key from
         // anywhere else names no file here — and File.Exists answers that without throwing on an
         // id that is not a path at all.
-        if (!File.Exists(entry.Id)
-            || !this._reader.TryReadFile(entry.Id, out LmuSessionResult? result, out _)
-            || result is null)
+        return File.Exists(entry.Id) && this._reader.TryReadFile(entry.Id, out LmuSessionResult? result, out _) ? result : null;
+    }
+
+    /// <summary>
+    /// The local driver's entry. An online result marks every human as a player and nothing else in
+    /// it says whose machine wrote it, so there it is the entry under one of the local driver's
+    /// names; null when none is in the file once, since a guess would file a stranger's laps as the
+    /// driver's.
+    /// </summary>
+    private LmuDriverResult? LocalDriver(LmuSessionResult result)
+    {
+        if (result.Player is { } only)
         {
-            return null;
+            return only;
         }
 
-        return Map(result);
+        List<LmuDriverResult> humans = [.. result.Drivers.Where(driver => driver.IsPlayer)];
+        return humans.Count == 0
+            ? null
+            : this.LocalDriverNames()
+                .Select(name => humans.Where(driver => string.Equals(driver.Name, name, StringComparison.Ordinal)).ToList())
+                .FirstOrDefault(named => named.Count == 1)?[0];
+    }
+
+    /// <summary>
+    /// The names in the sessions with one human in them, which can only be the local driver: newest
+    /// first, more than one after a rename. The archive is walked once, and only as far as a caller
+    /// asks: the newest solo session nearly always settles it.
+    /// </summary>
+    private IEnumerable<string> LocalDriverNames()
+    {
+        for (int index = 0; index < this._localNames.Count || this.FindNextName(); index++)
+        {
+            yield return this._localNames[index];
+        }
+    }
+
+    /// <summary>Walks on to a solo session under a name not seen yet; false at the end of the archive.</summary>
+    private bool FindNextName()
+    {
+        this._soloNames ??= this.SoloNames().GetEnumerator();
+        while (this._soloNames.MoveNext())
+        {
+            if (!this._localNames.Contains(this._soloNames.Current, StringComparer.Ordinal))
+            {
+                this._localNames.Add(this._soloNames.Current);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private IEnumerable<string> SoloNames()
+    {
+        foreach (FileInfo file in this._reader.ListResultFiles())
+        {
+            if (this._reader.TryReadFile(file.FullName, out LmuSessionResult? result, out _)
+                && result?.Player is { } only
+                && !Blank(only.Name))
+            {
+                yield return only.Name;
+            }
+        }
     }
 
     /// <summary>
@@ -87,7 +164,7 @@ public sealed class LmuResultsImporter : IResultsImporter
         return [.. cars.Values];
     }
 
-    private static ImportedSession? Map(LmuSessionResult result)
+    private static ImportedSession? Map(LmuSessionResult result, LmuDriverResult? player)
     {
         // Without a player there is no driver whose history this is, and without a course or a
         // car model there is no bucket to file it in. Substituting the venue for a missing
@@ -95,7 +172,7 @@ public sealed class LmuResultsImporter : IResultsImporter
         // never write to — the laps would be present but joined to nothing, which is worse
         // than not importing them. The recorder refuses a blank track or car for the same
         // reason.
-        if (result.Player is not { } player
+        if (player is null
             || Blank(result.TrackCourse)
             || Blank(player.CarType))
         {

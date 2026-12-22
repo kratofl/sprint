@@ -122,6 +122,11 @@ Two writers (the live recorder, the results importer), one reader. One JSON file
 - Every qualifier (conditions, fuel, energy, tyres, program tags) is nullable. Imports can never supply
   them, so filtering on them would discard imported laps. Usage is measured between crossings: the
   first lap of each session has none and a refuel yields `null`, never a negative.
+- **A session that starts over is a new one**, though kind, track and car stay the same: with Sprint
+  open all day the game counts laps from 1 again, and filed on into the open session they were
+  dropped as already seen (until 2026-12-22; the archive import then offered them). The recorder
+  closes when the session clock (`SessionWatch`) or the lap count in the car runs back. The garage
+  screen reports no lap, so a count seen there ends nothing.
 - **A crossing waits for its lap time.** LMU's lap number (telemetry) and lap time (scoring, ~5 Hz)
   can tick over a frame apart at the line, either way round, so the crossing frame can still carry the
   lap before's time. The recorder files a lap only once a new time arrives within a second of the
@@ -256,10 +261,17 @@ setting changes on the next poll.
 - The importer keys on `TrackCourse` (the layout, never `TrackVenue`) and `CarType` (the model).
   `LeMansUltimateGameData.GameName` is the single constant both writers stamp. A file that cannot be
   keyed is skipped and logged rather than filed where the recorder can never join it.
+- **Online, `isPlayer=1` marks every human, not the local driver**, and nothing else in the file says
+  whose machine wrote it. The importer takes the local driver's names from the files with one human
+  in them and looks for those; a file without one is skipped, never guessed. Imports before
+  2026-12-22 took the first human, so `ForeignImportCleanup` moves the sessions a result file proves
+  another driver's to `backups/foreign-imports/`, once at host start, and imports the driver's own
+  from the same files. Cloud sync is off so far; a pull would bring back such a session if it was
+  pushed before.
 - **Idempotency is the id**: `imported-{game}-{course}-{kind}-{timestamp}-{player}`, slugged. No hashing.
   A moved results folder costs one re-parse and zero duplicates.
 - `ResultsImportLedger` records path + size + last-write for imported **and** declined entries, so a
-  launch with nothing new opens no files. Declined is separate from imported; manual entry points scan
+  launch with nothing new opens no files. An entry nothing can be read from is settled as declined. Declined is separate from imported; manual entry points scan
   with `includeDeclined: true`.
 - The startup prompt shows a per-kind breakdown and writes nothing until answered — silent import
   would put hundreds of untraceable sessions behind every figure. Every outcome resolves inside the

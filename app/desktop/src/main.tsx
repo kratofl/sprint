@@ -9,6 +9,7 @@ import { DashDesigner } from './designer/DashDesigner'
 import { PitWallRoot } from './pitwall/PitWallRoot'
 import { pitWallRoute } from './pitwall/route'
 import { platform } from './platform'
+import { keepKeysInOpenSelect } from './shell/selectKeys'
 import { SplashWindow } from './splash/SplashWindow'
 
 // One bundle serves every surface: the app shell, the training HUD's windows (electron/hud.ts),
@@ -66,6 +67,8 @@ if (platform === 'mac') {
 // A dev run's window says so (the page title is the window's title in the taskbar); Electron gives it
 // its own app id and icon (electron/main.ts).
 if (import.meta.env.DEV && document.title === 'Sprint') document.title = 'Sprint Dev'
+
+keepKeysInOpenSelect()
 
 createRoot(document.getElementById('root')!).render(
   MockupRoot && mockupName ? (

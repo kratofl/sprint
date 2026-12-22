@@ -45,7 +45,7 @@ export function SettingsSection({
   onScreenProfile,
   onDuplicate,
   onReset,
-  onOpenDashSettings,
+  onOpenAlerts,
   onDelete,
 }: {
   layout: DashLayout
@@ -59,8 +59,8 @@ export function SettingsSection({
   onScreenProfile: (profileId: string) => void
   onDuplicate: () => void
   onReset: () => void
-  /** Brings the main window forward on Dashes > Settings, where the alerts and Ack are set. */
-  onOpenDashSettings: () => void
+  /** Shows the alerts and Ack every dash shares, in this window. */
+  onOpenAlerts: () => void
   onDelete: () => void
 }) {
   const [confirming, setConfirming] = useState<'reset' | 'delete' | null>(null)
@@ -156,9 +156,9 @@ export function SettingsSection({
           )}
         </SettingRow>
 
-        <SettingRow id="dash-alerts" icon={Bell} title="Alerts and Ack" description="Set for every dash on the Dashes page.">
+        <SettingRow id="dash-alerts" icon={Bell} title="Alerts and Ack" description="The same on every dash you drive with.">
           {(labels) => (
-            <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" aria-describedby={labels['aria-labelledby']} onClick={onOpenDashSettings}>
+            <button type="button" className="icon-button" aria-label="Open alerts" title="Open alerts" aria-describedby={labels['aria-labelledby']} onClick={onOpenAlerts}>
               <ChevronRight size={16} />
             </button>
           )}
