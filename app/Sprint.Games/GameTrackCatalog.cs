@@ -116,6 +116,7 @@ public static class GameTrackCatalog
         [
             new("Grand Prix", ["Silverstone Grand Prix Circuit", "Silverstone"]),
             new("Grand Prix · ELMS", ["Silverstone Grand Prix Circuit - ELMS"]),
+            new("Grand Prix · WEC", ["Silverstone Grand Prix Circuit - WEC"]),
             // The setup folders of the shorter layouts ("Silverstone_National" as LMU files them).
             new("National", ["Silverstone National"]),
             new("International", ["Silverstone International"]),

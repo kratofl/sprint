@@ -181,6 +181,29 @@ public sealed class ResultsImports
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="cleanup"/> with no scan or import beside it, so the startup prompt never
+    /// asks from a half-cleaned history.
+    /// </summary>
+    public async Task<ForeignImportCleanupResult> RemoveForeignAsync(ForeignImportCleanup cleanup, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(cleanup);
+        if (this._importer() is not { } importer)
+        {
+            return ForeignImportCleanupResult.Nothing;
+        }
+
+        await this._gate.WaitAsync(ct);
+        try
+        {
+            return await Task.Run(() => cleanup.Run(importer), CancellationToken.None);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+    }
+
     // Ids are matched against the archive's own listing rather than trusted: they arrive from the
     // renderer, and the ledger keys on the size and stamp the listing reports right now.
     private static IReadOnlyList<ResultsArchiveEntry> Resolve(IResultsImporter importer, IReadOnlyCollection<string> ids)

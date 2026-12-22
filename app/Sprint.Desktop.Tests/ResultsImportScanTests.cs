@@ -59,6 +59,38 @@ public sealed class ResultsImportScanTests
     }
 
     [Fact]
+    public void ASessionWithoutATimedLapIsSettledNotOffered()
+    {
+        WithLedger(ledger =>
+        {
+            FakeResultsImporter importer = new FakeResultsImporter(Entry("joined-and-left.xml")) { LapTimeSeconds = null };
+            ResultsImportScanner scanner = new ResultsImportScanner(ledger);
+
+            // There is nothing in it to import, by hand either, so it is not opened a second time.
+            Assert.True(scanner.Scan(importer).IsEmpty);
+            Assert.True(scanner.Scan(importer, includeDeclined: true).IsEmpty);
+            Assert.Equal(1, importer.Reads);
+        });
+    }
+
+    [Fact]
+    public void AnEntryNothingCanBeReadFromIsOpenedOnceThenOnlyByHand()
+    {
+        WithLedger(ledger =>
+        {
+            FakeResultsImporter importer = new FakeResultsImporter(Entry("race.xml")) { Readable = false };
+            ResultsImportScanner scanner = new ResultsImportScanner(ledger);
+
+            Assert.True(scanner.Scan(importer).IsEmpty);
+            Assert.True(scanner.Scan(importer).IsEmpty);
+            Assert.Equal(1, importer.Reads);
+
+            importer.Readable = true;
+            Assert.False(scanner.Scan(importer, includeDeclined: true).IsEmpty);
+        });
+    }
+
+    [Fact]
     public void ADeclinedArchiveNeverPromptsAgain()
     {
         WithLedger(ledger =>
@@ -383,6 +415,10 @@ public sealed class ResultsImportScanTests
 
         public Dictionary<string, int> LapNumbers { get; } = [];
 
+        public double? LapTimeSeconds { get; set; } = 131.0;
+
+        public bool Readable { get; set; } = true;
+
         public string TrackCourse { get; set; } = "Spa-Francorchamps";
 
         public string CarModel { get; set; } = "Porsche 963";
@@ -396,6 +432,11 @@ public sealed class ResultsImportScanTests
         public ImportedSession? Read(ResultsArchiveEntry entry)
         {
             this.Reads++;
+            if (!this.Readable)
+            {
+                return null;
+            }
+
             ImportedSessionKind kind = this.Kinds.TryGetValue(entry.Id, out ImportedSessionKind stated)
                 ? stated
                 : ImportedSessionKind.Race;
@@ -407,7 +448,7 @@ public sealed class ResultsImportScanTests
                 Kind: kind,
                 SessionTimeUtc: Stamp,
                 PlayerName: "Alpha Tester",
-                Laps: [new ImportedLap(lapNumber, 131.0, [])]);
+                Laps: [new ImportedLap(lapNumber, this.LapTimeSeconds, [])]);
         }
     }
 

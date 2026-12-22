@@ -222,10 +222,11 @@ SessionPlannerController planContext = new(plannerService, fuelHistory, LastSeen
 
 // The LMU results import (#185): the startup prompt and the manual "Import results" action both
 // go through these focused endpoints, never the polled state -- a scan can parse hundreds of files.
+ResultsImportLedger resultsImportLedger = new(runtime.DataRoot, log);
 ResultsImports resultsImports = new(
     () => GameProviders.Default.Results,
     lapHistoryStore,
-    new ResultsImportLedger(runtime.DataRoot, log),
+    resultsImportLedger,
     log);
 
 // The Sprint account: signing in goes over the network, so it has focused endpoints rather than
@@ -294,9 +295,10 @@ TelemetryIngestionPipeline ingestion = new(
 StoredCarNames storedCarNames = new(() => GameProviders.Default.Results?.ListCars() ?? []);
 
 // Trace retention, off the request/ingest path, once at startup rather than per lap. The
-// renaming goes first, in the same task: both rewrite sessions, and retention protects the
-// fastest laps per car, so it should see the names.
-_ = Task.Run(() =>
+// renaming and the clean-up of other drivers' laps go first, in the same task: they rewrite
+// sessions, and retention protects the fastest laps per car, so it should see the names and only
+// the driver's own times.
+_ = Task.Run(async () =>
 {
     try
     {
@@ -331,6 +333,22 @@ _ = Task.Run(() =>
     catch (Exception ex)
     {
         log.Warn("Naming the cars of stored sessions failed", ex);
+    }
+
+    try
+    {
+        ForeignImportCleanupResult cleaned = await resultsImports.RemoveForeignAsync(
+            new ForeignImportCleanup(lapHistoryStore, resultsImportLedger, runtime.DataRoot, log),
+            CancellationToken.None);
+        if (cleaned != ForeignImportCleanupResult.Nothing)
+        {
+            log.Info($"Moved {cleaned.Removed} imported session(s) of other drivers to the backup and imported {cleaned.Imported} of the driver's own");
+            analysisController.Load();
+        }
+    }
+    catch (Exception ex)
+    {
+        log.Warn("Removing other drivers' imported sessions failed", ex);
     }
 
     try

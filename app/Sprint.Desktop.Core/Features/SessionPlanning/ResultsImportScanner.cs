@@ -30,8 +30,8 @@ public sealed record ResultsImportProposal(
 /// <summary>
 /// The ledger-driven startup scan (#185). It lists the archive, drops everything the ledger
 /// has already answered for, and only then parses what is left to build the breakdown the
-/// prompt shows. An archive entry matching a session Sprint already recorded is settled in
-/// the ledger and omitted, so later launches do not parse or offer it again.
+/// prompt shows. An archive entry matching a session Sprint already recorded, or one without a
+/// timed lap, is settled in the ledger and omitted, so later launches do not parse or offer it again.
 /// </summary>
 public sealed class ResultsImportScanner
 {
@@ -47,7 +47,8 @@ public sealed class ResultsImportScanner
     /// <summary>
     /// Finds sessions that are both un-imported and not previously declined. It never writes
     /// the corpus. Entries already represented by a recorded session are marked imported in
-    /// the ledger because the corpus already has their richer live-recorded form.
+    /// the ledger because the corpus already has their richer live-recorded form; so are those
+    /// without a timed lap (a practice joined and left), which hold nothing to import.
     /// </summary>
     /// <param name="includeDeclined">
     /// True for the manual entry point: "Not now" silences the startup prompt, not the
@@ -71,18 +72,21 @@ public sealed class ResultsImportScanner
         IReadOnlyList<LapHistorySession> existing = this._history?.LoadAll() ?? [];
         Dictionary<HistorySessionKind, int> counts = [];
         List<ResultsArchiveEntry> readable = new(candidates.Count);
-        List<ResultsArchiveEntry> alreadyRecorded = [];
+        List<ResultsArchiveEntry> nothingToImport = [];
+        List<ResultsArchiveEntry> notReadable = [];
         foreach (ResultsArchiveEntry entry in candidates)
         {
             ImportedSession? session = importer.Read(entry);
             if (session is null)
             {
+                notReadable.Add(entry);
                 continue;
             }
 
-            if (LapHistoryImportService.MatchesRecordedSession(session, entry, existing))
+            if (!session.Laps.Any(lap => lap.LapTimeSeconds is > 0)
+                || LapHistoryImportService.MatchesRecordedSession(session, entry, existing))
             {
-                alreadyRecorded.Add(entry);
+                nothingToImport.Add(entry);
                 continue;
             }
 
@@ -91,9 +95,16 @@ public sealed class ResultsImportScanner
             counts[kind] = counts.GetValueOrDefault(kind) + 1;
         }
 
-        if (alreadyRecorded.Count > 0)
+        if (nothingToImport.Count > 0)
         {
-            this._ledger.MarkImported(alreadyRecorded);
+            this._ledger.MarkImported(nothingToImport);
+        }
+
+        if (notReadable.Count > 0)
+        {
+            // Not opened again on every launch. A file the game was still writing comes back with
+            // its new size; for the rest, a scan by hand looks again.
+            this._ledger.MarkDeclined(notReadable);
         }
 
         return readable.Count == 0

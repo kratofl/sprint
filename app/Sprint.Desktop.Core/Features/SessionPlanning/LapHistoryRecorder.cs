@@ -1,6 +1,7 @@
 using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Features.Analysis;
 using Sprint.Desktop.Features.Diagnostics;
+using Sprint.Desktop.Features.Live;
 
 namespace Sprint.Desktop.Features.SessionPlanning;
 
@@ -53,6 +54,7 @@ public sealed class LapHistoryRecorder
     // host closes the recorder at shutdown only after that thread has stopped (FlushAsync).
     private Task _writes = Task.CompletedTask;
 
+    private readonly SessionWatch _watch = new();
     private LapHistorySession? _session;
     private int _lastSeenLap;
     private bool _lastSeenLapIsValid = true;
@@ -122,7 +124,7 @@ public sealed class LapHistoryRecorder
     /// <summary>
     /// Folds a live frame into the corpus. Opens a session the first time a usable context
     /// appears, appends a record on each lap crossing once the game has timed the lap, and
-    /// starts a new session when the context or session kind changes.
+    /// starts a new session when the context or session kind changes or the game starts over.
     /// </summary>
     public void Ingest(TelemetryFrame frame)
     {
@@ -139,7 +141,8 @@ public sealed class LapHistoryRecorder
         }
 
         HistorySessionKind kind = MapKind(frame.Session.SessionType);
-        if (this._session is not null && !SameRun(this._session, context, kind))
+        bool startedOver = this.StartedOver(frame);
+        if (this._session is not null && (startedOver || !SameRun(this._session, context, kind)))
         {
             this.Close();
         }
@@ -291,6 +294,16 @@ public sealed class LapHistoryRecorder
         && session.Context.Game == context.Game
         && session.Context.TrackCourse == context.TrackCourse
         && session.Context.CarModel == context.CarModel;
+
+    /// <summary>
+    /// Whether the game began another session of the same kind, car and track: its clock ran back,
+    /// or its lap count did (a server joined mid-session can have the later clock). Filed on into
+    /// the open session, its laps would repeat numbers that session already has. Out of the car the
+    /// game reports no lap, so only a count seen in the car says anything.
+    /// </summary>
+    private bool StartedOver(TelemetryFrame frame) =>
+        this._watch.StartedOver(frame.Session)
+        || (frame.Session.InCar && frame.Lap.CurrentLap < this._lastSeenLap);
 
     private LapHistorySession OpenNew(LapHistoryContext context, HistorySessionKind kind) => new()
     {

@@ -278,6 +278,58 @@ public sealed class LmuResultsImportTests : IDisposable
         Assert.Null(new LmuResultsImporter(this._dir).Read(Single(this._dir)));
     }
 
+    // An online result marks every human as a player, in no order that says whose machine wrote it.
+    private const string OnlineXml = """
+        <rFactorXML><RaceResults>
+          <TrackCourse>Circuit des 24 Heures</TrackCourse><DateTime>1782247000</DateTime>
+          <Qualify>
+            <Driver><Name>Bravo Tester</Name><CarType>Porsche 963</CarType><CarClass>Hyper</CarClass>
+              <isPlayer>1</isPlayer><Lap num="1">103.0</Lap></Driver>
+            <Driver><Name>Alpha Tester</Name><CarType>Ferrari 499P</CarType><CarClass>Hyper</CarClass>
+              <isPlayer>1</isPlayer><Lap num="1">106.0</Lap></Driver>
+          </Qualify>
+        </RaceResults></rFactorXML>
+        """;
+
+    [Fact]
+    public void An_online_result_imports_the_local_drivers_laps_not_the_first_humans()
+    {
+        this.WriteResult("solo.xml", SessionXml("Practice1"));
+        string online = this.WriteResult("online.xml", OnlineXml);
+        LmuResultsImporter importer = new LmuResultsImporter(this._dir);
+
+        ImportedSession? session = importer.Read(importer.ListEntries().Single(entry => entry.Id == online));
+
+        Assert.NotNull(session);
+        Assert.Equal("Alpha Tester", session.PlayerName);
+        Assert.Equal("Ferrari 499P", session.CarModel);
+        Assert.Equal(106.0, Assert.Single(session.Laps).LapTimeSeconds);
+    }
+
+    [Fact]
+    public void An_online_result_is_skipped_while_nothing_says_who_the_local_driver_is()
+    {
+        this.WriteResult("online.xml", OnlineXml);
+
+        Assert.Null(new LmuResultsImporter(this._dir).Read(Single(this._dir)));
+        // Nor is the first human known to be a stranger.
+        Assert.Null(new LmuResultsImporter(this._dir).ReadAsStranger(Single(this._dir)));
+    }
+
+    [Fact]
+    public void An_online_result_from_before_a_rename_is_still_the_local_drivers()
+    {
+        string old = this.WriteResult("solo-old.xml", SessionXml("Practice1"));
+        File.SetLastWriteTimeUtc(old, new DateTime(2026, 6, 20, 12, 0, 0, DateTimeKind.Utc));
+        this.WriteResult("solo-new.xml", SessionXml("Practice1").Replace("Alpha Tester", "Renamed Tester"));
+        string online = this.WriteResult("online.xml", OnlineXml);
+        LmuResultsImporter importer = new LmuResultsImporter(this._dir);
+        ResultsArchiveEntry entry = importer.ListEntries().Single(listed => listed.Id == online);
+
+        Assert.Equal("Alpha Tester", importer.Read(entry)?.PlayerName);
+        Assert.Equal("Bravo Tester", importer.ReadAsStranger(entry)?.PlayerName);
+    }
+
     private static ResultsArchiveEntry Single(string directory) =>
         Assert.Single(new LmuResultsImporter(directory).ListEntries());
 
