@@ -44,10 +44,13 @@ export function NodeMenu({
   const allHidden = menu.nodes.every((node) => (node.kind === 'group' ? node.group.hidden === true : node.widget.hidden === true))
   return (
     <MenuLayer anchor={menu.anchor} label="Widget actions" width={240} onClose={onClose}>
+      <span className="menu-head" role="presentation">
+        Group
+      </span>
       <button type="button" role="menuitem" className="menu-item" onClick={run(onGroup)}>
         <Group />
         <span className="menu-item-label">Create group around</span>
-        <span className="menu-item-shortcut">Ctrl+G</span>
+        <kbd className="kbd">Ctrl+G</kbd>
       </button>
       <button type="button" role="menuitem" className="menu-item" onClick={run(onStack)}>
         <Layers />
@@ -63,24 +66,25 @@ export function NodeMenu({
         <button type="button" role="menuitem" className="menu-item" onClick={run(onUngroup)}>
           <Ungroup />
           <span className="menu-item-label">Ungroup</span>
-          <span className="menu-item-shortcut">Ctrl+Shift+G</span>
+          <kbd className="kbd">Ctrl+Shift+G</kbd>
         </button>
       )}
-      <div className="menu-separator" role="separator" />
+      <span className="menu-head" role="presentation">
+        Selection
+      </span>
       <button type="button" role="menuitem" className="menu-item" onClick={run(onDuplicate)}>
         <Copy />
         <span className="menu-item-label">Duplicate</span>
-        <span className="menu-item-shortcut">Ctrl+D</span>
+        <kbd className="kbd">Ctrl+D</kbd>
       </button>
       <button type="button" role="menuitem" className="menu-item" onClick={run(() => onHide(!allHidden))}>
         {allHidden ? <Eye /> : <EyeOff />}
         <span className="menu-item-label">{allHidden ? 'Show on the wheel' : 'Hide on the wheel'}</span>
       </button>
-      <div className="menu-separator" role="separator" />
       <button type="button" role="menuitem" className="menu-item destructive" onClick={run(onDelete)}>
         <Trash2 />
         <span className="menu-item-label">Delete</span>
-        <span className="menu-item-shortcut">Del</span>
+        <kbd className="kbd">Del</kbd>
       </button>
     </MenuLayer>
   )

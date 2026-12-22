@@ -1,0 +1,12 @@
+/* Tools › HUD settings…: grouped-list rows, flush with the dialog's title, as the planner's are. */
+.hud-settings .settings-list-row {
+  padding-inline: 0;
+}
+
+.hud-settings .infobar {
+  margin-bottom: 8px;
+}
+
+.hud-settings-time {
+  font-weight: 600;
+}

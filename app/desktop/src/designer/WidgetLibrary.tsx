@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { Layers, type LucideIcon } from 'lucide-react'
 import { isLapReviewWidgetType } from '@sprint/dashboard'
 import type { DashWidgetType } from '@sprint/dashboard'
@@ -11,8 +11,7 @@ import { WIDGET_CATEGORIES, WIDGET_CATEGORY } from './widgetCategories'
 import { widgetIcon } from './widgetIcons'
 
 /**
- * The widget library, always open in the left pane of the Layout section (under `head`, the page
- * picker): with `layoutItems`, a Layout section first (Stack), then every widget type in its
+ * The widget library, always open in the left pane of the Layout section: with `layoutItems`, a Layout section first (Stack), then every widget type in its
  * section (`WIDGET_CATEGORY`), A to Z, with a filter. Every item is both click-to-add (the
  * keyboard's way in: it goes into the first free cells) and drag-to-place: a pointer-down
  * captures the pointer on the item, follows it over the canvas (the spots that take it light up,
@@ -31,7 +30,6 @@ export function WidgetLibrary({
   onAdd,
   onDrop,
   off,
-  head,
   hint,
   layoutItems = false,
   lapReview = false,
@@ -46,8 +44,6 @@ export function WidgetLibrary({
   /** Dropped over the canvas at `pointer`; `tab`: a stack's layer tab under it. */
   onDrop: (item: LibraryItem, pointer: PointerPos, tab: StackTab | null) => void
   off?: string
-  /** What heads the pane above the library: the Layout section's page picker. */
-  head?: ReactNode
   hint?: string
   /** Offer the Layout section (Stack) above the widgets: a page's, not an overlay's. */
   layoutItems?: boolean
@@ -120,7 +116,6 @@ export function WidgetLibrary({
 
   return (
     <aside className={off ? 'designer-pane designer-sidebar designer-library is-off' : 'designer-pane designer-sidebar designer-library'} aria-label="Widget library">
-      {head}
       <div className="designer-sidebar-head">
         <span className="designer-sidebar-page">Widgets</span>
         {isIdlePage && <span className="muted">idle page</span>}

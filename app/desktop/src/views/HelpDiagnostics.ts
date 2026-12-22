@@ -144,3 +144,17 @@ export const screenHint = (status: ScreenStatus | null): string | null => {
   if (SCREEN_HINTS[status.state] === null) return null
   return status.detail ?? SCREEN_HINTS[status.state]
 }
+
+/**
+ * How many checks need a look, for the index beside Checks: the game while its link is unhealthy
+ * or cannot work (a game that is simply not running is fine), and each wheel or screen with a fix
+ * line (`screenHint`).
+ */
+export const checksToLook = (gameTone: 'live' | 'attention' | 'idle' | 'fault', deviceHints: ReadonlyArray<string | null>): number =>
+  (gameTone === 'attention' || gameTone === 'fault' ? 1 : 0) + deviceHints.filter((hint) => hint !== null).length
+
+/** What the index says beside Logs: "1 error", "3 errors" among the lines shown; null with none. */
+export const errorsText = (entries: ReadonlyArray<LogEntry>): string | null => {
+  const count = entries.filter((entry) => entry.level === 'Error' || entry.level === 'Fatal').length
+  return count === 0 ? null : `${count} ${count === 1 ? 'error' : 'errors'}`
+}

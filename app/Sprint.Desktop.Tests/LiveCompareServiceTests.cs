@@ -6,60 +6,20 @@ using Xunit;
 namespace Sprint.Desktop.Tests;
 
 /// <summary>
-/// Training against an older lap (#195): which laps the On track page offers, which one the HUD
-/// chases, and when the HUD may open.
+/// Training against an older lap (#195): which lap the HUD chases, and when the HUD may open.
 /// </summary>
 public sealed class LiveCompareServiceTests
 {
     private const double TrackLength = 7004;
     private static readonly DateTimeOffset Monday = new(2026, 9, 28, 19, 0, 0, TimeSpan.Zero);
 
-    private static readonly LiveCompareCourse Spa = new("Le Mans Ultimate", "Spa-Francorchamps", "Porsche 963");
-    private static readonly LiveCompareCourse Monza = new("Le Mans Ultimate", "Monza", "Porsche 963");
-
-    [Fact]
-    public void ThePageListsTheCourseBeingDrivenEvenBeforeItHasALap()
-    {
-        LiveCompareService service = Service(() => Context(Monza), Session("spa", Spa, Monday, traced: true));
-
-        LiveCompareState state = service.State();
-
-        Assert.Equal(Monza, state.Course);
-        Assert.Equal([Monza, Spa], state.Courses);
-        Assert.Empty(state.Laps);
-    }
-
-    [Fact]
-    public void OutOfTheGameThePageListsTheNewestCourseWithATrace()
-    {
-        LiveCompareService service = Service(
-            () => null,
-            Session("spa", Spa, Monday, traced: true),
-            Session("monza-old", Monza, Monday.AddDays(-7), traced: true),
-            Session("monza-untraced", Monza, Monday.AddDays(1), traced: false));
-
-        Assert.Equal(Spa, service.State().Course);
-    }
-
-    [Fact]
-    public void LapsFromEverySessionOnTheCourseAreListedFastestFirst()
-    {
-        LiveCompareService service = Service(
-            () => null,
-            Session("spa-1", Spa, Monday, traced: true, firstLapSeconds: 125),
-            Session("spa-2", Spa, Monday.AddDays(-3), traced: true, firstLapSeconds: 124));
-
-        LiveCompareState state = service.State();
-
-        Assert.Equal(6, state.LapCount);
-        Assert.Equal("spa-2", state.Laps[0].SessionId);
-        Assert.True(state.Laps.Zip(state.Laps.Skip(1)).All(pair => pair.First.LapTimeSeconds <= pair.Second.LapTimeSeconds));
-    }
+    private const string Spa = "Spa-Francorchamps";
+    private const string Monza = "Monza";
 
     [Fact]
     public void ALapWithoutChannelsCannotBeTheTargetAndTheHudWaitsForOne()
     {
-        LiveCompareService service = Service(() => null, Session("spa", Spa, Monday, traced: false));
+        LiveCompareService service = Service(Session("spa", Spa, Monday, traced: false));
 
         Assert.False(service.SetTarget("spa", 1, out string targetError));
         Assert.StartsWith("No channels", targetError, StringComparison.Ordinal);
@@ -69,10 +29,9 @@ public sealed class LiveCompareServiceTests
     }
 
     [Fact]
-    public void PickingALapOnAnotherCourseShowsThatCourseAndClearingItClosesTheHud()
+    public void PickingALapMakesItTheTargetAndClearingItClosesTheHud()
     {
         LiveCompareService service = Service(
-            () => Context(Spa),
             Session("spa", Spa, Monday, traced: true),
             Session("monza", Monza, Monday, traced: true));
 
@@ -80,8 +39,7 @@ public sealed class LiveCompareServiceTests
         Assert.True(service.SetHudOpen(true, out _));
 
         LiveCompareState picked = service.State();
-        Assert.Equal(Monza, picked.Course);
-        Assert.Equal(2, picked.Target?.LapNumber);
+        Assert.Equal(("monza", 2), (picked.Target?.SessionId, picked.Target?.LapNumber));
         Assert.StartsWith("2:02.0 · Lap 2, ", picked.Target?.Label, StringComparison.Ordinal);
 
         service.ClearTarget();
@@ -91,26 +49,9 @@ public sealed class LiveCompareServiceTests
     }
 
     [Fact]
-    public void AFriendsLapIsListedHoweverManyOfYourOwnAreFaster()
-    {
-        List<LapHistorySession> sessions = [.. Enumerable.Range(0, 11).Select(index =>
-            Session($"spa-{index}", Spa, Monday.AddDays(-index), traced: true, firstLapSeconds: 120 + index))];
-        LapHistorySession shared = Session("ada", Spa, Monday, traced: true, firstLapSeconds: 140);
-        shared.SharedFrom = "Ada";
-        sessions.Add(shared);
-        LiveCompareService service = Service(() => null, [.. sessions]);
-
-        LiveCompareState state = service.State();
-
-        Assert.Equal(36, state.LapCount);
-        Assert.Equal(LiveCompareService.ListedLaps + 3, state.Laps.Count);
-        Assert.All(state.Laps.Skip(LiveCompareService.ListedLaps), lap => Assert.Equal("Ada", lap.SharedFrom));
-    }
-
-    [Fact]
     public void TheHudCanBeArrangedBeforeAnyLapIsPicked()
     {
-        LiveCompareService service = Service(() => null, Session("spa", Spa, Monday, traced: true));
+        LiveCompareService service = Service(Session("spa", Spa, Monday, traced: true));
 
         service.SetArranging(true);
         Assert.True(service.State().Arranging);
@@ -122,7 +63,7 @@ public sealed class LiveCompareServiceTests
 
     // ── Fixtures ─────────────────────────────────────────────────────────────
 
-    private static LiveCompareService Service(Func<LapHistoryContext?> live, params LapHistorySession[] sessions)
+    private static LiveCompareService Service(params LapHistorySession[] sessions)
     {
         FakeTraces traces = new();
         FakeHistory history = new();
@@ -138,20 +79,20 @@ public sealed class LiveCompareServiceTests
             }
         }
 
-        return new LiveCompareService(new LapCorpusBrowser(history, traces), live);
+        return new LiveCompareService(new LapCorpusBrowser(history, traces));
     }
 
-    private static LapHistoryContext Context(LiveCompareCourse course) => new()
+    private static LapHistoryContext Context(string track) => new()
     {
-        Game = course.Game,
-        TrackCourse = course.TrackCourse,
-        CarModel = course.CarModel,
+        Game = "Le Mans Ultimate",
+        TrackCourse = track,
+        CarModel = "Porsche 963",
         TrackLengthMeters = TrackLength,
     };
 
     private static LapHistorySession Session(
         string id,
-        LiveCompareCourse course,
+        string course,
         DateTimeOffset at,
         bool traced,
         double firstLapSeconds = 121)

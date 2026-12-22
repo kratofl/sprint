@@ -30,11 +30,14 @@ export function DeviceButtons({
 
   useEffect(() => {
     if (listening === null) return
+    // Ahead of the shell's keys (capture), so Escape stops the wait and does not also go up a level.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') void send({ type: 'devices.buttonCancel' })
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      void send({ type: 'devices.buttonCancel' })
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [listening, send])
 
   return (

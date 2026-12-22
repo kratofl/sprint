@@ -6,35 +6,50 @@ using Sprint.Desktop.Runtime;
 namespace Sprint.Desktop.Features.Setup;
 
 /// <summary>
-/// The session and style the driver gave a setup. Either may be null: not said. Both null is still
-/// a tag: the driver said the setup is neither, whatever its name says.
+/// The category, conditions and style the driver gave a setup. Any may be null: not said. All null
+/// is still a tag: the driver said the setup is none of them, whatever its name says.
 /// </summary>
-public sealed record SetupTag(
-    [property: JsonPropertyName("session")] SetupSession? Session,
-    [property: JsonPropertyName("style")] SetupStyle? Style)
+public sealed record SetupTag(SetupCategory? Category, SetupConditions? Conditions, SetupStyle? Style);
+
+/// <summary>
+/// A tag as the file keeps it. The category is kept as "session", its name before conditions came
+/// apart from style, so an older Sprint still reads it; a "Wet" style from then is wet conditions.
+/// </summary>
+internal sealed record StoredSetupTag(
+    [property: JsonPropertyName("session")] string? Session,
+    [property: JsonPropertyName("conditions")] string? Conditions,
+    [property: JsonPropertyName("style")] string? Style)
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+
+    public SetupTag ToTag() => new(
+        Enum.TryParse(this.Session, out SetupCategory category) ? category : null,
+        Enum.TryParse(this.Conditions, out SetupConditions conditions) ? conditions : this.Style == "Wet" ? SetupConditions.Wet : null,
+        Enum.TryParse(this.Style, out SetupStyle style) ? style : null);
+
+    public static StoredSetupTag From(SetupTag tag, StoredSetupTag? before) =>
+        new(tag.Category?.ToString(), tag.Conditions?.ToString(), tag.Style?.ToString()) { ExtensionData = before?.ExtensionData };
 }
 
 /// <summary>
 /// The tags the driver set on setups, by setup id (<see cref="SetupListItem.Id"/>). A driver's
-/// tag replaces what the name says (<see cref="SetupNaming"/>) as a whole, so a session set by
-/// hand on a Bealien setup does not keep the name's style beside it. One small file under the
-/// data folder; the game's setup files are never written.
+/// tag replaces what the name says (<see cref="SetupNaming"/>) as a whole; the Setups page sends
+/// all three parts each time, starting from what the setup says now. One small file under the
+/// data folder; the game's setup files never carry Sprint's tags.
 /// </summary>
 public sealed class SetupTags
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     private readonly string _path;
     private readonly ILog _log;
     private readonly Lock _gate = new();
-    private Dictionary<string, SetupTag>? _tags;
+    private Dictionary<string, StoredSetupTag>? _tags;
     private bool _unreadable;
 
     public SetupTags(string path, ILog? log = null)
@@ -48,7 +63,7 @@ public sealed class SetupTags
     {
         lock (this._gate)
         {
-            return this.Tags()?.GetValueOrDefault(setupId);
+            return this.Tags()?.GetValueOrDefault(setupId)?.ToTag();
         }
     }
 
@@ -66,14 +81,14 @@ public sealed class SetupTags
                 return false;
             }
 
-            Dictionary<string, SetupTag> next = new(tags, StringComparer.Ordinal);
+            Dictionary<string, StoredSetupTag> next = new(tags, StringComparer.Ordinal);
             if (tag is null)
             {
                 next.Remove(setupId);
             }
             else
             {
-                next[setupId] = tag;
+                next[setupId] = StoredSetupTag.From(tag, tags.GetValueOrDefault(setupId));
             }
 
             if (!this.Write(next))
@@ -90,22 +105,22 @@ public sealed class SetupTags
     /// The tags, read once; null while the file cannot be opened (held by a scanner or a sync), to
     /// be read again next time.
     /// </summary>
-    private Dictionary<string, SetupTag>? Tags()
+    private Dictionary<string, StoredSetupTag>? Tags()
     {
         if (this._tags is not null)
         {
             return this._tags;
         }
 
-        Dictionary<string, SetupTag> read = new(StringComparer.Ordinal);
+        Dictionary<string, StoredSetupTag> read = new(StringComparer.Ordinal);
         if (File.Exists(this._path))
         {
             try
             {
                 using FileStream stream = File.OpenRead(this._path);
-                if (JsonSerializer.Deserialize<Dictionary<string, SetupTag>>(stream, JsonOptions) is { } stored)
+                if (JsonSerializer.Deserialize<Dictionary<string, StoredSetupTag>>(stream, JsonOptions) is { } stored)
                 {
-                    foreach ((string id, SetupTag tag) in stored)
+                    foreach ((string id, StoredSetupTag tag) in stored)
                     {
                         read[id] = tag;
                     }
@@ -136,7 +151,7 @@ public sealed class SetupTags
         return this._tags;
     }
 
-    private bool Write(Dictionary<string, SetupTag> tags)
+    private bool Write(Dictionary<string, StoredSetupTag> tags)
     {
         try
         {

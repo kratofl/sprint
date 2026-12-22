@@ -41,7 +41,7 @@ import { FUEL_NEEDS_UPDATE, fuelSend, fuelText, openable, ownWindows, plannedFue
 /** The planner's race fuel for a 172-lap race, +1 lap reserve: 25 laps a tank at 3.5 L, so six full stints and 23 laps. */
 const spaFuel: RaceFuelEstimate = {
   laps: 172, lapTime: { source: 'History', value: 125, laps: 30 }, fuelPerLap: { source: 'History', value: 3.5, laps: 30 }, reserveLaps: 1,
-  totalLiters: 605.5, tankLiters: 88, stints: { lapsPerStint: 25, liters: [87.5, 87.5, 87.5, 87.5, 87.5, 87.5, 80.5] },
+  totalLiters: 605.5, tankLiters: 88, stints: { lapsPerStint: 25, liters: [87.5, 87.5, 87.5, 87.5, 87.5, 87.5, 80.5], limitedBy: 'Fuel' }, energyPerLap: null,
 }
 
 const tile = (id: string, x: number, y: number, w: number, h: number, layers: PitWallTile['layers'] = ['timing']): PitWallTile => ({
@@ -204,7 +204,7 @@ test('a stack that starts before any board arrives still treats the first hit it
 })
 
 const car = (id: number, place: number, extra: Partial<FieldEntry> = {}): FieldEntry => ({
-  id, driver: `Driver ${id}`, car: `Porsche 963 #${id}`, carClass: 'Hypercar', isPlayer: false, place, classPlace: place, startPlace: null,
+  id, driver: `Driver ${id}`, car: `Porsche 963 #${id}`, carClass: 'Hypercar', classTag: '', isPlayer: false, place, classPlace: place, startPlace: null,
   lapsCompleted: 10, lapFraction: 0.5, sector: 2, lastLap: 125, bestLap: 124.5, lastSectors: [36, 54, 35], bestSectors: [35.9, 53.8, 35],
   gapToLeader: 0, lapsToLeader: 0, gapToNext: 0, lapsToNext: 0, inPit: false, pitState: 'None', pitStops: 0, penalties: 0, blueFlag: false, finishStatus: 'None', stopped: false, compound: 'Medium', x: 0, z: 0, ...extra,
 })
@@ -314,12 +314,12 @@ test('the summary and the relative read the player’s car', () => {
     car(46, 9, { lapsCompleted: 30, lapFraction: 0.20, carClass: 'LMGT3' }),
     car(28, 5, { inPit: true, lapFraction: 0.23 }),
   ]
-  const summary = timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field })
+  const summary = timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null, elapsed: 2840, phase: 'Green', yellowSectors: [false, false, false] }, field })
   assert.equal(summary.position, 'P3 · class P3')
   assert.equal(summary.timeLeft, '5:12:40')
   assert.equal(summary.overallBest, `2:04.300 · ${field[0].driver}`)
   assert.equal(summary.lastLap, '2:05.100')
-  assert.equal(timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null }, field }, 'LMGT3').overallBest, '2:04.500 · Driver 46', 'the shown class only')
+  assert.equal(timingSummary({ session: { track: 'Spa', trackLengthMeters: 7004, sessionType: 'Race', timeRemaining: 18760, totalTime: 21600, maxLaps: 0, airTemp: null, trackTemp: null, wetness: null, raining: null, gripLevel: null, elapsed: 2840, phase: 'Green', yellowSectors: [false, false, false] }, field }, 'LMGT3').overallBest, '2:04.500 · Driver 46', 'the shown class only')
   assert.equal(summary.lap, `34 / ≈${Math.round(33 + 18760 / 125.1)}`)
   const rows = relativeRows(field, 2)
   assert.deepEqual(rows.map((row) => row.entry.id), [12, 41, 63, 17, 46])
@@ -360,7 +360,7 @@ test('stints are the planner’s, laid over the race’s laps', () => {
   assert.equal(planStints({ ...spaFuel, stints: null }, 33), null)
   assert.equal(planStints({ ...spaFuel, laps: null }, 33), null)
   // 40 laps, 20 a tank, +1 lap reserve: the reserve costs a third stop, so the second stint leaves the last one a lap.
-  const reserveStop = planStints({ ...spaFuel, laps: 40, stints: { lapsPerStint: 20, liters: [60, 60, 3] } }, 0)
+  const reserveStop = planStints({ ...spaFuel, laps: 40, stints: { lapsPerStint: 20, liters: [60, 60, 3], limitedBy: 'Fuel' } }, 0)
   assert.deepEqual(reserveStop?.map((stint) => [stint.firstLap, stint.lastLap]), [[1, 20], [21, 39], [40, 40]])
 })
 
@@ -467,7 +467,7 @@ test('a duplicated page name is cut to 40 characters without a trailing space', 
 test('with no board the wall says why once, by the link phase', () => {
   const health: LinkHealth = { path: 'Ipv4', roundTripMs: 30, sampleRate: 20, lossPercent: 0 }
   const linked = (role: 'Driver' | 'Engineer', withBoard: boolean, peer: LinkPeer | null = null): LiveLink => ({
-    phase: 'Connected', role, reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null,
+    phase: 'Connected', role, reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null, radio: null,
     pitWall: withBoard ? parsePitWall({ session: {}, field: [], car: {}, plan: null }) : null,
   })
   assert.equal(waiting({ phase: 'Off' })?.reason, 'Not linked: arrange it now (Add tiles is in a tab’s ⋯ menu, drag a tile by its handle); it fills in once you watch a driver.')
@@ -480,7 +480,7 @@ test('with no board the wall says why once, by the link phase', () => {
 test('a driver on a Sprint from before the pit wall is told apart from one not in a session', () => {
   const health: LinkHealth = { path: 'Ipv4', roundTripMs: 30, sampleRate: 20, lossPercent: 0 }
   const engineer = (peer: LinkPeer | null): LiveLink => ({
-    phase: 'Connected', role: 'Engineer', reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null, pitWall: null,
+    phase: 'Connected', role: 'Engineer', reachability: 'Open', health, session: null, latest: null, peer, sharingPlan: true, sharedPlan: null, radio: null, pitWall: null,
   })
   assert.equal(waiting(engineer({ app: null, match: 'PeerOlder' }))?.tone, 'warning')
   assert.equal(waiting(engineer({ app: '0.5.0', match: 'Same' }))?.tone, 'info')

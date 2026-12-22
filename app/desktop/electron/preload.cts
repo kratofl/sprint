@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 /**
  * The entire renderer-facing surface. Sandboxed, context-isolated renderers
@@ -27,6 +27,13 @@ contextBridge.exposeInMainWorld('sprint', {
   setupDriven: (id: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-driven', id),
   /** A setup version as the game's file, saved wherever the driver picks except the game's folder. */
   exportSetup: (id: string, version: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-export', id, version),
+  /** Setup files or zips dropped on the Setups page, read by the host for the import dialog; only their paths cross. */
+  reviewSetupImport: (files: readonly File[]): Promise<unknown> =>
+    ipcRenderer.invoke('sprint:setup-import-review', files.map((file) => webUtils.getPathForFile(file)).filter((path) => path.length > 0)),
+  /** The same, from an open dialog (File › Import setups…, the Setups sidebar's +). */
+  pickSetupImport: (): Promise<unknown> => ipcRenderer.invoke('sprint:setup-import-pick'),
+  /** Puts a setup's file in the OS's recycle bin; Sprint keeps its versions. */
+  deleteSetup: (id: string): Promise<unknown> => ipcRenderer.invoke('sprint:setup-delete', id),
   resultsImportScan: (includeDeclined: boolean): Promise<unknown> => ipcRenderer.invoke('sprint:results-import-scan', includeDeclined),
   resultsImport: (ids: readonly string[]): Promise<unknown> => ipcRenderer.invoke('sprint:results-import', ids),
   resultsImportDecline: (ids: readonly string[]): Promise<unknown> => ipcRenderer.invoke('sprint:results-import-decline', ids),
@@ -70,6 +77,8 @@ contextBridge.exposeInMainWorld('sprint', {
   },
   /** The debug window's Keep on top switch. */
   setDebugOnTop: (onTop: boolean): void => ipcRenderer.send('sprint:debug-on-top', onTop),
+  /** Text editing, zoom, full screen or close, on this window: the menu strip's Edit and View items and Exit. */
+  windowAction: (action: string): void => ipcRenderer.send('sprint:window-action', action),
   /** A lap of the linked driver's for the pit wall's traces: current, last, best or target. */
   pitWallTrace: (lap: string): Promise<unknown> => ipcRenderer.invoke('sprint:pitwall-trace', lap),
   /** What moved since the newest pit wall board: every car's place and our tyres. */

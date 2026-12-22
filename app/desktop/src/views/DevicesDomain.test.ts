@@ -8,11 +8,12 @@ import {
   commandErrorMessage,
   dashRuleChoices,
   describeDeviceStatus,
+  deviceGroups,
   deviceImageKey,
   deviceSummary,
   foundEntries,
   matchesCatalogFilter,
-  matchesDevicesFilter,
+  needsAttention,
   ownWheelMatchesFilter,
   parseCatalog,
   parseDevice,
@@ -66,13 +67,21 @@ const screenIn = (state: string): ScreenOutput => {
 
 test('only a screen that should work and does not needs attention', () => {
   const screen = device({ type: 'screen', driver: 'usbd480' })
-  assert.equal(matchesDevicesFilter('attention', screen, screenIn('Disconnected')), true)
-  assert.equal(matchesDevicesFilter('attention', screen, screenIn('DeviceBusy')), true)
-  assert.equal(matchesDevicesFilter('attention', screen, screenIn('Connected')), false)
-  assert.equal(matchesDevicesFilter('attention', { ...screen, disabled: true }, screenIn('Disconnected')), false, 'turned off on purpose')
-  assert.equal(matchesDevicesFilter('attention', device({ type: 'wheel', driver: '', width: 0, height: 0 }), undefined), false, 'buttons only')
-  assert.equal(matchesDevicesFilter('connected', screen, screenIn('Connected')), true)
-  assert.equal(matchesDevicesFilter('connected', { ...screen, disabled: true }, screenIn('Connected')), false)
+  assert.equal(needsAttention(screen, screenIn('Disconnected')), true)
+  assert.equal(needsAttention(screen, screenIn('DeviceBusy')), true)
+  assert.equal(needsAttention(screen, screenIn('Connected')), false)
+  assert.equal(needsAttention({ ...screen, disabled: true }, screenIn('Disconnected')), false, 'turned off on purpose')
+  assert.equal(needsAttention(device({ type: 'wheel', driver: '', width: 0, height: 0 }), undefined), false, 'buttons only')
+})
+
+test('the sidebar lists wheels before screens, narrowed by name or hardware, and leaves empty groups out', () => {
+  const wheel = device({ id: 'w', name: 'Omega', type: 'wheel', driver: 'vocore' })
+  const screen = device({ id: 's', name: 'Side panel', type: 'screen', driver: 'usbd480' })
+  const shown = (query: string) => deviceGroups([screen, wheel], query).map((group) => [group.title, group.devices.map((one) => one.id)])
+  assert.deepEqual(shown(''), [['Wheels', ['w']], ['Screens', ['s']]])
+  assert.deepEqual(shown('  SIDE '), [['Screens', ['s']]])
+  assert.deepEqual(shown('vocore'), [['Wheels', ['w']]], 'the hardware line counts too')
+  assert.deepEqual(shown('nothing'), [])
 })
 
 test('the add dialog narrows by kind, brand and search together, and hides your own wheel behind a brand', () => {
@@ -114,9 +123,8 @@ test('a browser display says whether a page shows it, and its own fault, in its 
   assert.equal(describeDeviceStatus({ ...display, disabled: true }, undefined).label, 'Off')
 
   // Waiting for a viewer is normal (the VR tool is not running), not something to fix.
-  assert.equal(matchesDevicesFilter('attention', display, browserScreen('WaitingForViewer', 0)), false)
-  assert.equal(matchesDevicesFilter('attention', display, browserScreen('Faulted', 0, 'Port 28780 is in use.')), true)
-  assert.equal(matchesDevicesFilter('connected', display, browserScreen('Connected', 1)), true)
+  assert.equal(needsAttention(display, browserScreen('WaitingForViewer', 0)), false)
+  assert.equal(needsAttention(display, browserScreen('Faulted', 0, 'Port 28780 is in use.')), true)
 })
 
 test('a browser display shows its address and picture settings, never a panel’s mounting', () => {

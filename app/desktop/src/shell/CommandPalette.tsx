@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Search } from 'lucide-react'
+import { platform } from '../platform'
 import { filterCommands, type ShellCommand } from './commands'
+import { shortcutLabel } from './shortcuts'
 
 // Ctrl+K / ⌘K palette (old app: `OpenCommandPalette`), opened from the title-bar
 // search box as an acrylic (Windows) or glass (macOS) flyout right under it. Type to filter, arrows to move,
@@ -79,8 +81,8 @@ export function CommandPalette({ commands, onClose }: { commands: ShellCommand[]
                 onMouseEnter={() => setSelected(index)}
                 onClick={() => run(command)}
               >
-                <span>{command.label}</span>
-                {command.shortcut ? <span className="command-palette-shortcut">{command.shortcut}</span> : null}
+                <span>{command.paletteLabel}</span>
+                {command.shortcut ? <span className="command-palette-shortcut">{shortcutLabel(platform, command.shortcut)}</span> : null}
               </button>
             ))
           )}

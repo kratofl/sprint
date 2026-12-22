@@ -1,25 +1,28 @@
-import { BarChart3, CircleHelp, Cpu, House, LayoutDashboard, ListChecks, Radio, Route, Settings, SlidersHorizontal } from 'lucide-react'
+import { BarChart3, CircleHelp, Cpu, House, LayoutDashboard, ListChecks, Radio, Settings, SlidersHorizontal } from 'lucide-react'
 import type { AppView } from '../bridge'
 
 export type NavIcon = typeof House
 
-/** The sidebar's group headings, in order. Overview and the foot stand outside them. */
-export type NavGroup = 'Drive' | 'Car & rig' | 'Team'
+/** The rail's groups, parted by space, not headings: Overview | driving | the rig | the team. */
+export type RailGroup = 'home' | 'drive' | 'rig' | 'team'
 
-/** One page: its name in the sidebar, the toolbar and the palette, and the group it sits under. */
-export type NavItem = { view: AppView; label: string; icon: NavIcon; group?: NavGroup }
+/** One page: its name (the rail's tooltip, the toolbar, the palette) and its icon. */
+export type NavItem = { view: AppView; label: string; icon: NavIcon }
 
-// Page order, which is also the Alt+1..8 / ⌘1..8 order. Settings and Help are pinned to the foot
-// of the sidebar separately.
-export const primaryNav: NavItem[] = [
-  { view: 'Home', label: 'Overview', icon: House },
-  { view: 'SessionPlanner', label: 'Session planner', icon: ListChecks, group: 'Drive' },
-  { view: 'OnTrack', label: 'On track', icon: Route, group: 'Drive' },
-  { view: 'Analysis', label: 'Analysis', icon: BarChart3, group: 'Drive' },
-  { view: 'Setups', label: 'Setups', icon: SlidersHorizontal, group: 'Car & rig' },
-  { view: 'Dashes', label: 'Dashes', icon: LayoutDashboard, group: 'Car & rig' },
-  { view: 'Devices', label: 'Devices', icon: Cpu, group: 'Car & rig' },
-  { view: 'RaceEngineer', label: 'Race engineer', icon: Radio, group: 'Team' },
+/** A page on the rail, with the group it sits in and the letter that goes there after G (G then S: Sessions). */
+export type RailItem = NavItem & { group: RailGroup; goKey: string }
+
+// Rail order, which is also the Alt+1..7 / ⌘1..7 order. Settings and Help are pinned to the foot
+// of the rail separately. Where two names share a first letter, the later one takes another of its own
+// (setUps, Wheels and screens for Devices).
+export const primaryNav: RailItem[] = [
+  { view: 'Home', label: 'Overview', icon: House, group: 'home', goKey: 'o' },
+  { view: 'Analysis', label: 'Sessions', icon: BarChart3, group: 'drive', goKey: 's' },
+  { view: 'SessionPlanner', label: 'Plans', icon: ListChecks, group: 'drive', goKey: 'p' },
+  { view: 'Setups', label: 'Setups', icon: SlidersHorizontal, group: 'drive', goKey: 'u' },
+  { view: 'Dashes', label: 'Dashes', icon: LayoutDashboard, group: 'rig', goKey: 'd' },
+  { view: 'Devices', label: 'Devices', icon: Cpu, group: 'rig', goKey: 'w' },
+  { view: 'RaceEngineer', label: 'Race engineer', icon: Radio, group: 'team', goKey: 'r' },
 ]
 
 export const footerNav: NavItem[] = [
@@ -28,13 +31,17 @@ export const footerNav: NavItem[] = [
 ]
 
 /**
- * Whether a page has an explorer, a list beside it (shell/Explorer.tsx): only Settings, whose
- * section list is its way around. Every other page carries its own list and takes the full width.
+ * Whether a page has an explorer, the area's own sidebar beside the rail (shell/Explorer.tsx):
+ * Settings and Help (each a one-sheet page whose sidebar is its index), Devices (the devices
+ * themselves), Dashes (its categories), Setups and Sessions (their cars; an opened setup or
+ * weekend leaves it empty, and an empty explorer folds away: styles.css). Every other page takes
+ * the full width.
  */
-export const hasExplorer = (view: AppView): boolean => view === 'Settings'
+export const hasExplorer = (view: AppView): boolean =>
+  view === 'Settings' || view === 'Help' || view === 'Devices' || view === 'Dashes' || view === 'Setups' || view === 'Analysis'
 
 /** The row that stands for a page. */
 export const navItemFor = (view: AppView): NavItem | undefined => [...primaryNav, ...footerNav].find((item) => item.view === view)
 
-/** The name a page goes by in the sidebar, the palette and the toolbar. */
+/** The name a page goes by on the rail, in the palette and in the toolbar. */
 export const viewLabel = (view: AppView): string => navItemFor(view)?.label ?? view

@@ -1,8 +1,8 @@
-/* Dashes (DashesView.tsx), its menus (DashesMenus.tsx) and dialogs (DashesDialogs.tsx). The
-   overview wears the Devices overview's layout (.devices-group, .devices-grid,
-   .devices-tile-text, … in DevicesView.css); this file only adds what a dash needs on top. Tokens
-   come from @sprint/tokens/desktop.css only. The still pictures are hardware output
-   (packages/dashboard) and keep their own colours in both app themes. */
+/* Dashes (DashesView.tsx), its menus (DashesMenus.tsx) and dialogs (DashesDialogs.tsx). The page
+   is the sidebar's pick as stills grouped by category beside the property panel (.property-split,
+   .group-head, .flat-rows in styles.css); this file only adds what a dash needs on top. Tokens come
+   from @sprint/tokens/desktop.css only. The still pictures are hardware output (packages/dashboard)
+   and keep their own colours in both app themes. */
 
 /* ── Still pictures (DashStill.tsx) ───────────────────────────────────────── */
 
@@ -14,115 +14,112 @@
   pointer-events: none;
 }
 
-/* ── Overview ─────────────────────────────────────────────────────────────── */
+/* ── The page ─────────────────────────────────────────────────────────────── */
+
+/* The page fills the content, so the property panel reaches its foot. */
+.dashes {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* A category's mark in the sidebar, the size of the rows' icons. */
+.dashes-category-mark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 4px;
+  border-radius: 2px;
+  background: var(--label-tertiary);
+}
 
 .dashes-infobar {
   margin-bottom: 16px;
 }
 
-.dashes-group-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 8px;
+.dashes-none {
+  margin: 0 12px;
 }
 
-.dashes-group-head .devices-group-title {
-  align-items: baseline;
-  margin: 0;
+.dashes-group + .dashes-group {
+  margin-top: 16px;
 }
 
-.dashes-group-tag {
-  color: var(--label-secondary);
-  font-size: 12px;
-  font-weight: 400;
+.dashes-group .group-head .icon-button {
+  width: 24px;
+  height: 24px;
 }
 
-.dashes-group-more {
-  color: var(--label-secondary);
+.dashes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 8px;
+  margin-top: 4px;
 }
 
-/* Tile: the card is one button that opens the dash; the ⋯ sits over its name line. */
-.dashes-tile {
-  position: relative;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-/* A framed box, as a device tile (DevicesView.css). */
+/* A tile: its still on a stage, the name and its screen under it; picked, it takes the selection fill. */
 .card.dashes-tile {
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.card.dashes-tile:hover {
-  border-color: var(--control-stroke);
-}
-
-/* A tile still loading is nothing to open yet. */
-[aria-busy='true'] .card.dashes-tile:hover {
-  border-color: var(--card-stroke);
-}
-
-.dashes-tile-open {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
   color: inherit;
   font: inherit;
   text-align: left;
 }
 
-.dashes-tile-open:hover {
+.card.dashes-tile:hover {
   background: var(--subtle-hover);
 }
 
-.dashes-tile-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-  border-radius: inherit;
+.card.dashes-tile.picked {
+  border-color: var(--control-stroke);
+  background: var(--subtle-selected);
+}
+
+/* A tile still loading is nothing to pick yet. */
+[aria-busy='true'] .card.dashes-tile:hover {
+  background: var(--control-fill);
 }
 
 .dashes-tile-picture {
   display: grid;
   place-items: center;
-  height: 170px;
-  border-bottom: 1px solid var(--card-stroke);
-  background: var(--layer);
+  min-height: 132px;
+  border-radius: var(--radius-control);
+  background: var(--window);
 }
 
-/* Room on the right of the name for the ⋯. */
-.dashes-tile .devices-tile-text {
-  padding-right: 48px;
+.dashes-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 4px 2px;
 }
 
-.dashes-tile-name {
-  font-size: 14px;
-  line-height: 20px;
+.dashes-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.dashes-tile-more {
-  position: absolute;
-  right: 10px;
-  bottom: 22px;
-  color: var(--label-secondary);
+.dashes-line {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* List: picture | dash | screen | pages | chevron, header and rows share the columns. */
-.dashes-columns {
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1.6fr) minmax(0, 1fr) 120px 16px;
-  align-items: center;
-  gap: 16px;
-}
-
+/* A row: picture | dash | screen | pages. */
 .list-row.dashes-row {
-  min-height: 52px;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 120px 80px;
+  gap: 12px;
+  min-height: 44px;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -131,8 +128,9 @@
 .dashes-row-picture {
   display: grid;
   place-items: center;
-  width: 60px;
   height: 36px;
+  border-radius: var(--radius-control-small);
+  background: var(--window);
 }
 
 /* ── New dash, Duplicate and category dialogs ────────────────────────────────────────── */

@@ -520,6 +520,14 @@ public sealed class LapHistoryRecord
     public string? RunId { get; set; }
 
     /// <summary>
+    /// The session plan that was active (armed or tracking) when the lap crossed the line: which
+    /// weekend it was driven for. Null without one, for imports, and for laps recorded before this
+    /// was kept.
+    /// </summary>
+    [JsonPropertyName("planId")]
+    public string? PlanId { get; set; }
+
+    /// <summary>
     /// Which drive out of the garage the lap belongs to, counted up within its session. A new
     /// one starts each time the car leaves the garage, the only place its setup can change, so
     /// every lap of one outing was driven with one setup. Not the practice-program

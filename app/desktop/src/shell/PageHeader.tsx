@@ -6,17 +6,16 @@ import { useActionsPlacement, useIconButtonTitles, useToolbarActions } from './t
  * The page header every view starts with: the page title and, when the page has
  * actions, its CommandBar.
  *
- * Children are the CommandBar's contents, left to right: at most one
- * `.button.primary`, standard/subtle `.button`s, a `<select>` for view options,
- * `<CommandDivider />` between groups, then `<span className="command-spacer" />`
- * and trailing `.icon-button`s (e.g. the "More options" …).
+ * Children are the CommandBar's contents, left to right, in the toolbar's order: Filter and
+ * Display (`FilterButton`, `DisplayButton`) when the page has them, the page's other actions
+ * (standard/subtle `.button`s, `<CommandDivider />` between groups), and the one `.button.primary`
+ * last.
  *
- *   <PageHeader title="Devices">
- *     <button type="button" className="button primary"><Plus />Add device</button>
- *     <CommandDivider />
- *     <button type="button" className="button subtle"><RefreshCw />Rescan</button>
- *     <span className="command-spacer" />
- *     <button type="button" className="icon-button" aria-label="More options"><MoreHorizontal /></button>
+ *   <PageHeader title="Plans">
+ *     <FilterButton … />
+ *     <DisplayButton … />
+ *     <button type="button" className="button subtle"><Settings />Plan settings</button>
+ *     <button type="button" className="button primary"><Plus />New plan</button>
  *   </PageHeader>
  *
  * The toolbar names the page, so the in-content title is for screen readers only, and the

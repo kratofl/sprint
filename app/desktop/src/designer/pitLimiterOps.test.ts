@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { DashLayout } from '@sprint/dashboard'
+import type { DashLayout, DashWidgetType } from '@sprint/dashboard'
 import { addWidgetAt } from '../views/DashesDomain'
 import { deleteNodes } from './groupOps'
 import { PIT_LIMITER_PAGE_ID, clearPitLimiterWidgets, onPitLimiter, setPitLimiterStyle } from './pitLimiterOps'
@@ -8,7 +8,7 @@ import { PIT_LIMITER_PAGE_ID, clearPitLimiterWidgets, onPitLimiter, setPitLimite
 const gear = { id: 'gear', type: 'gear', col: 4, row: 1, colSpan: 2, rowSpan: 3 }
 const page = { id: 'race', name: 'Race', widgets: [{ id: 'tc', type: 'tc', col: 1, row: 1, colSpan: 2, rowSpan: 1 }, gear] }
 const dash = (style: 'gear' | 'box'): DashLayout => ({ id: 'd', name: 'D', mode: 'basic', gridCols: 10, gridRows: 9, colSizes: [40, 90, 90, 90, 90, 90, 90, 90, 90, 40], rowSizes: [36, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5, 55.5], pages: [page], alerts: [], pitLimiter: { style, widgets: [] } })
-const add = (type: string, col: number, row: number) => onPitLimiter((view) => addWidgetAt(view, PIT_LIMITER_PAGE_ID, type, col, row)?.layout ?? null, gear)
+const add = (type: DashWidgetType, col: number, row: number) => onPitLimiter((view) => addWidgetAt(view, PIT_LIMITER_PAGE_ID, type, col, row)?.layout ?? null, gear)
 
 test("the Layout tools edit the pit limiter's own widgets and never the page under it", () => {
   const added = add('speed', 4, 4)(dash('box'))

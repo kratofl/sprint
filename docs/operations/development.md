@@ -49,7 +49,7 @@ after that cargo has nothing to do. `make clean` deletes the crate's `target` fo
 
 ## Developing on macOS
 
-The host builds, tests and runs on macOS, and the app wears the macOS look. Game and hardware
+The host builds, tests and runs on macOS, and the app wears the same look as everywhere else. Game and hardware
 integration is Windows-only, and each piece degrades instead of failing:
 
 - LMU telemetry reports `Unsupported` in the toolbar status and Help.
@@ -61,7 +61,7 @@ integration is Windows-only, and each piece degrades instead of failing:
   `app/Sprint.Desktop.Tests/README.md`).
 - The live data folder is `~/.config/Sprint` (.NET's `ApplicationData`), not `%AppData%\Sprint`.
 - `make dev-app` launches Electron from `app/desktop/.dev/Sprint.app` (gitignored) so the Dock
-  says "Sprint" ([why](../internals/overview.md#one-renderer-two-looks)). It is rebuilt when
+  says "Sprint" ([why](../../app/desktop/scripts/dev.mjs)). It is rebuilt when
   the Electron version or `resources/icon.icns` changes; deleting `app/desktop/.dev/` is always safe.
 - The Mac icons (`resources/icon-mac.png`, `resources/icon.icns`) are regenerated from the brand
   artwork with `node app/desktop/scripts/icons/make-mac-icon.mjs` (macOS only, needs `iconutil`);
@@ -72,10 +72,9 @@ integration is Windows-only, and each piece degrades instead of failing:
 
 1. **Preview harness** (fast, no app, no host) — `app/desktop/scripts/preview/README.md`.
    Renders any view light or dark from real or sample state and screenshots it with Electron.
-   Check the brand look against `docs/design/DESIGN.md` (it is the web app's system), and the
-   macOS look (`--query platform=mac`) against `macos-light.html` / `macos-dark.html`. A shell or
-   primitive change is checked in both looks: the Mac look inherits every shared rule it does not
-   override.
+   Check it against `docs/design/DESIGN.md` (it is the web app's system). The look is the same on
+   every OS; a shell change also gets one shot with `--query platform=mac`, where only the keys (⌘)
+   and the traffic-light inset at the left of each title bar differ.
 2. **Real Electron** at least once per change that touches the bridge, preload or main process. The
    preview stubs `window.sprint`, so it cannot catch a broken bridge.
 
@@ -105,9 +104,6 @@ Running the real app:
   `--remote-debugging-port=<port>`, then drive the window over CDP.
 - `make dev-app` starts Vite, Electron and the host. Say so before running it, and make sure all three
   are gone afterwards.
-- In a dev run, ⌘⌥⇧L / Ctrl+Alt+Shift+L reopens the main window in the other look, brand or macOS (macOS:
-  Developer menu). Off its own OS a look has no vibrancy and no native caption buttons, so it matches
-  the real chrome only on that OS.
 
 ## Electron traps
 

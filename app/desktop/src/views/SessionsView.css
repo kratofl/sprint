@@ -1,0 +1,400 @@
+/* Sessions (SessionsList.tsx, WeekendPage.tsx): the list of a car's entries by track with the
+   picked one in the property panel, and an entry's page with its pace chart and session cards.
+   Built on .group-head, .flat-rows, .list-row, .property-split, .property-panel, .card, .kpi,
+   .infobar and .menu-flyout from styles.css, and AnalysisView.css's strip. Dots are the label's
+   greys, a run's best is ringed in the label colour, the friend's reference line is blue-500 and a
+   compared lap wears its line colour (LapCompare.ts compareTone). Tokens only. */
+
+.sessions {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.sessions-dim {
+  color: var(--label-secondary);
+}
+
+.sessions-class + .sessions-class {
+  margin-top: 4px;
+}
+
+.sessions-none {
+  margin: 12px;
+}
+
+.sessions-shared {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── The list ───────────────────────────────────────────────────────────────
+   A row is a flex line: the name takes what is left, each figure its column's width by its
+   `sessions-cell-*` class. A narrow list drops Day and Laps (the panel says them); a track's head
+   puts "Your best" on a line of its own rather than over the name. */
+
+.sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  container-type: inline-size;
+}
+
+.sessions-list .group-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.sessions-list .group-head-trail {
+  white-space: nowrap;
+}
+
+.sessions-track-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessions-group {
+  margin-top: 4px;
+}
+
+.sessions-subhead {
+  margin: 0;
+  padding: 6px 12px 2px 34px;
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.list-row.sessions-row {
+  padding: 0 12px 0 34px;
+  cursor: default;
+}
+
+.sessions-name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sessions-cell-day {
+  flex: 0 0 96px;
+}
+
+.sessions-cell-laps {
+  flex: 0 0 64px;
+}
+
+.sessions-cell-best {
+  flex: 0 0 80px;
+}
+
+@container (max-width: 360px) {
+  .sessions-cell-day,
+  .sessions-cell-laps {
+    display: none;
+  }
+}
+
+.sessions-name-text {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+/* A weekend's sessions beside its name give way first, so a narrow row keeps the name. */
+.sessions-name .sessions-dim {
+  flex-shrink: 100;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sessions-plan-icon {
+  flex: none;
+  margin-left: -22px;
+  color: var(--label-tertiary);
+}
+
+.sessions-figure {
+  text-align: right;
+}
+
+.sessions-best {
+  color: var(--label);
+}
+
+.sessions-panel-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--label);
+}
+
+.sessions-panel-session {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* ── An entry's page ──────────────────────────────────────────────────────── */
+
+/* The page's parts sit straight in .analysis-page's column, so the strip meets the toolbar. */
+.sessions-weekend {
+  display: contents;
+}
+
+.pace-card {
+  padding-bottom: 16px;
+}
+
+.pace-card .card-header {
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+
+/* The plot: the bands' heads, the area (time labels in its left gutter), the lap numbers. */
+.pace-plot {
+  padding-left: 52px;
+}
+
+.pace-heads,
+.pace-numbers {
+  position: relative;
+  height: 20px;
+}
+
+.pace-head {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pace-head strong {
+  font-weight: 600;
+}
+
+.pace-area {
+  position: relative;
+  height: 300px;
+  margin: 4px 0;
+}
+
+.pace-tick {
+  position: absolute;
+  left: -52px;
+  width: 44px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+.pace-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pace-band {
+  fill: var(--layer);
+}
+
+.pace-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pace-reference {
+  stroke: var(--blue-500);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pace-line {
+  fill: none;
+  stroke: var(--label-tertiary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.pace-reference-label {
+  position: absolute;
+  right: 4px;
+  color: var(--blue-500);
+  font-size: 11px;
+  line-height: 14px;
+  transform: translateY(-120%);
+}
+
+/* A lap: an 8px dot with a larger hit area round it. */
+.pace-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--label-secondary);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: transform var(--motion-fast) ease-out;
+}
+
+.pace-dot::before {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  content: '';
+}
+
+.pace-dot:hover {
+  transform: translate(-50%, -50%) scale(1.4);
+}
+
+/* Out, in and pit laps sit faded on the floor, hollow. */
+.pace-dot.off {
+  background: var(--control-fill);
+  box-shadow: inset 0 0 0 1.5px var(--label-tertiary);
+}
+
+/* A run's best: a neutral ring, so it never reads as a compare colour. */
+.pace-dot.run-best {
+  box-shadow:
+    0 0 0 2px var(--control-fill),
+    0 0 0 3.5px var(--label);
+}
+
+/* A lap in the compare set, filled and ringed in its line colour: blue, then purple, green, yellow. */
+.pace-dot.compared {
+  --set-colour: var(--blue-500);
+  background: var(--set-colour);
+  box-shadow:
+    0 0 0 2px var(--control-fill),
+    0 0 0 3.5px var(--set-colour);
+}
+
+/* A run's best in the compare set keeps both: its colour's ring, the neutral one round it. */
+.pace-dot.compared.run-best {
+  box-shadow:
+    0 0 0 2px var(--control-fill),
+    0 0 0 3.5px var(--set-colour),
+    0 0 0 5px var(--control-fill),
+    0 0 0 6.5px var(--label);
+}
+
+.pace-dot.compared.lap2 {
+  --set-colour: var(--purple-500);
+}
+
+.pace-dot.compared.lap3 {
+  --set-colour: var(--green-500);
+}
+
+.pace-dot.compared.lap4 {
+  --set-colour: var(--yellow-500);
+}
+
+/* A lap with only its time: nothing to open. */
+.pace-dot.time-only {
+  background: var(--label-tertiary);
+  cursor: default;
+}
+
+.pace-dot.time-only:hover {
+  transform: translate(-50%, -50%);
+}
+
+.pace-off {
+  position: absolute;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+}
+
+.pace-number {
+  position: absolute;
+  top: 0;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 20px;
+  transform: translateX(-50%);
+}
+
+/* The hovered lap, beside its dot (left of it on the right third). */
+.menu-flyout.pace-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 190px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(14px, -50%);
+}
+
+.menu-flyout.pace-tip.left {
+  transform: translate(calc(-100% - 14px), -50%);
+}
+
+.pace-tip-time {
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.pace-tip-time .sessions-dim {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pace-tip-keys {
+  margin-top: 2px;
+}
+
+/* One card per session; the pressed one is the chart's focus. */
+.pace-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.kpi.pace-session-card {
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kpi.pace-session-card:hover {
+  background: var(--subtle-hover);
+}
+
+.kpi.pace-session-card[aria-pressed='true'] {
+  border-color: var(--label-tertiary);
+  background: var(--subtle-selected);
+}

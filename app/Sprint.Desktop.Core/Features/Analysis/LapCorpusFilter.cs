@@ -9,6 +9,10 @@ namespace Sprint.Desktop.Features.Analysis;
 /// evening" without loading a single lap.
 /// </summary>
 /// <param name="Runs">How many drives out of the garage its laps came from; 0 when they do not say.</param>
+/// <param name="Wetness">How wet the racing line was while it was driven, 0 (dry) to 1, from its conditions; null when not recorded.</param>
+/// <param name="DrivenSeconds">Its time on track: every timed lap's time, invalid laps too (the Overview's time on track).</param>
+/// <param name="CleanLaps">How many of its listed laps count by <see cref="RunPace.Counting"/>, run by run (the Overview's clean laps).</param>
+/// <param name="PlanId">The plan it was driven for (<see cref="LapHistoryRecord.PlanId"/>; of laps that disagree, the newest's); null when none was active. Sessions groups a weekend by it.</param>
 public sealed record CorpusSession(
     string Id,
     LapHistoryContext Context,
@@ -19,7 +23,11 @@ public sealed record CorpusSession(
     int TracedLapCount,
     double? BestLapSeconds,
     string? SharedFrom,
-    int Runs = 0)
+    int Runs = 0,
+    double? Wetness = null,
+    double DrivenSeconds = 0,
+    int CleanLaps = 0,
+    string? PlanId = null)
 {
     /// <summary>The local day this session was driven on, which is how a driver remembers it.</summary>
     public DateOnly Day => DateOnly.FromDateTime(this.StartedAt.ToLocalTime().DateTime);

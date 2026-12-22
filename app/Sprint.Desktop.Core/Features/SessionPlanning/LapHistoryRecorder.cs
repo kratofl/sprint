@@ -7,10 +7,10 @@ namespace Sprint.Desktop.Features.SessionPlanning;
 /// <summary>
 /// The always-on lap recorder (#179). It watches live telemetry and appends every completed
 /// lap to the lap-history corpus for <em>every</em> session type — practice included —
-/// whether or not a plan is armed. Nothing here consults
-/// <see cref="SessionPlannerService"/>: a practice grind with no plan running is precisely
-/// the case that used to produce nothing, and every lap not recorded is lost to every later
-/// feature.
+/// whether or not a plan is armed: a practice grind with no plan running is precisely the case
+/// that used to produce nothing, and every lap not recorded is lost to every later feature. The
+/// active plan only labels a lap (<see cref="LapHistoryRecord.PlanId"/>); it never decides
+/// whether one is recorded.
 /// <para>
 /// Persistence is handed to <c>dispatch</c> rather than performed inline, so a slow or
 /// locked disk cannot stall the telemetry read that delivered the frame.
@@ -30,6 +30,7 @@ public sealed class LapHistoryRecorder
     private readonly Action<Action> _dispatch;
     private readonly ILog _log;
     private readonly TrackMarkers? _markers;
+    private readonly Func<string?> _activePlanId;
 
     // Strictly-forward guard for the trace, so it stays a function of position.
     private const double PositionEpsilon = 1e-6;
@@ -87,7 +88,8 @@ public sealed class LapHistoryRecorder
         Func<string>? idFactory = null,
         Action<Action>? dispatch = null,
         ILog? log = null,
-        TrackMarkers? markers = null)
+        TrackMarkers? markers = null,
+        Func<string?>? activePlanId = null)
     {
         this._store = store ?? throw new ArgumentNullException(nameof(store));
         // Optional: a caller with nowhere to put traces still records laps and reference
@@ -103,6 +105,9 @@ public sealed class LapHistoryRecorder
         this._log = log ?? NullLog.Instance;
         // Optional: an import replays recorded laps nobody can press a button on.
         this._markers = markers;
+        // The id of the plan armed or tracking right now (SessionPlannerService.ActivePlan), read at
+        // each crossing; omitted, laps carry none (an import replays laps no plan was driving).
+        this._activePlanId = activePlanId ?? (() => null);
     }
 
     /// <summary>The session currently being recorded into, or null when none is open.</summary>
@@ -330,6 +335,7 @@ public sealed class LapHistoryRecorder
         {
             LapNumber = finished,
             Outing = this._outing,
+            PlanId = this._activePlanId(),
             CompletedAt = frame.Timestamp,
             // The crossing frame already describes the new lap. LMU may not mark that lap
             // countable yet, so the completed lap keeps the last validity observed before

@@ -1,24 +1,32 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  NO_FILTERS,
-  compareBlocks,
-  comparePair,
-  difference,
-  drivenRows,
-  filterChoices,
-  filterSetups,
+  againstVariants,
+  atTop,
+  cellView,
+  draftBase,
+  draftStale,
+  draftSummary,
+  draftLine,
+  draftValues,
+  findValues,
+  groupSetups,
+  highestStep,
+  importClashes,
+  importPicks,
+  missingVariants,
+  parseSetupLibrary,
+  readingKey,
   searchSetups,
   setupDifferences,
   setupsForSession,
-  setupCars,
-  setupCircuits,
   sheetBlocks,
-  toggleFilter,
-  buildTagSetup,
+  sheetSections,
+  stepCell,
+  stepName,
+  versionLine,
 } from './SetupsDomain'
-import type { SetupDriven, SetupItem, SetupReading } from './SetupsDomain'
-import { classSections } from './AnalysisBrowseDomain'
+import type { SetupImportReview, SetupItem, SetupReading } from './SetupsDomain'
 
 const reading = (group: string, label: string, display: string, step: number | null, tab: SetupReading['tab'] = 'Suspension'): SetupReading => ({
   section: group.toUpperCase(),
@@ -52,29 +60,6 @@ test("an axle's two sides read as one value, or as both when they differ", () =>
   )
 })
 
-test("two setups differ where the game's steps do, whatever language each was saved in", () => {
-  const english = [reading('Front left', 'Camber', '-2.0 deg', 6), reading('Front right', 'Camber', '-2.0 deg', 6), reading('Front', 'Anti-roll bar', 'P1', 1)]
-  const german = [reading('Front left', 'Camber', '-2.0 Grad', 6), reading('Front right', 'Camber', '-2.0 Grad', 6), reading('Front', 'Anti-roll bar', 'P2', 2)]
-
-  const rows = compareBlocks(english, german, 'Suspension', false).flatMap((block) => block.rows)
-  assert.deepEqual(
-    rows.map((row) => [row.label, row.differs, row.difference]),
-    [
-      ['Camber', false, null],
-      ['Anti-roll bar', true, '−1 click'],
-    ],
-  )
-  assert.equal(compareBlocks(english, german, 'Suspension', true).flatMap((block) => block.rows).length, 1)
-})
-
-test('a difference is in the values’ own unit when both are one number with it', () => {
-  const row = (display: string, step: number) => ({ label: 'x', display, sides: null, steps: [step] })
-  assert.equal(difference(row('-1.0 deg', 30), row('-1.2 deg', 28)), '+0.2 deg')
-  assert.equal(difference(row('6.0 cm', 4), row('6.4 cm', 8)), '−0.4 cm')
-  assert.equal(difference(row('51.9:48.1', 18), row('52.8:47.2', 16)), '+2 clicks')
-  assert.equal(difference(row('P12', 11), row('P10', 9)), '+2 clicks')
-})
-
 const item = (id: string, car: string, trackName: string, savedAt: string, extra: Partial<SetupItem> = {}): SetupItem => ({
   id,
   name: id,
@@ -89,7 +74,8 @@ const item = (id: string, car: string, trackName: string, savedAt: string, extra
   season: null,
   savedAt,
   versions: 1,
-  session: null,
+  category: null,
+  conditions: null,
   style: null,
   version: null,
   taggedByDriver: false,
@@ -100,71 +86,11 @@ const item = (id: string, car: string, trackName: string, savedAt: string, extra
 })
 
 const setups = [
-  item('race-v3', 'Porsche 963', 'Spa', '2026-10-30T19:12:00Z', { session: 'Race' }),
-  item('quali', 'Porsche 963', 'Spa', '2026-10-28T20:05:00Z', { session: 'Quali' }),
+  item('race-v3', 'Porsche 963', 'Spa', '2026-10-30T19:12:00Z', { category: 'Race', conditions: 'Dry', style: 'Esport' }),
+  item('quali', 'Porsche 963', 'Spa', '2026-10-28T20:05:00Z', { category: 'Quali' }),
   item('low-drag', 'Porsche 963', 'Monza', '2026-10-31T10:00:00Z'),
-  item('ba-499', 'Ferrari 499P', 'Le Mans', '2026-10-05T09:00:00Z', { session: 'Race', style: 'Wet' }),
+  item('ba-499', 'Ferrari 499P', 'Le Mans', '2026-10-05T09:00:00Z', { category: 'Race', conditions: 'Wet' }),
 ]
-
-test('cars by class, the ELMS and WEC Oreca apart; a car by circuit, its layouts apart', () => {
-  const field = [
-    ...setups,
-    item('elms', 'Oreca 07', 'Silverstone National', '2026-10-20T09:00:00Z', { classTag: 'LMP2 ELMS', circuitId: 'silverstone', circuitName: 'Silverstone', layout: 'National' }),
-    item('elms-gp', 'Oreca 07', 'Silverstone', '2026-10-21T09:00:00Z', { classTag: 'LMP2 ELMS', circuitId: 'silverstone', circuitName: 'Silverstone', layout: 'Grand Prix' }),
-    item('wec', 'Oreca 07', 'Spa', '2026-10-22T09:00:00Z', { classTag: 'LMP2' }),
-  ]
-  const cars = setupCars(field)
-  assert.deepEqual(
-    classSections(cars, (car) => car.setups.length).map((section) => [section.name, section.cars.map((car) => `${car.car} (${car.setups.length})`)]),
-    [
-      ['Hypercar', ['Porsche 963 (3)', 'Ferrari 499P (1)']],
-      ['LMP2 · WEC', ['Oreca 07 (1)']],
-      ['LMP2 · ELMS', ['Oreca 07 (2)']],
-    ],
-  )
-
-  const elms = cars.find((car) => car.classTag === 'LMP2 ELMS')
-  assert.deepEqual(
-    setupCircuits(elms?.setups ?? [], 'newest').map((circuit) => [circuit.name, circuit.layouts.map((layout) => [layout.label, layout.setups.map((setup) => setup.id)])]),
-    [['Silverstone', [['Grand Prix', ['elms-gp']], ['National', ['elms']]]]],
-  )
-
-  const porsche = cars.find((car) => car.car === 'Porsche 963')
-  assert.deepEqual(
-    setupCircuits(porsche?.setups ?? [], 'newest').map((circuit) => [circuit.name, circuit.count]),
-    [
-      ['Monza', 1],
-      ['Spa', 2],
-    ],
-  )
-  assert.deepEqual(setupCircuits(porsche?.setups ?? [], 'name').map((circuit) => circuit.name), ['Monza', 'Spa'])
-})
-
-test('setups filter by every chip and the search', () => {
-  const races = toggleFilter(NO_FILTERS, 'session', 'Race')
-  assert.deepEqual(filterSetups(setups, races).map((setup) => setup.id), ['race-v3', 'ba-499'])
-  assert.deepEqual(filterSetups(setups, toggleFilter(races, 'track', 'Spa')).map((setup) => setup.id), ['race-v3'])
-  assert.deepEqual(filterSetups(setups, { ...NO_FILTERS, search: 'spa porsche' }).map((setup) => setup.id), ['race-v3', 'quali'])
-})
-
-test('each chip offers only what the other chips leave, keeping what is already chosen', () => {
-  const field = [...setups, item('m4', 'BMW M4 LMGT3', 'Spa', '2026-10-01T09:00:00Z', { season: 'WEC 2025' })]
-  const wec25 = toggleFilter(NO_FILTERS, 'season', 'WEC 2025')
-  assert.deepEqual(filterChoices(field, 'track', wec25), [{ value: 'Spa', count: 1 }])
-
-  const wec25AtMonza = toggleFilter(wec25, 'track', 'Monza')
-  assert.deepEqual(filterChoices(field, 'track', wec25AtMonza), [{ value: 'Monza', count: 0 }, { value: 'Spa', count: 1 }])
-  assert.deepEqual(
-    filterChoices([...field, item('elms', 'Oreca 07', 'Spa', '2026-10-01T09:00:00Z', { season: 'ELMS 2026' })], 'season', NO_FILTERS),
-    [{ value: 'ELMS 2026', count: 1 }, { value: 'WEC 2025', count: 1 }],
-  )
-})
-
-test('compare opens on a setup against the next one for the same car at the same track', () => {
-  assert.deepEqual(comparePair(setups, 'race-v3'), { first: { id: 'race-v3', version: null }, second: { id: 'quali', version: null } })
-  assert.deepEqual(comparePair(setups, 'ba-499')?.second, { id: 'low-drag', version: null })
-  assert.equal(comparePair(setups.slice(0, 1)), null)
-})
 
 test("a run's setup list puts the session's car first even when the game names it with team and number", () => {
   const found = searchSetups(setups, '', '#6 Porsche 963 Penske')
@@ -184,34 +110,6 @@ test("a run's setups are only the session's car at its circuit, any layout, what
   assert.deepEqual(searchSetups(forSession, 'sebring', null), [], 'a search never brings in another track')
 })
 
-test('two setups compare by how they drove: times and fuel as first minus second', () => {
-  const driven = (best: number | null, median: number | null, fuel: number | null, laps: number): SetupDriven => ({
-    versionId: 'v',
-    laps,
-    sessions: 1,
-    bestLapSeconds: best,
-    medianLapSeconds: median,
-    fuelPerLapLiters: fuel,
-    tyres: laps > 0 ? [{ front: 'Soft', rear: 'Medium', laps }] : [],
-  })
-  assert.deepEqual(
-    drivenRows(driven(125.263, 125.817, 3.11, 9), driven(126.204, 126.608, 3.05, 2)).map((row) => [row.label, row.first, row.second, row.difference]),
-    [
-      ['Best lap', '2:05.263', '2:06.204', '−0.941 s'],
-      ['Median lap', '2:05.817', '2:06.608', '−0.791 s'],
-      ['Laps', '9 laps in 1 session', '2 laps in 1 session', ''],
-      ['Tyres', 'Soft front · Medium rear', 'Soft front · Medium rear', ''],
-      ['Fuel per lap', '3.11 L', '3.05 L', '+0.06 L'],
-    ],
-  )
-  assert.deepEqual(drivenRows(driven(125, 125, 3, 9), driven(null, null, null, 0))[2], { label: 'Laps', first: '9 laps in 1 session', second: '—', difference: '' })
-})
-
-test('a tag is sent as setups.tag, and taking it off as setups.untag', () => {
-  assert.deepEqual(buildTagSetup('file-a', { session: null, style: null }), { type: 'setups.tag', setupId: 'file-a', session: null, style: null })
-  assert.deepEqual(buildTagSetup('file-a', null), { type: 'setups.untag', setupId: 'file-a' })
-})
-
 test('setup differences keep only what any setup holds differently, and a run without one has no say', () => {
   const v3 = [reading('Rear', 'Anti-roll bar', 'P4', 4), reading('Rear', 'Ride height', '62 mm', 6), reading('Front', 'Camber', '-1.0 deg', 30)]
   const v4 = [reading('Rear', 'Anti-roll bar', 'P3', 3), reading('Rear', 'Ride height', '62 mm', 6), reading('Front', 'Camber', '-1.0 deg', 30)]
@@ -219,4 +117,137 @@ test('setup differences keep only what any setup holds differently, and a run wi
   assert.deepEqual(blocks, [{ title: 'Suspension · Rear', rows: [{ label: 'Anti-roll bar', values: ['P4', null, 'P3'] }] }])
   assert.deepEqual(setupDifferences([v3, null]), [])
   assert.deepEqual(setupDifferences([v3, v3]), [])
+})
+
+test('a car lists Race, then Quali, then Not sorted, a row per track with its variants as pills', () => {
+  const porsche = [
+    ...setups.slice(0, 3),
+    item('spa-safe', 'Porsche 963', 'Spa', '2026-10-29T19:12:00Z', { category: 'Race', conditions: 'Dry', style: 'Safe' }),
+    item('spa-v2', 'Porsche 963', 'Spa', '2026-10-20T19:12:00Z', { category: 'Race', conditions: 'Dry', style: 'Esport', version: '2' }),
+  ]
+  const groups = groupSetups(porsche, 'newest')
+  assert.deepEqual(
+    groups.map((group) => [group.title, group.count, group.rows.map((row) => [row.trackName, row.pills.map((pill) => pill.label)])]),
+    [
+      ['Race setups', 3, [['Spa', ['Dry · Esport · race-v3', 'Dry · Esport v2', 'Dry · Safe']]]],
+      ['Quali setups', 1, [['Spa', ['quali']]]],
+      ['Not sorted', 1, [['Monza', ['low-drag']]]],
+    ],
+  )
+  const spa = groups[0].rows[0]
+  assert.deepEqual(missingVariants(spa), [
+    { conditions: 'Wet', style: 'Esport' },
+    { conditions: 'Wet', style: 'Safe' },
+  ])
+})
+
+test('the picked setup drives against the other variants of its track by their bests', () => {
+  const field = [setups[0], item('spa-safe', 'Porsche 963', 'Spa', '2026-10-29T19:12:00Z', { category: 'Race', conditions: 'Dry', style: 'Safe' })]
+  const row = groupSetups(field, 'newest')[0].rows[0]
+  const driven = new Map([
+    ['race-v3', { laps: 42, sessions: 3, bestLapSeconds: 125.1, medianLapSeconds: 125.9 }],
+    ['spa-safe', { laps: 9, sessions: 1, bestLapSeconds: 125.39, medianLapSeconds: null }],
+  ])
+  assert.deepEqual(
+    againstVariants(row, field[0], driven).map((other) => [other.label, other.laps, other.bestGap]),
+    [['Dry · Safe', 9, '−0.290 s']],
+  )
+})
+
+test("the list's figures arrive per setup beside the setups", () => {
+  const library = parseSetupLibrary({ available: true, folder: 'x', setups: [], driven: { 'file-a': { laps: 4, sessions: 1, bestLapSeconds: 100.5, medianLapSeconds: null } } })
+  assert.equal(library.kind === 'ready' ? library.driven.get('file-a')?.laps : null, 4)
+})
+
+const sheet = [
+  reading('Front left', 'Camber', '-1.0 deg', 30),
+  reading('Front right', 'Camber', '-1.0 deg', 30),
+  reading('Rear', 'Ride height', '62 mm', 6),
+  reading('Engine', 'Brake migration', '2.0%', 4, 'Power'),
+]
+
+test('the page runs every value down one sheet: axle settings by side, the rest in titled blocks', () => {
+  const sections = sheetSections(sheet)
+  assert.deepEqual(
+    sections.map((section) => [section.title, section.blocks.map((block) => [block.title, block.rows.map((row) => (row.kind === 'axle' ? [row.label, row.front?.readings.length ?? 0, row.rear?.readings.length ?? 0] : [row.label]))])]),
+    [
+      ['Power', [['Engine', [['Brake migration']]]]],
+      ['Suspension', [[null, [['Camber', 2, 0], ['Ride height', 0, 1]]]]],
+    ],
+  )
+  assert.deepEqual(findValues(sections, 'ride').flatMap((section) => section.blocks.flatMap((block) => block.rows.map((row) => row.label))), ['Ride height'])
+  assert.equal(findValues(sections, 'power').length, 1, 'a section name finds all of it')
+})
+
+test('a step reads as a setup for the car named it, else from the nearest named step', () => {
+  const known = [{ step: 2, display: 'P3' }, { step: 6, display: 'P7' }]
+  assert.equal(stepName(known, 6), 'P7')
+  assert.equal(stepName(known, 3), 'P3 + 1')
+  assert.equal(stepName(known, 4), 'P3 + 2')
+  assert.equal(stepName(known, 0), 'P3 − 2')
+  assert.equal(stepName([], 5), '5')
+})
+
+test("a stepper moves an axle's corners together, says what it was, and leaves the draft when back", () => {
+  const sections = sheetSections(sheet)
+  const camber = sections[1].blocks[0].rows[0]
+  assert.ok(camber.kind === 'axle' && camber.front)
+  const cell = camber.front
+  const steps = [{ step: 29, display: '-1.1 deg' }, { step: 30, display: '-1.0 deg' }]
+  const known = new Map([[readingKey(sheet[0]), steps], [readingKey(sheet[1]), steps.slice(1)]])
+
+  const draft = stepCell(new Map(), cell, -1, known)
+  assert.deepEqual(cellView(cell, draft, known), { display: '-1.1 deg · -1.0 deg − 1', was: '-1.0 deg', changed: true, steppable: true })
+  assert.deepEqual(draftSummary(sections, draft), { count: 1, tabs: new Set(['Suspension']) })
+  assert.deepEqual(draftValues(sheet, draft, known), [
+    { section: 'FRONT LEFT', key: 'Camber', step: 29, display: '-1.1 deg' },
+    { section: 'FRONT RIGHT', key: 'Camber', step: 29, display: '-1.0 deg − 1' },
+  ])
+  assert.equal(draftLine(sheet, stepCell(new Map(), cell, 1, new Map()), new Map()), 'Camber front -1.0 deg → 31', 'the two corners changed alike read as one')
+  assert.equal(stepCell(draft, cell, 1, known).size, 0)
+})
+
+test('a step goes at most one past the highest step a setup for the car was saved at', () => {
+  const cell = { readings: [reading('Front left', 'Camber', '-1.0 deg', 30)] }
+  const known = new Map([[readingKey(cell.readings[0]), [{ step: 26, display: '-1.4 deg' }, { step: 30, display: '-1.0 deg' }]]])
+  assert.equal(highestStep(30, known.get(readingKey(cell.readings[0])) ?? []), 31)
+  assert.equal(highestStep(40, [{ step: 30, display: '-1.0 deg' }]), 40, 'never below where it is')
+  assert.equal(highestStep(5, []), 6, 'with nothing named, one past where it is')
+
+  const once = stepCell(new Map(), cell, 1, known)
+  assert.equal(once.get(readingKey(cell.readings[0])), 31)
+  assert.ok(atTop(cell, once, known))
+  assert.deepEqual(stepCell(once, cell, 1, known), once, 'no further')
+  assert.ok(!atTop(cell, new Map(), known))
+})
+
+test("a draft stays on the version it was started on, and says when the game saved since", () => {
+  const empty = new Map<string, number>()
+  const changed = new Map([['k', 3]])
+  assert.equal(draftBase(empty, 'v1', 'v2'), 'v2', 'an empty draft starts on what is shown')
+  assert.equal(draftBase(changed, 'v1', 'v2'), 'v1', 'a draft with changes keeps its version')
+  assert.ok(draftStale(changed, 'v1', 'v2'))
+  assert.ok(!draftStale(changed, 'v2', 'v2'))
+  assert.ok(!draftStale(empty, 'v1', 'v2'))
+})
+
+test('a version says what it changed, the first few and how many more', () => {
+  const change = { label: 'Rear wing', group: 'Rear', from: 'P7', to: 'P6' }
+  assert.equal(versionLine({ id: 'a', savedAt: '', isCurrent: true, bySprint: true, changes: [change], changeCount: 4 }), 'Rear wing rear P7 → P6 and 3 more')
+  assert.equal(versionLine({ id: 'b', savedAt: '', isCurrent: false, bySprint: false, changes: [], changeCount: null }), 'First save')
+})
+
+test('an import adds only the files given a track', () => {
+  const file = (key: string, track: string | null) => ({ key, fileName: key, source: null, car: null, track, category: null, conditions: null, style: null, replacesAt: [] })
+  const review: SetupImportReview = { id: 'r', files: [file('a', 'Spa'), file('b', null)], tracks: [], skipped: [] }
+  assert.deepEqual(importPicks(review, { a: 'Spa', b: null }), [{ key: 'a', track: 'Spa' }])
+  assert.deepEqual(importPicks(review, { a: 'Spa', b: 'Monza' }).length, 2)
+})
+
+test('a second file of one name for one track is left out and flagged', () => {
+  const file = (key: string, fileName: string) => ({ key, fileName, source: null, car: null, track: 'Spa', category: null, conditions: null, style: null, replacesAt: [] })
+  const review: SetupImportReview = { id: 'r', files: [file('a', 'Race.svm'), file('b', 'race.svm'), file('c', 'Quali.svm')], tracks: [], skipped: [] }
+  assert.deepEqual(importPicks(review, { a: 'Spa', b: 'Spa', c: 'Spa' }), [{ key: 'a', track: 'Spa' }, { key: 'c', track: 'Spa' }])
+  assert.deepEqual([...importClashes(review, { a: 'Spa', b: 'Spa', c: 'Spa' })], ['b'])
+  assert.deepEqual(importClashes(review, { a: 'Spa', b: 'Monza', c: 'Spa' }).size, 0, 'another track takes it')
 })

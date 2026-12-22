@@ -117,6 +117,9 @@ public sealed class RunSetupTests : IDisposable
         Assert.Equal(125.65, driven.MedianLapSeconds ?? 0, precision: 6);
         Assert.Equal(3.05, driven.FuelPerLapLiters ?? 0, precision: 6);
         Assert.Equal([new TyreChoice("Medium", "Medium", 3)], driven.Tyres);
+        // The Setups list's figures: the same laps, summed over every version of the setup.
+        SetupLaps total = SetupDriving.BySetup(history.LoadAll(), new RunSetups(Path.Combine(this._root, "run-setups.json")).All())[id];
+        Assert.Equal((3, 1, 125.4), (total.Laps, total.Sessions, total.BestLapSeconds));
 
         // Taking it off again, and refusing what the page could never send.
         Assert.True(analysis.SetRunSetup(1, null, out error), error);

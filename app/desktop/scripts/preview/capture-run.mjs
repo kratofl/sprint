@@ -7,11 +7,11 @@
 //
 // Files every recording into a scratch data folder (make dev-data), starts an agent run on it
 // replaying the Monza race (agent-app.mjs), and drives it through `window.sprint`, the bridge the
-// views use: finishes first run as Player, opens the race in Analysis and, once the car is out on
-// a racing lap, chases the fastest lap here On track and makes a Quick plan for the race with the
-// fastest qualifying lap as its target. Then it writes the state, the traces of every lap Analysis
-// and On track can open, each plan's targets and the label of the race's fastest lap (the lap the
-// Analysis shot opens). Anything it cannot find fails the capture rather than giving a wrong shot.
+// views use: finishes first run as Player, opens the race in Sessions and, once the car is out on
+// a racing lap, makes the fastest lap here the one the HUD drives against and makes a Quick plan
+// for the race with the fastest qualifying lap as its target. Then it writes the state, the traces
+// of every lap Sessions can open, each plan's targets and the label of the race's fastest lap (the
+// lap the Sessions shot opens). Anything it cannot find fails the capture rather than giving a wrong shot.
 // The run and the .NET build servers are stopped afterwards, also on failure, when the app dies
 // mid-drive or when a call into it hangs.
 //
@@ -111,12 +111,12 @@ async function waitFor(page, expression, what, timeoutMs = 15_000) {
 const send = (page, command) => page.evaluate(`window.sprint.sendCommand(${JSON.stringify(command)})`)
 const state = (page) => page.evaluate('window.sprint.getState()')
 
-/** Opens a page from the sidebar by its label; throws when the sidebar has no such page. */
-async function openPage(page, label) {
+/** Opens a page from the rail by its view (shell/nav.ts); throws when the rail has no such page. */
+async function openPage(page, view) {
   const opened = await page.evaluate(
-    `(() => { const item = [...document.querySelectorAll('.sidebar-item')].find((item) => item.querySelector('.sidebar-item-label')?.textContent?.trim() === ${JSON.stringify(label)}); item?.click(); return Boolean(item) })()`,
+    `(() => { const item = document.querySelector(${JSON.stringify(`.app-rail-item[data-view="${view}"]`)}); item?.click(); return Boolean(item) })()`,
   )
-  if (!opened) throw new Error(`the sidebar has no page named ${label}`)
+  if (!opened) throw new Error(`the rail has no page ${view}`)
 }
 
 /** The fastest of `laps` that has a trace, or null. */
@@ -163,14 +163,14 @@ async function drive(port, runGone) {
       ON_TRACK_TIMEOUT_MS,
     )
 
-    // On track chasing the fastest lap here: Live Compare knows the course only once the car is out.
-    const fastest = fastestTraced((await state(page)).compare.laps)
+    // Driving against the fastest lap here: Analysis lists every lap of the open race's course.
+    const fastest = fastestTraced((await state(page)).analysis.courseLaps ?? [])
     if (!fastest) throw new Error('Live Compare offers no lap with a trace to chase here')
     await send(page, { type: 'compare.target.set', sessionId: fastest.sessionId, lapNumber: fastest.lapNumber })
 
     // Quick plan for the race being driven (the game names its length only once it is under way),
     // made through the planner's own dialog, then the fastest qualifying lap here as its target.
-    await openPage(page, 'Session planner')
+    await openPage(page, 'SessionPlanner')
     await page.click('.command-bar .button.primary')
     await waitFor(page, `Boolean(document.querySelector('.content-dialog input')?.value)`, 'Quick plan to fill in from the laps')
     await page.click('.content-dialog .button.primary')
@@ -180,15 +180,15 @@ async function drive(port, runGone) {
     const qualifying = scopes.flatMap((scope) => scope.options).find((option) => /Qualifying/.test(option.scope) && option.statistic === 'Fastest')
     if (!qualifying) throw new Error('the plan offers no fastest qualifying lap as a target')
     await send(page, { type: 'plan.setTarget', planId: plan.id, kind: 'Qualifying', scope: qualifying.scope, statistic: 'Fastest', ...(qualifying.programType !== null ? { programType: qualifying.programType } : {}) })
-    await openPage(page, 'Overview')
+    await openPage(page, 'Home')
 
     current = await state(page)
     assertOnlyRecordings(current)
-    // The race lap the Analysis shot opens (readme-shots.mjs picks it by this label).
+    // The race lap the Sessions shot opens (readme-shots.mjs picks it by this label).
     if (current.analysis.session?.id !== race.id) throw new Error('Analysis no longer has the Monza race open')
     const raceLap = fastestTraced(current.analysis.laps)
     if (!raceLap) throw new Error('the Monza race has no lap with a trace')
-    const laps = [...(current.analysis.courseLaps ?? []), ...(current.compare.laps ?? [])].filter((lap) => lap.hasChannels)
+    const laps = (current.analysis.courseLaps ?? []).filter((lap) => lap.hasChannels)
     const traces = {}
     for (const lap of laps) {
       const key = `${lap.sessionId}/${lap.lapNumber}`

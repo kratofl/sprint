@@ -282,7 +282,6 @@ function PageMenu({
         <Copy />
         <span className="menu-item-label">Duplicate</span>
       </button>
-      <div className="menu-separator" role="separator" />
       <button type="button" role="menuitem" className="menu-item destructive" disabled={!canDelete} onClick={() => onAction('delete')}>
         <Trash2 />
         <span className="menu-item-label">Delete page</span>

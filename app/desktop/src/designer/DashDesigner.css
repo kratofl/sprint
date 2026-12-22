@@ -1,9 +1,9 @@
-/* The dash designer window (DashDesigner.tsx), in the main window's tool layout: the sections as a
-   rail on the left, the title bar carrying where the dash is used (the scope) with the view and
-   undo/redo at its right end, the stage below it and a status bar along the foot. In the stage the
-   panes are docked: the left one (the Layout section's page picker over the widget library), the
-   right one (the inspector), the dash in a device-style bezel between them. Chrome (rail, title
-   bar, panes, status bar) sits on --window, the stage on --surface, hairlines between them. Glass
+/* The dash designer window (DashDesigner.tsx), in the main window's levels: on the window's colour
+   the rail (the mark at its top, the sections), the title bar (the scope as a path, the view and
+   undo/redo at its end) and the status bar along the foot; right of the rail and under the title
+   bar one rounded panel with a hairline, the page tabs as its toolbar and the stage under them.
+   In the stage the panes are docked, flat on the panel and parted by hairlines: the widget library
+   at the left, the inspector at the right, the dash in a device-style bezel between them. Glass
    only on the small layer over the canvas (the selection bar). The dash itself is hardware output
    and keeps its own colours; only the overlays drawn on it use brand/status. */
 
@@ -15,7 +15,7 @@
   grid-template-rows: 48px minmax(0, 1fr) 24px;
   grid-template-areas:
     "rail toolbar"
-    "rail stage"
+    "rail panel"
     "status status";
   /* clip, not hidden: focusing something near an edge must never scroll the stage. */
   overflow: clip;
@@ -33,19 +33,18 @@
   -webkit-app-region: drag;
 }
 
-/* The title bar: the scope, then the view group and undo/redo, left of the OS caption buttons (the
-   titlebar-area env() values describe the space left for the page, as in the main window's
-   toolbar; outside Electron they fall back to a 12px inset). It drags the window; its controls opt
-   back out. */
+/* The title bar, on the window's colour with no line: the scope, then the view group and
+   undo/redo, left of the OS caption buttons (the titlebar-area env() values describe the space
+   left for the page; outside Electron they fall back to a 12px inset; electron/main.ts paints the
+   buttons on the window's colour too). It drags the window; its controls opt back out. */
 .designer-titlebar {
   grid-area: toolbar;
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px) 0 8px;
-  border-bottom: 1px solid var(--layer-stroke);
-  background: var(--toolbar);
+  padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px) 0 4px;
+  background: var(--window);
   user-select: none;
   -webkit-app-region: drag;
 }
@@ -54,13 +53,66 @@
   -webkit-app-region: no-drag;
 }
 
+/* The panel, as the main window's: inset 8px from the window's right and the status bar, rounded,
+   a hairline round it. */
+.designer-panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 8px 8px 0;
+  overflow: clip;
+  border: 1px solid var(--layer-stroke);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+/* The panel's toolbar: the page tabs (PageTabs.tsx, the pit wall's look), or the section's name. */
+.designer-tabbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  min-width: 0;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--layer-stroke);
+}
+
+.designer-tabbar-title {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* The tabs keep to their names; the strip shrinks them together once it is full. */
+.designer-page-tabs .pw-tab {
+  flex-basis: 160px;
+}
+
+.designer-tab-idle {
+  flex: none;
+  color: var(--label-secondary);
+}
+
+/* A tab renamed in place (a double-click, or ⋯ › Rename). */
+.designer-tab-field {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
 .designer-stage {
-  grid-area: stage;
   position: relative;
+  flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: clip;
-  background: var(--surface);
 }
 
 /* The small layer over the canvas (the selection bar). */
@@ -82,13 +134,13 @@
   }
 }
 
-/* A docked pane: full height of the stage, chrome-coloured, a hairline toward the dash. */
+/* A docked pane: full height of the stage, flat on the panel, a hairline toward the dash. */
 .designer-pane {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 2;
-  background: var(--window);
+  background: var(--surface);
 }
 
 .designer-row-label {
@@ -466,62 +518,6 @@ svg.designer-node-stack {
   flex: none;
   margin: 0 4px;
   background: var(--divider);
-}
-
-/* ── Page picker (PagePicker.tsx): the left pane's head ─────────────────── */
-
-.designer-page-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-bottom: 8px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.designer-page-picker .car-picker {
-  flex: 1;
-  min-width: 0;
-}
-
-.designer-page-picker-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--label-secondary);
-}
-
-/* The page list it opens: every page, the idle one first, each with Move up / Move down. */
-.designer-page-list {
-  max-height: min(420px, calc(100vh - 120px));
-  padding: 4px;
-  overflow-y: auto;
-}
-
-.designer-page-row {
-  gap: 2px;
-  padding: 0 4px 0 0;
-}
-
-.designer-page-row-pick {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.designer-page-row-icon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--label-secondary);
 }
 
 .designer-chips {
@@ -1414,54 +1410,39 @@ svg.designer-node-stack {
   white-space: nowrap;
 }
 
+/* A level of the path: icon, the picked choice, chevron; open, it keeps the selected fill. */
 .designer-scope-pick {
-  position: relative;
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
+  gap: 6px;
   min-width: 0;
-  height: 24px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
   border-radius: var(--radius-control);
+  background: transparent;
   color: var(--label);
+  font: inherit;
 }
 
 .designer-scope-pick:hover {
   background: var(--subtle-hover);
 }
 
+.designer-scope-pick[aria-expanded='true'] {
+  background: var(--subtle-selected);
+}
+
 .designer-scope-pick > svg {
-  position: absolute;
+  flex: none;
   color: var(--label-secondary);
-  pointer-events: none;
 }
 
-.designer-scope-pick > svg:first-child {
-  left: 8px;
-}
-
-.designer-scope-pick > svg:last-child {
-  right: 8px;
-}
-
-.designer-scope-pick select {
-  height: 24px;
-  padding: 0 24px 0 28px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  appearance: none;
-  field-sizing: content;
+.designer-scope-pick-text {
   min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.designer-scope-pick select option {
-  background: var(--layer);
-  color: var(--label);
-  font-weight: 400;
 }
 
 .designer-scope-sep {

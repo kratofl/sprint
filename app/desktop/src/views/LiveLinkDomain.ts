@@ -1,4 +1,4 @@
-import type { LinkHealth, LinkPath, LinkPeer, LinkReachability, LinkRole, LiveLink } from '../bridge'
+import type { LinkHealth, LinkPath, LinkPeer, LinkRadio, LinkReachability, LinkRole, LiveLink } from '../bridge'
 import type { StatusTone } from '../shell/Status'
 
 // The live link's wording on the Race engineer page, apart from React. The host decides every phase change;
@@ -67,11 +67,16 @@ export const versionNotice = (role: LinkRole, peer: LinkPeer | null): { title: s
   }
 }
 
-/** The connected link in short pieces: path, round trip, telemetry frames per second (TFPS) and loss. Unknown values are left out. */
-export const healthParts = (health: LinkHealth): string[] => [
-  PATH_LABEL[health.path],
-  ...(health.roundTripMs === null ? [] : [`${health.roundTripMs} ms`]),
-  `${health.sampleRate.toFixed(0)} TFPS`,
-  ...(health.lossPercent === null ? [] : [`${health.lossPercent.toFixed(1)}% lost`]),
-]
+/** The connected link's facts for the property panel: its route, round trip, telemetry rate and loss; an unknown value is "—". */
+export const linkFacts = (health: LinkHealth): { route: string; delay: string; telemetry: string; lost: string } => ({
+  route: PATH_LABEL[health.path],
+  delay: health.roundTripMs === null ? '—' : `${health.roundTripMs} ms`,
+  telemetry: `${health.sampleRate.toFixed(0)} frames/s`,
+  lost: health.lossPercent === null ? '—' : `${health.lossPercent.toFixed(1)} %`,
+})
 
+/** What the engineer's radio reaches on the driver's wheel, as the driver's Sprint allows. */
+export const radioReach = (radio: Pick<Extract<LinkRadio, { side: 'Engineer' }>, 'canSend' | 'canSendFuel'> | null): string => {
+  if (!radio || !radio.canSend) return 'Needs a newer Sprint'
+  return radio.canSendFuel ? 'Messages, target laps and fuel' : 'Messages and target laps'
+}

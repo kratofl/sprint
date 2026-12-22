@@ -1,0 +1,482 @@
+/* Setups (SetupsView.tsx, SetupsPages.tsx, SetupImportDialog.tsx): the list of a car's setups by
+   category with a row per track and its variants as pills, one setup as a sheet of steppers, and
+   the import review. Built on .group-head, .flat-rows, .list-row, .property-split, .property-panel,
+   .card, .infobar, .menu-flyout and .content-dialog from styles.css. */
+
+.setups,
+.setup-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.setups-notice {
+  margin-bottom: 12px;
+}
+
+.setups-count {
+  align-self: flex-end;
+  margin: 0 0 8px;
+}
+
+/* ── The list ─────────────────────────────────────────────────────────────── */
+
+.list-row.setups-track-row {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 12px 0 34px;
+  cursor: default;
+}
+
+.setups-track-cell,
+.setups-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.setups-track-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.setups-pills {
+  gap: 4px;
+}
+
+/* A variant: a pill, quiet until it is the row's picked one, which is filled. */
+.setups-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.setups-pill:hover {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.setups-pill.on {
+  background: var(--subtle-selected);
+  color: var(--label);
+  font-weight: 500;
+}
+
+.setups-pill.add {
+  width: 22px;
+  justify-content: center;
+  padding: 0;
+  color: var(--label-tertiary);
+}
+
+/* The + shows on the picked row and where the pointer or the keyboard is. */
+.setups-track-row:not(.selected, :hover, :focus-within) .setups-pill.add {
+  visibility: hidden;
+}
+
+.setups-pill.add > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.setups-figure {
+  text-align: right;
+}
+
+.setups-against {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* A panel's car over its track. */
+.setups-where {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--label);
+}
+
+.setups-where-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Files dragged over the page: the whole page is the drop target. */
+.setups-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--control-stroke);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--label-secondary);
+  pointer-events: none;
+}
+
+/* The Undo bar after a delete: a small floating layer at the foot of the page. */
+.setups-undo {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 420px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--acrylic-stroke);
+  border-radius: var(--radius-card);
+  background: var(--acrylic);
+  box-shadow: var(--shadow-flyout);
+  backdrop-filter: blur(14px);
+  transform: translateX(-50%);
+}
+
+.setups-undo-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .setups-undo {
+    background: var(--layer);
+    backdrop-filter: none;
+  }
+}
+
+/* ── The setup page ───────────────────────────────────────────────────────── */
+
+.setup-unsaved {
+  align-self: center;
+  margin-right: 4px;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+/* The section index at the left, sticky as the sheet scrolls; then the sheet. */
+.setup-sheet-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.setup-index {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setup-index-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label-secondary);
+  font: inherit;
+  text-align: left;
+}
+
+.setup-index-item:hover {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.setup-index-item.here {
+  background: var(--subtle-selected);
+  color: var(--label);
+}
+
+.setup-index-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--label-secondary);
+}
+
+.setup-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 48px;
+}
+
+.setup-find {
+  width: 100%;
+}
+
+.card.setup-section {
+  padding: 4px 0;
+}
+
+.setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 200px;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.setup-section-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setup-side {
+  color: var(--label-tertiary);
+  font-size: 11px;
+  text-align: right;
+}
+
+.setup-block-title {
+  margin: 8px 14px 0;
+  color: var(--label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.setup-row-label {
+  overflow: hidden;
+  color: var(--label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ‹ value ›: a hairline shows on hover and on a changed value. */
+.setup-stepper {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: center;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.setup-stepper:hover,
+.setup-stepper:focus-within,
+.setup-stepper.changed {
+  border-color: var(--card-stroke);
+}
+
+.setup-step {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label-secondary);
+}
+
+.setup-step:hover:not(:disabled) {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.setup-step:disabled {
+  color: var(--label-disabled);
+}
+
+.setup-step > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.setup-stepper-value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  line-height: 14px;
+}
+
+.setup-stepper-now {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-stepper.changed .setup-stepper-now {
+  font-weight: 500;
+}
+
+.setup-was {
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+/* The versions in the panel: the draft first, then newest first; each opens that version. */
+.setup-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setup-version {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+}
+
+button.setup-version:hover {
+  background: var(--subtle-hover);
+}
+
+.setup-version.selected,
+.setup-version.draft {
+  background: var(--subtle-selected);
+}
+
+.setup-version-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.setup-version-head strong {
+  font-weight: 500;
+}
+
+.setup-version-line {
+  white-space: normal;
+}
+
+/* ── The import review ────────────────────────────────────────────────────── */
+
+.content-dialog.setups-import {
+  width: min(720px, calc(100vw - 48px));
+}
+
+.setups-import-from {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.setups-import-from > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.setups-import-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 160px;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.setups-import-head {
+  min-height: 24px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.setups-import-file {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.setups-import-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setups-import-file .setups-dim {
+  white-space: normal;
+}
+
+.setups-import-as {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A file's track: a picker; dashed while the file has none yet. */
+.setups-track-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  color: var(--label);
+  font: inherit;
+}
+
+.setups-track-pick.missing {
+  border-style: dashed;
+  background: none;
+  color: var(--label-secondary);
+}
+
+.setups-track-pick-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setups-track-pick > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--label-secondary);
+}
+
+.setups-import-note {
+  margin: 12px 0 0;
+}

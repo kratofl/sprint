@@ -5,7 +5,6 @@ import type { ButtonFunction, DashMode, MultiDial, SprintCommand } from '../brid
 import { ConfirmDialog } from '../shell/ContentDialog'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
-import { viewLabel } from '../shell/nav'
 import { InlineName } from '../shell/InlineName'
 import { Switch } from '../shell/Switch'
 import { SettingRow, SettingsGroup, blurOnEnter } from './SettingsLayout'
@@ -51,8 +50,8 @@ const TABS: ReadonlyArray<{ id: DetailTab; label: string }> = [
 ]
 
 /**
- * One device, a level below the overview: its picture and status, Turn off / Remove in the
- * toolbar, then the Screen (how the panel is driven and mounted, or a browser display's address and
+ * One device's page, picked in the Devices sidebar: the toolbar names it, with Turn off (Turn on,
+ * the primary, while it is off) and Remove; its picture and status, then the Screen (how the panel is driven and mounted, or a browser display's address and
  * picture) and Output (what it shows) tabs, and Controls: the wheel's picture with the controls
  * Sprint knows, when its preset has a dial, and the functions its buttons are assigned to.
  * The name is the heading itself, renamed in place (InlineName). A device without a screen has
@@ -86,7 +85,7 @@ export function DeviceDetail({
   /** The function waiting for its button on this device, or null. */
   listening: string | null
   send: (command: SprintCommand) => Promise<void>
-  /** Back to all devices: the "Devices" in the toolbar's path (Alt+Left is the parent's `usePageUp`). */
+  /** Leaves the page once the device is removed (Devices shows its first device then). */
   onBack: () => void
 }) {
   const [tab, setTab] = useState<DetailTab>('screen')
@@ -97,6 +96,9 @@ export function DeviceDetail({
   return (
     <div className="device-detail">
       <PageHeader title="Devices">
+        <button type="button" className="button destructive" onClick={() => setConfirmRemove(true)}>
+          <Trash2 /> Remove
+        </button>
         {device.disabled ? (
           <button type="button" className="button primary" onClick={() => setDisabled(false)}>
             <Power /> Turn on
@@ -106,12 +108,9 @@ export function DeviceDetail({
             <Power /> Turn off
           </button>
         )}
-        <button type="button" className="button destructive" onClick={() => setConfirmRemove(true)}>
-          <Trash2 /> Remove
-        </button>
       </PageHeader>
 
-      <PageCrumbs root={{ label: viewLabel('Devices'), go: onBack }} trail={[{ label: device.name }]} />
+      <PageCrumbs root={{ label: device.name }} trail={[]} />
       <header className="device-head">
         <DeviceImage image={image} dim={device.disabled} className="device-head-image" />
         <div className="device-head-text">
@@ -166,7 +165,7 @@ export function DeviceDetail({
           onConfirm={() => {
             void send({ type: 'devices.remove', deviceId: device.id })
             setConfirmRemove(false)
-            // Nothing is left to show: back to the overview.
+            // Nothing is left to show here.
             onBack()
           }}
           onCancel={() => setConfirmRemove(false)}

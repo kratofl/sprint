@@ -1,77 +1,57 @@
 /* Settings (SettingsView.tsx) and the dash designer's Settings section (SettingsLayout.tsx).
-   The Settings page: the driver card, then grouped lists — one card per group, rows split by
-   hairlines, a footnote under the group. The designer: setting cards 4px apart, each icon ·
-   title + description · control. Both share the ToggleSwitch below. Built on .card, .button,
+   The Settings page: one sheet (`.sheet` in styles.css), each section a heading over grouped
+   lists — one card per group, rows split by hairlines, a footnote under the group. The designer:
+   setting cards 4px apart, each icon · title + description · control. Built on .card, .button,
    .segmented and .infobar from styles.css. */
 
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 720px;
+.settings-list + .settings-list {
+  margin-top: 8px;
 }
 
-.settings-secondary {
+/* On the page, rows are 52px with a hairline in the card's own edge between them. */
+.settings .settings-list-row {
+  min-height: 52px;
+  padding: 8px 12px;
+}
+
+.settings .settings-list-row + .settings-list-row {
+  border-top-color: var(--card-stroke);
+}
+
+/* A search keeps the rows that answer it (SettingsLayout.tsx `SettingsQuery`); a list or section
+   left without one goes, and with none left anywhere the sheet says so. */
+.settings .settings-list:not(:has(.settings-list-row)),
+.settings .sheet-section:not(:has(.settings-list-row)) {
+  display: none;
+}
+
+.settings-none {
+  margin: 0;
   color: var(--label-secondary);
 }
 
-/* ── Driver card ──────────────────────────────────────────────────────────── */
-
-.settings-driver {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.settings:has(.settings-list-row) > .settings-none {
+  display: none;
 }
 
-.settings-driver-avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-pill);
-  background: var(--layer);
-  color: var(--label-secondary);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.settings-driver-text {
+/* A value edited in place (the driver's name and race number): the value and its pen, or the box
+   and its tick. */
+.settings-inline-form {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.settings-plate-field {
-  display: flex;
-  flex: none;
   align-items: center;
   gap: 4px;
 }
 
-/* The race number as a plate, in the card's 20px heading type. */
-.settings-plate,
-.settings-plate-input {
-  height: 40px;
-  border-radius: var(--radius-control);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 28px;
+.settings-inline-input {
+  width: 200px;
 }
 
-.settings-plate {
-  display: grid;
-  place-items: center;
-  min-width: 56px;
-  padding: 0 10px;
-  background: var(--layer);
-}
-
-.settings-plate-input {
-  width: 88px;
-  padding: 0 10px;
-  text-align: center;
+/* The sections while the state loads. */
+.card.settings-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 12px;
 }
 
 /* ── Grouped list ─────────────────────────────────────────────────────────── */
@@ -125,18 +105,13 @@
 }
 
 .settings-list-footer {
-  margin: 6px 16px 0;
+  margin: 6px 12px 0;
   color: var(--label-secondary);
   font-size: 12px;
   line-height: 16px;
 }
 
 /* ── Setting card (the dash designer's Settings section) ──────────────────── */
-
-/* The column gap spaces the header from the first group. */
-.settings > .page-header {
-  margin-bottom: 0;
-}
 
 .settings-group {
   display: flex;
@@ -239,8 +214,8 @@
   grid-template-columns: auto 1fr;
   gap: 16px;
   align-items: end;
-  padding: 12px 16px 16px;
-  border-top: 1px solid var(--divider);
+  padding: 12px 12px 16px;
+  border-top: 1px solid var(--card-stroke);
 }
 
 .settings-colours-preview figure {
@@ -271,109 +246,4 @@
 
 .settings-colours-mark .designer-numberbox {
   width: 108px;
-}
-
-/* The section's name over its settings. */
-.settings-sub-title {
-  margin: 0;
-  font: 600 20px/28px var(--font-display);
-}
-
-/* The section rows in the explorer (SettingsView.tsx `SECTIONS`). */
-.settings-explorer-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--label-secondary);
-}
-
-
-/* The explorer's search over the sections (SettingsExplorer): the shared `.search-field`
-   (styles.css), filling the band, with its shortcut. */
-.settings-search {
-  flex: 1;
-}
-
-.settings-search > kbd {
-  flex: none;
-  padding: 0 4px;
-  border: 1px solid var(--control-stroke);
-  border-radius: var(--radius-control-small);
-  font: 500 10px/14px var(--font-text);
-}
-
-.settings-search-empty {
-  margin: 12px 16px;
-  color: var(--label-secondary);
-}
-
-/* Appearance › Logo: the app icons themselves, the picked one ringed (neutral) with a check on its
-   corner. */
-.settings-logos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  padding: 16px;
-}
-
-.settings-logo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--label-secondary);
-  font: inherit;
-}
-
-.settings-logo[aria-checked='true'] {
-  color: var(--label);
-  font-weight: 600;
-}
-
-.settings-logo-icon {
-  position: relative;
-  display: block;
-}
-
-.settings-logo-icon img {
-  display: block;
-  width: 64px;
-  height: 64px;
-  padding: 3px;
-  border: 2px solid transparent;
-  border-radius: 18px;
-}
-
-.settings-logo:hover .settings-logo-icon img {
-  border-color: var(--control-stroke);
-}
-
-.settings-logo[aria-checked='true'] .settings-logo-icon img {
-  border-color: var(--label);
-}
-
-.settings-logo:focus-visible {
-  outline: none;
-}
-
-.settings-logo:focus-visible .settings-logo-icon img {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.settings-logo-check {
-  position: absolute;
-  top: -2px;
-  right: -4px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--surface);
-  border-radius: var(--radius-pill);
-  background: var(--label);
-  color: var(--surface);
 }

@@ -518,6 +518,27 @@ public sealed class LapHistoryTests
     }
 
     [Fact]
+    public void ALapCarriesTheIdOfThePlanActiveAsItCrossedTheLine()
+    {
+        string? active = "plan-1";
+        LapHistoryRecorder recorder = new LapHistoryRecorder(
+            new CollectingLapHistoryStore(),
+            clock: () => Now,
+            idFactory: () => "hs-1",
+            dispatch: work => work(),
+            activePlanId: () => active);
+
+        recorder.Ingest(Frame(SessionType.Race, lap: 1));
+        recorder.Ingest(Frame(SessionType.Race, lap: 2, lastLapTime: 131.0));
+        active = null;
+        recorder.Ingest(Frame(SessionType.Race, lap: 3, lastLapTime: 130.0));
+
+        LapHistorySession? session = recorder.OpenSession;
+        Assert.NotNull(session);
+        Assert.Equal(new string?[] { "plan-1", null }, session.Laps.Select(lap => lap.PlanId));
+    }
+
+    [Fact]
     public void ALapSprintRecordsItselfCarriesAPositionToTimeCurve()
     {
         CollectingLapHistoryStore store = new CollectingLapHistoryStore();

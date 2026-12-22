@@ -10,9 +10,9 @@ import { NativeHost } from './native-host.js'
 import { replaceFile, resolvedDestination } from './exportFile.js'
 import { hudRouteFor, TrainingHud } from './hud.js'
 import { HUD_CLOSED, readHudWanted } from './hudFeed.js'
-import { macMenuTemplate } from './appMenu.js'
+import { macMenuTemplate, readWindowAction, zoomStepOf } from './appMenu.js'
 import { DEFAULT_DEBUG_PREFS, DebugWindow, readDebugWindowPrefs, type DebugWindowPrefs } from './debugWindow.js'
-import { TRANSPARENT, windowChrome, windowLook, type WindowChrome } from './windowChrome.js'
+import { windowChrome, type CaptionSurface, type WindowChrome } from './windowChrome.js'
 import { DashDesigners } from './designerWindows.js'
 import { readDashIds, readDesignerDashId } from './designerRoute.js'
 import { PitWallWindows } from './pitWallWindows.js'
@@ -181,6 +181,45 @@ ipcMain.handle('sprint:setup-sheet', (_event: IpcMainInvokeEvent, id: unknown, v
 ipcMain.handle('sprint:setup-driven', (_event: IpcMainInvokeEvent, id: unknown) => {
   if (typeof id !== 'string' || id.length === 0) throw new Error('A setup id is required.')
   return nativeHost.setupDriven(id)
+})
+
+/**
+ * Setups the driver adds, read by the host for the import dialog to review before anything is
+ * written: files dropped on the page (their paths, from the preload) or picked in an open dialog.
+ */
+ipcMain.handle('sprint:setup-import-review', async (_event: IpcMainInvokeEvent, paths: unknown) => {
+  if (!Array.isArray(paths) || !paths.every((item): item is string => typeof item === 'string')) throw new Error('A list of paths is required.')
+  const answer = await nativeHost.setupImportReview(paths)
+  return answer.ok ? { outcome: 'review', review: answer.review } : { outcome: 'failed', error: answer.error }
+})
+
+ipcMain.handle('sprint:setup-import-pick', async (event: IpcMainInvokeEvent) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const options: Electron.OpenDialogOptions = {
+    title: 'Import setups',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Setups', extensions: ['svm', 'zip'] }],
+  }
+  const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+  if (choice.canceled || choice.filePaths.length === 0) return { outcome: 'cancelled' }
+  const answer = await nativeHost.setupImportReview(choice.filePaths)
+  return answer.ok ? { outcome: 'review', review: answer.review } : { outcome: 'failed', error: answer.error }
+})
+
+/**
+ * Deletes a setup at once: the host names its file and keeps its versions (setups.restore writes it
+ * back for Undo), and the file goes to the OS's recycle bin, never deleted outright.
+ */
+ipcMain.handle('sprint:setup-delete', async (_event: IpcMainInvokeEvent, id: unknown) => {
+  if (typeof id !== 'string' || id.length === 0) throw new Error('A setup id is required.')
+  const file = await nativeHost.setupRecycle(id)
+  if (!file.ok) return { outcome: 'failed', error: file.error }
+  try {
+    await shell.trashItem(file.path)
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The setup could not be put in the recycle bin.' }
+  }
+  return { outcome: 'deleted' }
 })
 
 /** Archive entry ids are opaque keys the host listed itself; the host re-checks them against its listing. */
@@ -456,8 +495,11 @@ ipcMain.on('sprint:hud-resize', (event: IpcMainEvent, width: unknown, height: un
 const isMac = process.platform === 'darwin'
 // SPRINT_DESKTOP_HIDDEN=1 (scripts/agent-app.mjs): a hidden run an agent drives over CDP. Never in a packaged build.
 const agentRun = !app.isPackaged && process.env.SPRINT_DESKTOP_HIDDEN === '1'
-/** The look the main window wears. Follows the OS, except after the dev toggle (`toggleLook`). */
-let look = windowLook(process.platform)
+/**
+ * `?platform=` for every window: the one look everywhere, but ⌘ in place of Ctrl in its keys and a
+ * left inset in its title bar for the traffic lights (src/platform.ts).
+ */
+const platformQuery = isMac ? 'mac' : 'windows'
 let mainWindow: BrowserWindow | undefined
 
 /** After a browser sign-in: the browser has focus, and the result is in Sprint. */
@@ -469,34 +511,7 @@ function bringToFront(): void {
   if (isMac) app.focus({ steal: true })
 }
 
-function currentChrome(): WindowChrome {
-  const dark = nativeTheme.shouldUseDarkColors
-  const reducedTransparency = nativeTheme.prefersReducedTransparency
-  return look === 'mac'
-    ? windowChrome({ look, dark, reducedTransparency, vibrancySupported: isMac })
-    : windowChrome({ look, dark })
-}
-
-/**
- * Dev only: reopen the main window in the other look (brand or macOS), so both can be checked on
- * one machine. A reopen rather than a restyle, because the caption buttons, traffic
- * lights and backdrop are fixed when a window is created. The new window opens
- * before the old one closes, so `window-all-closed` never stops the host.
- */
-function toggleLook(): void {
-  const previous = mainWindow
-  look = look === 'mac' ? 'windows' : 'mac'
-  const next = createWindow()
-  if (previous) {
-    next.setBounds(previous.getBounds())
-    previous.destroy()
-  }
-}
-
-/** ⌘⌥⇧L on macOS, Ctrl+Alt+Shift+L elsewhere: `TOGGLE_LOOK_ACCELERATOR` in appMenu.ts. */
-function isToggleLookKey(input: Electron.Input): boolean {
-  return input.type === 'keyDown' && input.key.toLowerCase() === 'l' && input.alt && input.shift && (isMac ? input.meta : input.control)
-}
+const currentChrome = (): WindowChrome => windowChrome(nativeTheme.shouldUseDarkColors)
 
 /** ⌘⌥⇧D on macOS, Ctrl+Alt+Shift+D elsewhere: `OPEN_DEBUG_ACCELERATOR` in appMenu.ts. */
 function isOpenDebugKey(input: Electron.Input): boolean {
@@ -531,7 +546,7 @@ function applyZoom(factor: number): void {
 
 /**
  * One zoom step for the app windows: see `createAppWindow`. Chromium zooms every one of them (same
- * origin), so each one's caption buttons follow their toolbar. The new zoom is saved at once.
+ * origin), so each one's caption buttons follow their title bar. The new zoom is saved at once.
  */
 function zoomUi(contents: WebContents, step: ZoomStep): void {
   uiZoom = nextZoomFactor(contents.getZoomFactor(), step)
@@ -542,87 +557,67 @@ function zoomUi(contents: WebContents, step: ZoomStep): void {
 
 /**
  * The OS caption buttons (Windows overlay, macOS traffic lights) are sized in screen pixels, the
- * toolbar in page pixels: at another zoom they are moved to match it.
+ * title bar in page pixels: at another zoom they are moved to match it.
  */
 function fitCaptionButtons(window: BrowserWindow): void {
   const factor = window.webContents.getZoomFactor()
   const band = titleBands.get(window) ?? APP_TITLE_BAND
-  if (isMac) window.setWindowButtonPosition(trafficLightPosition(factor, band.mac))
-  else window.setTitleBarOverlay({ height: captionButtonsHeight(factor, band.windows) })
+  if (isMac) window.setWindowButtonPosition(trafficLightPosition(factor, band.height))
+  else window.setTitleBarOverlay({ height: captionButtonsHeight(factor, band.height) })
 }
 
 /**
- * Height of a window's title bar in page pixels, including its 1px bottom edge, per look: the app's
- * toolbar (styles.css `.titlebar`), or the pit wall's thinner tab bar (PitWall.css `.pw-bar`).
+ * A window's title bar: its height in page pixels, including its 1px bottom edge, and the surface
+ * the Windows caption buttons sit on. The main window's is the menu strip (styles.css
+ * `.menu-strip`); the debug window's is a 48px toolbar; the dash designer's is a 48px title bar on
+ * the window's colour, as the strip (DashDesigner.css `.designer-titlebar`); the pit wall's is its
+ * thinner tab bar (PitWall.css `.pw-bar`).
  */
-type TitleBand = { windows: number; mac: number }
-const APP_TITLE_BAND: TitleBand = { windows: 48, mac: 52 }
-const PIT_WALL_TITLE_BAND: TitleBand = { windows: 32, mac: 32 }
-/** Each app window's title band, where it is not the app's. */
+type TitleBand = { height: number; caption: CaptionSurface }
+const MAIN_TITLE_BAND: TitleBand = { height: 32, caption: 'strip' }
+const APP_TITLE_BAND: TitleBand = { height: 48, caption: 'toolbar' }
+const DESIGNER_TITLE_BAND: TitleBand = { height: 48, caption: 'strip' }
+const PIT_WALL_TITLE_BAND: TitleBand = { height: 32, caption: 'toolbar' }
+/** Each app window's title band, where it is not `APP_TITLE_BAND`. */
 const titleBands = new WeakMap<BrowserWindow, TitleBand>()
 
 /**
- * Height of the caption buttons' overlay. One pixel short of the toolbar: the overlay paints its own
- * background over the page, and at full height it would hide the toolbar's bottom edge beneath it.
+ * Height of the caption buttons' overlay. One pixel short of the title bar: the overlay paints its
+ * own background over the page, and at full height it would hide the bar's bottom edge beneath it.
  */
 const captionButtonsHeight = (zoom: number, band: number): number => Math.round(band * zoom) - 1
 
 /**
- * macOS traffic lights, as the top-left of the close button. The renderer's
- * toolbar band is 52px tall (the pit wall's 32px) and the rail's top band, 80px
- * wide, holds the buttons. Each button is a 14px square, so y = (band - 14) / 2
- * centres them on the band. The buttons sit 23px apart on macOS 26+ (20px
- * before), so x = 16 ends the zoom button at 76px, inside the 80px.
+ * macOS traffic lights, as the top-left of the close button, on the window's title bar at its left
+ * end. Each button is a 14px square in screen pixels at any zoom, so y = (band × zoom − 14) / 2
+ * centres them on the zoomed band, and x stays 16: the buttons sit 23px apart on macOS 26+ (20px
+ * before), so the zoom button ends at 76 screen pixels. The renderer's title bars leave an 84px inset
+ * divided by the page zoom (styles.css, `[data-platform="mac"]`, `--chrome-zoom` from main.tsx).
  */
-const trafficLightPosition = (zoom: number, band: number): { x: number; y: number } => ({ x: Math.round(16 * zoom), y: Math.round((band * zoom - 14) / 2) })
+const trafficLightPosition = (zoom: number, band: number): { x: number; y: number } => ({ x: 16, y: Math.round((band * zoom - 14) / 2) })
 
-/** BrowserWindow options that differ between the brand and macOS looks. */
+/**
+ * A window's chrome. The renderer's title bar (the main window's menu strip, another window's
+ * toolbar) is the window's: the OS one is hidden. Windows and Linux keep their caption buttons as
+ * an overlay at its right end, which retains the real minimise, snap/maximise and close, including
+ * the Snap Layouts flyout a drawn HTML button cannot offer; macOS keeps its traffic lights at its
+ * left end. The brand background shows before the renderer paints the same colour.
+ */
 function chromeOptions(chrome: WindowChrome, band: TitleBand): BrowserWindowConstructorOptions {
-  switch (chrome.kind) {
-    case 'solid':
-      return {
-        // The brand background, so nothing flashes before the renderer paints the same colour.
-        backgroundColor: chrome.background,
-        // The app's 48px toolbar is the window title bar. Hiding the OS one but keeping
-        // its caption buttons as an overlay retains the real Windows minimise,
-        // snap/maximise and close — including the Snap Layouts flyout, which a drawn
-        // HTML button cannot offer.
-        titleBarStyle: 'hidden',
-        titleBarOverlay: { color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(1, band.windows) },
-      }
-    case 'vibrancy':
-    case 'opaque':
-      return {
-        // The renderer paints its content opaque and leaves the rail transparent,
-        // so the rail shows the vibrancy material — or, with Reduce Transparency,
-        // the solid sidebar colour drawn here.
-        backgroundColor: chrome.kind === 'vibrancy' ? TRANSPARENT : chrome.background,
-        ...(chrome.kind === 'vibrancy' ? { vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const } : {}),
-        // No OS title bar: the real traffic lights float over the rail's top band,
-        // and the renderer's toolbar is the drag region.
-        titleBarStyle: 'hidden',
-        trafficLightPosition: trafficLightPosition(1, band.mac),
-      }
+  return {
+    backgroundColor: chrome.background,
+    titleBarStyle: 'hidden',
+    ...(isMac
+      ? { trafficLightPosition: trafficLightPosition(1, band.height) }
+      : { titleBarOverlay: { color: chrome.caption[band.caption], symbolColor: chrome.symbol, height: captionButtonsHeight(1, band.height) } }),
   }
 }
 
-/** Live counterpart of `chromeOptions` for an already open window. */
+/** Live counterpart of `chromeOptions` for an already open window: the OS theme changed. */
 function applyChrome(window: BrowserWindow, chrome: WindowChrome): void {
-  switch (chrome.kind) {
-    case 'solid':
-      window.setBackgroundColor(chrome.background)
-      // Windows/Linux only; macOS reaches this in the dev look toggle.
-      if (!isMac) window.setTitleBarOverlay({ color: chrome.caption, symbolColor: chrome.symbol, height: captionButtonsHeight(window.webContents.getZoomFactor(), (titleBands.get(window) ?? APP_TITLE_BAND).windows) })
-      return
-    case 'vibrancy':
-      window.setVibrancy('sidebar')
-      window.setBackgroundColor(TRANSPARENT)
-      return
-    case 'opaque':
-      if (isMac) window.setVibrancy(null)
-      window.setBackgroundColor(chrome.background)
-      return
-  }
+  window.setBackgroundColor(chrome.background)
+  const band = titleBands.get(window) ?? APP_TITLE_BAND
+  if (!isMac) window.setTitleBarOverlay({ color: chrome.caption[band.caption], symbolColor: chrome.symbol, height: captionButtonsHeight(window.webContents.getZoomFactor(), band.height) })
 }
 
 /**
@@ -631,7 +626,6 @@ function applyChrome(window: BrowserWindow, chrome: WindowChrome): void {
  * Windows build shows it.
  */
 function createSplashWindow(): BrowserWindow {
-  const chrome = currentChrome()
   const window = new BrowserWindow({
     width: 440,
     height: 300,
@@ -644,7 +638,7 @@ function createSplashWindow(): BrowserWindow {
     closable: false,
     show: false,
     title: APP_NAME,
-    backgroundColor: chrome.kind === 'vibrancy' ? TRANSPARENT : chrome.background,
+    backgroundColor: currentChrome().background,
     icon: appIcon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -654,7 +648,7 @@ function createSplashWindow(): BrowserWindow {
     },
   })
   window.once('ready-to-show', () => window.show())
-  void window.loadFile(path.join(desktopRoot, 'dist', 'index.html'), { query: { splash: '1', platform: look } })
+  void window.loadFile(path.join(desktopRoot, 'dist', 'index.html'), { query: { splash: '1', platform: platformQuery } })
   return window
 }
 
@@ -664,13 +658,13 @@ type AppWindowOptions = {
   title: string
   /** The renderer query: `platform` always, plus what picks the surface. */
   query: Record<string, string>
-  /** Its title bar's height, where it is not the app toolbar's. */
+  /** Its title bar, where it is not a 48px toolbar. */
   titleBand?: TitleBand
 }
 
 /**
- * A window on the renderer, in the current look: frameless with the OS caption buttons (or traffic
- * lights), the same preload, links to the system browser, and its backdrop following the OS theme.
+ * A window on the renderer: frameless with the OS caption buttons (or traffic lights), the same
+ * preload, links to the system browser, and its background following the OS theme.
  */
 function createAppWindow({ size, title, query, titleBand = APP_TITLE_BAND }: AppWindowOptions): BrowserWindow {
   const window = new BrowserWindow({
@@ -691,9 +685,6 @@ function createAppWindow({ size, title, query, titleBand = APP_TITLE_BAND }: App
       sandbox: true,
     },
   })
-  // The Windows look on a Mac (dev toggle): the traffic lights would sit on its title
-  // and icon, so hide them. ⌘W and ⌘Q still close the window.
-  if (isMac && look === 'windows') window.setWindowButtonVisibility(false)
   // Views link out with plain `target="_blank"` anchors (e.g. Settings/Help's "View
   // release"). Without a handler, Electron opens those in a second frameless Electron
   // window instead of the system browser. Deny every new-window request and hand
@@ -730,8 +721,7 @@ function createAppWindow({ size, title, query, titleBand = APP_TITLE_BAND }: App
     fitCaptionButtons(window)
   })
 
-  // The background and caption buttons follow the OS light/dark switch, and the macOS
-  // vibrancy follows "Reduce transparency", live.
+  // The background and caption buttons follow the OS light/dark switch, live.
   const onThemeUpdated = (): void => applyChrome(window, currentChrome())
   nativeTheme.on('updated', onThemeUpdated)
   window.once('closed', () => nativeTheme.off('updated', onThemeUpdated))
@@ -748,13 +738,12 @@ function createAppWindow({ size, title, query, titleBand = APP_TITLE_BAND }: App
 }
 
 function createWindow(): BrowserWindow {
-  // `?backdrop=window` tells the renderer it is the main window, drawn over the
-  // backdrop above (the other windows and the preview harness are not).
-  // `?platform=` picks the look the chrome above was built for.
   const window = createAppWindow({
     size: { width: 1440, height: 900, minWidth: 1040, minHeight: 680 },
     title: APP_NAME,
-    query: { backdrop: 'window', platform: look },
+    // `window=main` lets the agent-run scripts tell it from the other windows (scripts/cdp-client.mjs).
+    query: { window: 'main', platform: platformQuery },
+    titleBand: MAIN_TITLE_BAND,
   })
   mainWindow = window
   window.once('closed', () => {
@@ -768,17 +757,43 @@ function createWindow(): BrowserWindow {
   })
   if (!app.isPackaged) {
     window.webContents.on('before-input-event', (event, input) => {
-      if (isToggleLookKey(input)) {
-        event.preventDefault()
-        toggleLook()
-      } else if (isOpenDebugKey(input)) {
-        event.preventDefault()
-        debugWindow?.open()
-      }
+      if (!isOpenDebugKey(input)) return
+      event.preventDefault()
+      debugWindow?.open()
     })
   }
   return window
 }
+
+/** The menu strip's Edit and View items and Exit, and macOS's full-screen key: on the window that asked. */
+ipcMain.on('sprint:window-action', (event: IpcMainEvent, value: unknown) => {
+  const action = readWindowAction(value)
+  const window = BrowserWindow.fromWebContents(event.sender)
+  if (!action || !window) return
+  const step = zoomStepOf(action)
+  if (step) {
+    zoomUi(event.sender, step)
+    return
+  }
+  switch (action) {
+    case 'undo':
+      return event.sender.undo()
+    case 'redo':
+      return event.sender.redo()
+    case 'cut':
+      return event.sender.cut()
+    case 'copy':
+      return event.sender.copy()
+    case 'paste':
+      return event.sender.paste()
+    case 'selectAll':
+      return event.sender.selectAll()
+    case 'fullScreen':
+      return window.setFullScreen(!window.isFullScreen())
+    case 'close':
+      return window.close()
+  }
+})
 
 /**
  * One dash's designer (`?designer=<dashId>`): the same renderer without the shell. The page sets
@@ -788,7 +803,8 @@ const designers = new DashDesigners((dashId) =>
   createAppWindow({
     size: { width: 1440, height: 900, minWidth: 960, minHeight: 640 },
     title: APP_NAME,
-    query: { designer: dashId, platform: look },
+    query: { designer: dashId, platform: platformQuery },
+    titleBand: DESIGNER_TITLE_BAND,
   }),
 )
 
@@ -801,7 +817,7 @@ const pitWall = new PitWallWindows({
     const window = createAppWindow({
       size: { width: key.kind === 'tile' ? 720 : 1440, height: key.kind === 'tile' ? 480 : 900, minWidth: key.kind === 'tile' ? 320 : 960, minHeight: key.kind === 'tile' ? 240 : 600 },
       title: 'Pit wall',
-      query: { pitwall: pitWallQuery(key), platform: look },
+      query: { pitwall: pitWallQuery(key), platform: platformQuery },
       titleBand: PIT_WALL_TITLE_BAND,
     })
     if (bounds) window.setBounds(bounds)
@@ -833,7 +849,7 @@ const debugWindow = app.isPackaged
         const window = createAppWindow({
           size: { width: 460, height: 880, minWidth: 360, minHeight: 360 },
           title: 'Sprint debug',
-          query: { debug: '1', platform: look },
+          query: { debug: '1', platform: platformQuery },
         })
         if (bounds) window.setBounds(bounds)
         return window
@@ -855,7 +871,7 @@ const debugWindow = app.isPackaged
     })
 
 if (debugWindow) {
-  /** The command palette's "Open debug window" (dev builds list it). */
+  /** Help › Open debug window and the palette's copy of it (dev builds list them). */
   ipcMain.handle('sprint:open-debug', () => debugWindow.open())
   /** The window's own Keep on top switch. */
   ipcMain.on('sprint:debug-on-top', (_event: IpcMainEvent, onTop: unknown) => {
@@ -871,9 +887,9 @@ if (process.platform === 'win32') app.setAppUserModelId(devBuild ? 'com.sprint.d
 
 async function bootstrap(): Promise<void> {
   await app.whenReady()
-  // No OS menu bar on Windows: every command this app has lives in its own UI.
-  // macOS needs the standard menu for Quit, Hide, window keys and text editing.
-  Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate(macMenuTemplate({ packaged: app.isPackaged, onToggleLook: toggleLook, onOpenDebug: () => debugWindow?.open(), onZoom: (step) => { const focused = BrowserWindow.getFocusedWindow(); if (focused) zoomUi(focused.webContents, step) } })) : null)
+  // No OS menu bar on Windows and Linux: the main window draws its menus in its own strip, as it
+  // does on macOS, which also needs the standard menu bar for Quit, Hide, window keys and text editing.
+  Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate(macMenuTemplate({ packaged: app.isPackaged, onOpenDebug: () => debugWindow?.open() })) : null)
   // A packaged build gets its icon from the bundle. A dev run may be Electron's own
   // bundle (`pnpm start`), so set it here; the Dock shows this image unmasked, hence
   // the version already shaped and inset to Apple's icon grid.

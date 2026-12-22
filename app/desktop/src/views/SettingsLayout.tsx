@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { createContext, useContext, useId } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { matchesQuery } from './SettingsDomain'
 import './SettingsView.css'
 
 /**
@@ -10,6 +11,15 @@ import './SettingsView.css'
  * (`SettingsGroup` + `SettingRow`) are the dash designer's Settings section: a card per setting
  * with an icon, a title and a one-line description.
  */
+
+/**
+ * The Settings search as the rows under it see it: a `ListRow` that does not answer it renders
+ * nothing. Empty (the default) shows every row; a section whose own name matches clears it for its
+ * rows. A list or section left without rows is hidden by SettingsView.css.
+ */
+export const SettingsQuery = createContext('')
+
+const textOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : '')
 
 export const blurOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
   if (event.key === 'Enter') event.currentTarget.blur()
@@ -35,9 +45,9 @@ export function SettingsList({ title, footer, children }: { title?: string; foot
   return (
     <section className="settings-list" aria-labelledby={title ? id : undefined}>
       {title && (
-        <h2 id={id} className="settings-list-title">
+        <h3 id={id} className="settings-list-title">
           {title}
-        </h2>
+        </h3>
       )}
       <div className="card settings-list-card">{children}</div>
       {footer && <p className="settings-list-footer">{footer}</p>}
@@ -48,21 +58,26 @@ export function SettingsList({ title, footer, children }: { title?: string; foot
 /**
  * One row of a grouped list: the label (and a second line when it adds something) at the left,
  * the control at the right. The control is a render prop so it can point its accessible name and
- * description at the row's own text.
+ * description at the row's own text. The Settings search (`SettingsQuery`) finds it by its label,
+ * its second line where they are text, and its `keywords`.
  */
 export function ListRow({
   id,
   label,
   detail,
   detailTone = null,
+  keywords = '',
   children,
 }: {
   id: string
   label: ReactNode
   detail?: ReactNode
   detailTone?: 'danger' | null
+  keywords?: string
   children: (labels: ControlLabels) => ReactNode
 }) {
+  const query = useContext(SettingsQuery)
+  if (query && !matchesQuery(`${textOf(label)} ${textOf(detail)} ${keywords}`, query)) return null
   const labelId = `${id}-label`
   const detailId = `${id}-detail`
   return (

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sprint.Desktop;
+using Sprint.Desktop.Api.Games;
 using Sprint.Desktop.Features.Analysis;
 using Sprint.Desktop.Features.Charts;
 using Sprint.Desktop.Features.Dashes;
@@ -97,8 +98,7 @@ public sealed class RuntimeCoordinator
         this._liveCompare = liveCompare ?? new LiveCompareService(
             new LapCorpusBrowser(
                 new LocalLapHistoryStore(Path.Combine(runtime.DataRoot, "lap-history")),
-                new LocalLapTraceStore(Path.Combine(runtime.DataRoot, "lap-traces"))),
-            () => null);
+                new LocalLapTraceStore(Path.Combine(runtime.DataRoot, "lap-traces"))));
         this._gameFolder = gameFolder ?? new GameFolder(new LeMansUltimateGameProvider());
         this._lapHistory = lapHistory ?? new LocalLapHistoryStore(Path.Combine(runtime.DataRoot, "lap-history"));
         this._pitWall = pitWall ?? new PitWallLayoutStore(runtime.DataRoot);
@@ -180,10 +180,13 @@ public sealed class RuntimeCoordinator
             case "analysis.setRunSetup": return this.SetAnalysisRunSetup(command, out error);
             case "setups.tag": return this.TagSetup(command, out error);
             case "setups.untag": return this.UntagSetup(command, out error);
+            case "setups.save": return this.SaveSetupValues(command, out error);
+            case "setups.newVariant": return this.NewSetupVariant(command, out error);
+            case "setups.restore": return this.RestoreSetup(command, out error);
+            case "setups.import": return this.ImportSetups(command, out error);
             case "lap.note.add": return this.AddLapNote(command, out error);
             case "lap.note.update": return this.UpdateLapNote(command, out error);
             case "lap.note.delete": return this.DeleteLapNote(command, out error);
-            case "compare.course": return this.SelectCompareCourse(command, out error);
             case "compare.target.set": return this.SetCompareTarget(command, out error);
             case "compare.target.clear": this._liveCompare.ClearTarget(); return true;
             case SprintCommands.CompareHudToggle: return this._liveCompare.SetHudOpen(!this._liveCompare.HudOpen, out error);
@@ -207,24 +210,6 @@ public sealed class RuntimeCoordinator
     }
 
     // ── Live Compare: training against an older lap ───────────────────────────
-
-    /// <summary>Lists another course's laps on the On track page; no game/track/car follows the car again.</summary>
-    private bool SelectCompareCourse(JsonElement command, out string error)
-    {
-        error = "";
-        bool hasGame = TryString(command, "game", out string game);
-        bool hasTrack = TryString(command, "track", out string track);
-        bool hasCar = TryString(command, "car", out string car);
-        if (!hasGame && !hasTrack && !hasCar)
-        {
-            this._liveCompare.SelectCourse(null);
-            return true;
-        }
-
-        if (!hasGame || !hasTrack || !hasCar) { error = "game, track and car are required together"; return false; }
-        this._liveCompare.SelectCourse(new LiveCompareCourse(game, track, car));
-        return true;
-    }
 
     private bool SetCompareTarget(JsonElement command, out string error)
     {
@@ -1744,17 +1729,9 @@ public sealed class RuntimeCoordinator
             return false;
         }
 
-        PlanKind? kind = null;
-        if (TryStringField(command, "kind", out string kindText) && !string.IsNullOrWhiteSpace(kindText))
+        if (!TryPlanKind(command, out PlanKind? kind, out error))
         {
-            // One member's exact name: Enum.TryParse would also take a number or "A, B" flag syntax.
-            if (!Enum.GetNames<PlanKind>().Contains(kindText, StringComparer.Ordinal))
-            {
-                error = "kind must be Daily, Weekly, Special or Custom";
-                return false;
-            }
-
-            kind = Enum.Parse<PlanKind>(kindText);
+            return false;
         }
 
         bool qualifyingIncluded = true;
@@ -1898,9 +1875,30 @@ public sealed class RuntimeCoordinator
         return true;
     }
 
+    /// <summary>A plan's race kind when the command sends one; false with the reason for a kind that is not one.</summary>
+    private static bool TryPlanKind(JsonElement command, out PlanKind? kind, out string error)
+    {
+        kind = null;
+        error = "";
+        if (!TryStringField(command, "kind", out string kindText) || string.IsNullOrWhiteSpace(kindText))
+        {
+            return true;
+        }
+
+        // One member's exact name: Enum.TryParse would also take a number or "A, B" flag syntax.
+        if (!Enum.GetNames<PlanKind>().Contains(kindText, StringComparer.Ordinal))
+        {
+            error = "kind must be Daily, Weekly, Special or Custom";
+            return false;
+        }
+
+        kind = Enum.Parse<PlanKind>(kindText);
+        return true;
+    }
+
     /// <summary>
     /// Patches a plan's editable metadata — the same surface <see cref="CreatePlan"/> accepts,
-    /// minus name/game/car/track's create-only meaning. Deliberately cannot touch
+    /// minus game/car/track's create-only meaning; the race kind changes with the plan's other rules. Deliberately cannot touch
     /// <see cref="SessionPlan.Id"/>, <see cref="SessionPlan.Status"/>, or the plan's
     /// segments/targets/warnings: those are owned by <c>plan.arm</c>/<c>plan.start</c>/etc., not a
     /// client-supplied patch, mirroring how <c>dash.save</c> pins identity fields.
@@ -1917,6 +1915,8 @@ public sealed class RuntimeCoordinator
             if (!Enum.TryParse(formatText, ignoreCase: true, out RaceLengthFormat parsedFormat)) { error = $"unknown race length format: {formatText}"; return false; }
             format = parsedFormat;
         }
+
+        if (!TryPlanKind(command, out PlanKind? kind, out error)) return false;
 
         bool qualifyingSent = command.TryGetProperty("qualifyingIncluded", out _);
         bool qualifyingIncluded = false;
@@ -1953,6 +1953,12 @@ public sealed class RuntimeCoordinator
         if (TryStringField(command, "notes", out string notes))
         {
             plan.Notes = notes;
+            applied = true;
+        }
+
+        if (kind is { } setKind)
+        {
+            plan.Kind = setKind;
             applied = true;
         }
 
@@ -2009,6 +2015,11 @@ public sealed class RuntimeCoordinator
         return true;
     }
 
+    /// <summary>
+    /// The driver's "Follow this plan" on a draft: arms it and lifts a "Not this one"
+    /// (<see cref="SessionPlannerService.Arm"/>). Refused while another plan is active, or for a plan
+    /// that is not a draft.
+    /// </summary>
     private bool ArmPlan(JsonElement command, out string error)
     {
         if (!this.TryPlan(command, out SessionPlan plan, out error)) return false;
@@ -2024,10 +2035,15 @@ public sealed class RuntimeCoordinator
         }
     }
 
+    /// <summary>
+    /// The driver's "Not this one" on the armed plan: a disarm by hand is always a decline, so the
+    /// planner does not arm a plan at the same car and track again on the next frame
+    /// (<see cref="SessionPlannerService.Decline"/>). A no-op for a plan that is not armed.
+    /// </summary>
     private bool DisarmPlan(JsonElement command, out string error)
     {
         if (!this.TryPlan(command, out SessionPlan plan, out error)) return false;
-        this._planner.Disarm(plan.Id);
+        this._planner.Decline(plan.Id);
         return true;
     }
 
@@ -2233,17 +2249,100 @@ public sealed class RuntimeCoordinator
     }
 
     /// <summary>
-    /// Tags a setup with the session ("Quali", "Race") and style ("Esport", "Safe", "Wet") the
-    /// driver says it is for, each a name or null; both null takes the driver's tag off.
+    /// Tags a setup with the category ("Race", "Quali"), conditions ("Dry", "Wet") and style
+    /// ("Esport", "Safe") the driver says it is for, each a name or null.
     /// </summary>
     private bool TagSetup(JsonElement command, out string error)
     {
         error = "";
         if (this._setups is null) { error = "setups are not available"; return false; }
         if (!TryString(command, "setupId", out string setupId)) { error = "setupId is required"; return false; }
-        if (!TryOptionalEnum(command, "session", out SetupSession? session)) { error = "session must be Quali, Race or null"; return false; }
-        if (!TryOptionalEnum(command, "style", out SetupStyle? style)) { error = "style must be Esport, Safe, Wet or null"; return false; }
-        return this._setups.Tag(setupId, new SetupTag(session, style), out error);
+        if (!TryOptionalEnum(command, "category", out SetupCategory? category)) { error = "category must be Race, Quali or null"; return false; }
+        if (!TryOptionalEnum(command, "conditions", out SetupConditions? conditions)) { error = "conditions must be Dry, Wet or null"; return false; }
+        if (!TryOptionalEnum(command, "style", out SetupStyle? style)) { error = "style must be Esport, Safe or null"; return false; }
+        return this._setups.Tag(setupId, new SetupTag(category, conditions, style), out error);
+    }
+
+    /// <summary>
+    /// Writes the driver's changed values into a setup's file in the game's folder: `values` are
+    /// { section, key, step, display }, `basedOn` the version they were changed on.
+    /// </summary>
+    private bool SaveSetupValues(JsonElement command, out string error)
+    {
+        error = "";
+        if (this._setups is null) { error = "setups are not available"; return false; }
+        if (!TryString(command, "setupId", out string setupId)) { error = "setupId is required"; return false; }
+        if (!TryString(command, "basedOn", out string basedOn)) { error = "basedOn is required"; return false; }
+        if (!command.TryGetProperty("values", out JsonElement valuesElement) || valuesElement.ValueKind != JsonValueKind.Array || valuesElement.GetArrayLength() == 0)
+        {
+            error = "values must be a list of changed values";
+            return false;
+        }
+
+        List<GameSetupStep> steps = [];
+        foreach (JsonElement value in valuesElement.EnumerateArray())
+        {
+            if (value.ValueKind != JsonValueKind.Object
+                || !TryStringField(value, "section", out string section)
+                || !TryString(value, "key", out string key)
+                || !TryInt(value, "step", out int step) || step < 0
+                || !TryString(value, "display", out string display) || display.Length > 80)
+            {
+                error = "each value needs a section, a key, a step of 0 or more and a display";
+                return false;
+            }
+
+            steps.Add(new GameSetupStep(section, key, step, display));
+        }
+
+        return this._setups.Save(setupId, basedOn, steps, out error);
+    }
+
+    /// <summary>Copies a setup into a new one beside it, as the variant `conditions` and `style`.</summary>
+    private bool NewSetupVariant(JsonElement command, out string error)
+    {
+        error = "";
+        if (this._setups is null) { error = "setups are not available"; return false; }
+        if (!TryString(command, "setupId", out string setupId)) { error = "setupId is required"; return false; }
+        if (!TryOptionalEnum(command, "conditions", out SetupConditions? conditions) || conditions is not { } wet) { error = "conditions must be Dry or Wet"; return false; }
+        if (!TryOptionalEnum(command, "style", out SetupStyle? style) || style is not { } styled) { error = "style must be Esport or Safe"; return false; }
+        return this._setups.NewVariant(setupId, wet, styled, out error) is not null;
+    }
+
+    /// <summary>Writes back a setup put in the recycle bin this run (Undo).</summary>
+    private bool RestoreSetup(JsonElement command, out string error)
+    {
+        error = "";
+        if (this._setups is null) { error = "setups are not available"; return false; }
+        if (!TryString(command, "setupId", out string setupId)) { error = "setupId is required"; return false; }
+        return this._setups.Restore(setupId, out error);
+    }
+
+    /// <summary>Adds the reviewed files the driver gave a track: `files` are { key, track } of review `reviewId`.</summary>
+    private bool ImportSetups(JsonElement command, out string error)
+    {
+        error = "";
+        if (this._setups is null) { error = "setups are not available"; return false; }
+        if (!TryString(command, "reviewId", out string reviewId)) { error = "reviewId is required"; return false; }
+        if (!command.TryGetProperty("files", out JsonElement filesElement) || filesElement.ValueKind != JsonValueKind.Array || filesElement.GetArrayLength() == 0)
+        {
+            error = "files must be a list of files with a track";
+            return false;
+        }
+
+        List<(string Key, string Track)> picks = [];
+        foreach (JsonElement file in filesElement.EnumerateArray())
+        {
+            if (file.ValueKind != JsonValueKind.Object || !TryString(file, "key", out string key) || !TryString(file, "track", out string track))
+            {
+                error = "each file needs its key and a track";
+                return false;
+            }
+
+            picks.Add((key, track));
+        }
+
+        return this._setups.Import(reviewId, picks, out error) is not null;
     }
 
     /// <summary>Takes the driver's tag off a setup, so what its name says shows again.</summary>

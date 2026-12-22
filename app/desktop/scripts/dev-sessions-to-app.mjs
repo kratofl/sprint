@@ -119,4 +119,4 @@ for (const session of wanted) {
   copyFileSync(path.join(devDataRoot, 'lap-history', `${session.id}.json`), path.join(appHistory, `${session.id}.json`))
   console.log(`  copied   ${describe(session)}, ${traces.length} lap traces`)
 }
-console.log(`\nInto ${appRoot}. Start Sprint to see them in Analysis.`)
+console.log(`\nInto ${appRoot}. Start Sprint to see them in Sessions.`)

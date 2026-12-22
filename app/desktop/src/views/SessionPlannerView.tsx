@@ -1,171 +1,203 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Calculator, CalendarDays, Check, ChevronRight, CircleDot, CircleOff, Download, Flag, ListChecks, NotebookPen, Pencil, Play, Plus, Route, Settings, SlidersHorizontal, Square, Timer, Trash2, Trophy, Zap, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronRight, CircleParking, CircleSlash, Clock, Flag, FolderOpen, Fuel, Gauge, ListChecks, LocateFixed, Pencil, Plus, Route, Settings, SlidersHorizontal, Timer, Trash2, Trophy, Zap, type LucideIcon } from 'lucide-react'
 import { bridge } from '../bridge'
 import { parseCarMarks, type CarMarks } from '../carMarks'
-import type { EstimateFigure, PlanContextChoices, PlanDetection, PlanFuelPreview, PlanFuelRequest, PlanTargetOption, PlanTargetScopeGroup, RaceFuelEstimate, SprintCommand } from '../bridge'
+import type { PlanContextChoices, PlanDetection, PlanFuelPreview, PlanFuelRequest, PlanTargetOption, PlanTargetScopeGroup, RaceFuelEstimate, SprintCommand } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog, ContentDialog } from '../shell/ContentDialog'
-import { CommandDivider, PageHeader } from '../shell/PageHeader'
-import { ListTools, type SortOption } from '../shell/ListTools'
+import { DisplayButton } from '../shell/DisplayButton'
+import { FilterButton, FilterSentences, type FilterModel } from '../shell/FilterBar'
+import { MenuLayer, type MenuAnchor } from '../shell/Menu'
+import { PageHeader } from '../shell/PageHeader'
 import { PageCrumbs } from '../shell/PageCrumbs'
+import { PropertyGroup, PropertyPanel, PropertyRow, type PropertyFigure, type PropertyFigures } from '../shell/PropertyPanel'
+import { applyFilters, displayChanged, toggleShown, type FilterSentence } from '../shell/listView'
 import { viewLabel } from '../shell/nav'
+import { usePageTools } from '../shell/pageTools'
+import { PageListKeys, stepKey, useFolds, type PageList } from '../shell/pageList'
+import { GroupHead } from '../shell/GroupHead'
+import type { NavigationTarget } from '../shell/ViewRouter'
 import { usePageUp } from '../shell/pageUp'
-import { SkeletonListCard, SkeletonPage, SkeletonTools } from '../shell/Skeleton'
+import { SkeletonListCard, SkeletonPage } from '../shell/Skeleton'
 import { Status } from '../shell/Status'
-import { SuggestBox } from '../shell/SuggestBox'
 import { Switch } from '../shell/Switch'
+import { describeTelemetry } from '../shell/telemetry'
 import { ListRow } from './SettingsLayout'
 import { CarName, Flag as CountryFlag, MakerLogo, TrackName } from './CarBadges'
-import { FilterChip } from './FilterChip'
 import {
-  NO_PLAN_FILTERS,
-  PLAN_FILTERS,
-  PLAN_STATUS_TONE,
-  activePlan,
-  buildPlanArm,
   buildPlanClearTarget,
   buildPlanCreate,
   buildPlanDelete,
-  buildPlanDisarm,
-  buildPlanReleaseActive,
   buildPlanSetTarget,
-  buildPlanStart,
-  buildPlanStop,
   buildPlanUpdate,
   buildPlannerSettings,
-  choicesForGame,
-  derivedPlanName,
-  detectedFormatLabel,
-  EMPTY_FIGURE,
+  energyFacts,
   figureNote,
   figurePlaceholder,
+  figureSource,
   figureText,
   figureValue,
   fuelGap,
-  historyRequest,
   planFuelRequest,
   prefillFigures,
-  savedFigure,
   sameContext,
   settledFigure,
-  storedFigure,
   typedFigure,
-  detectedRaceFormat,
-  figureSource,
-  filterPlans,
+  arrangePlans,
   formatLapTime,
-  groupPlans,
-  hasPlanFilters,
-  headlineTarget,
-  isPickedTarget,
-  nextSegment,
-  nextStepLabel,
-  openSegment,
-  parsePlans,
-  planFilterChoices,
-  planLapStats,
-  practiceSummary,
   formatRaceLength,
+  headlineTarget,
+  isDone,
+  isPickedTarget,
+  KIND_LABELS,
+  lengthChoices,
   maxRaceLength,
+  PLAN_COLUMNS,
+  PLAN_GROUPINGS,
+  PLAN_KINDS,
   PLAN_LIMITS,
+  PLAN_ORDERINGS,
   ENERGY_SHARES,
   KIND_LENGTHS,
   minutesLabel,
   newPlanAnswers,
   newPlanInput,
-  positiveOrNull,
-  raceRulesLabel,
-  RESERVE_CHOICES,
+  parsePlans,
+  percentLabel,
+  planFilterProperties,
+  planLapStats,
+  planControl,
+  planOrigin,
+  planSteps,
+  planWhen,
+  planWhere,
+  practiceSummary,
+  raceKindLabel,
   raceLengthShort,
   raceLengthUnit,
+  readGamePlace,
   readPlannerSettings,
-  recentLapTimes,
+  RESERVE_CHOICES,
   reserveLabel,
   reserveNote,
-  sessionState,
-  sortPlans,
-  startingRaceSkipsQualifying,
+  SPRINT_PLANS_DISPLAY,
   stintNote,
   stintsLabel,
+  stopsFacts,
   STATISTIC_LABELS,
   CLEAN_PACE_NOTE,
+  tankChoices,
   targetSummary,
   targetTierNote,
   targetsFor,
-  togglePlanFilter,
-  weekendTimeline,
+  whereLabel,
   withDetectedLength,
   withKind,
 } from './SessionPlannerDomain'
-import type { CreatePlanInput, FigureField, FuelHistoryChoice, PlanContextNames, PlanFigures, PlanFilterKey, PlanFilters, PlanSegment, PlanSort, PlanStatus, PlanTarget, NewPlanAnswers, PlanKind, PlannerSettings, PracticeSummary, RaceLengthFormat, SegmentKind, SessionPlan } from './SessionPlannerDomain'
+import type {
+  CreatePlanInput,
+  EnergyFacts,
+  FigureField,
+  FuelHistoryChoice,
+  NewPlanAnswers,
+  PlanContextNames,
+  PlanColumn,
+  PlanFigures,
+  PlanGroup,
+  PlanControl,
+  PlanKind,
+  PlanLaps,
+  PlanSession,
+  PlannerSettings,
+  PlansDisplay,
+  PlanTarget,
+  SegmentKind,
+  SessionPlan,
+  StepState,
+} from './SessionPlannerDomain'
+import { formatGap, parseAnalysisState } from './AnalysisDomain'
+import { planLaps, weekendSession } from './SessionsDomain'
 import { presetChoices } from './choices'
 import { PlanPicker } from './PlanPicker'
 import { commandErrorMessage } from './DevicesDomain'
 import './SessionPlannerView.css'
 
 /**
- * Session planner: a race weekend's plan (docs/internals/session-planner.md).
+ * Plans: a race weekend's plan (docs/internals/session-planner.md, docs/design/DESIGN.md → Plans).
  *
- * The page lands on the plan list, opened by one tool row (search, Car / Track / Status chips, the
- * count, the order); the armed or live plan sits in it with its status like any other. A plan opens
- * on an explicit click in the list, and the toolbar's path ("Session planner › plan") leads back.
- * Leaving the page closes the plan, because the router remounts the view.
+ * The page lands on the plan list, one flat list (Coming up, then Done) with Filter and Display in
+ * the toolbar and the picked plan in the property panel. A plan opens full width from the panel's
+ * Open plan, a double-click or Enter; the toolbar's path ("Plans › plan") leads back. Leaving the
+ * page closes the plan, because the router remounts the view.
  *
- * An opened plan is the weekend as a lap: practice → qualifying → race → finish, a card per
- * session saying what it chases. The plan follows the game: once armed, the host opens
- * qualifying and then the race as the game reaches them (`SessionPlannerService`), so the one
- * primary action is Arm plan; starting a session by hand is the quiet fallback. Skipping
- * qualifying, taking over the active slot and deleting each go through a confirm.
+ * An opened plan is its weekend down the page: Practice, Qualifying when it has one, then the Race,
+ * on a line filled up to the session the game is in. A plan follows the game by itself (the host
+ * arms the newest plan for the car and track the game is at, opens its sessions as the game reaches
+ * them and finishes it when the game leaves the race: `SessionPlannerService`), so there is nothing
+ * to arm or start here. Three controls show only while they apply (`planControl`), in the plan page's
+ * toolbar and at the panel's foot: Not this one on an armed plan, Finish on a tracking one, Follow
+ * this plan on a draft at the game's car and track while no plan is active. Its rules are pickers
+ * in the property panel that apply at once.
  *
  * Targets are picked from laps that were driven (`GET /api/planner/targets`, `plan.setTarget`),
- * never typed. The list's CommandBar leads with Quick plan (the one primary: a plan for the session
- * about to be driven, from what the game and the lap history already say), then New plan… (the full
- * sheet) and "Import results" when the game has a results archive; the import dialog itself is the
- * shell's, because the startup prompt can appear on any page. The gear opens the planner's own
- * defaults. The race fuel each plan shows is the host's (`state.planFuel`).
+ * never typed. New plan and the fuel calculator are dialogs of their own (File › New plan…,
+ * Tools › Fuel calculator…, which open them here through `openDialog`). The race fuel each plan
+ * shows is the host's (`state.planFuel`).
  */
 export function SessionPlannerView({
   runtime,
   send,
   focusPlanId,
-  onImportResults,
+  openDialog,
+  onOpenItem,
 }: {
   runtime: RuntimeState
   send: (command: SprintCommand) => Promise<void>
-  /** A plan to open on mount (Home's plan tile), applied once — see the effect below. */
+  /** A plan to open on mount (Overview's plan tile), applied once — see the effect below. */
   focusPlanId?: string
-  /** Opens the shell's import dialog; absent when the game has no results archive. */
-  onImportResults?: () => void
+  /** A dialog to open on mount (File › New plan…, Tools › Fuel calculator…), applied once. */
+  openDialog?: 'create' | 'calculator'
+  /** Opens the plan's weekend in Sessions (Open weekend). */
+  onOpenItem: (target: NavigationTarget) => void
 }) {
-  const plans = runtime.kind === 'ready' ? parsePlans(runtime.sprint.plans) : []
-  const planFuel = runtime.kind === 'ready' ? runtime.sprint.planFuel : {}
-  const planMarks = runtime.kind === 'ready' ? runtime.sprint.planMarks : {}
-  const settings = readPlannerSettings(runtime.kind === 'ready' ? runtime.sprint.settings : {})
+  const sprint = runtime.kind === 'ready' ? runtime.sprint : null
+  const plans = sprint ? parsePlans(sprint.plans) : []
+  const planFuel = sprint?.planFuel ?? {}
+  const planMarks = sprint?.planMarks ?? {}
+  const settings = readPlannerSettings(sprint?.settings ?? {})
+  const gameLive = sprint !== null && describeTelemetry(sprint.telemetry).tone === 'live'
+  const place = sprint ? readGamePlace(sprint.settings, gameLive) : null
   const [openId, setOpenId] = useState<string | null>(null)
-  const [form, setForm] = useState<PlanForm | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [confirm, setConfirm] = useState<PlannerConfirm | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<PlannerDialog | null>(null)
+  const [menu, setMenu] = useState<{ planId: string; anchor: MenuAnchor; origin: HTMLElement } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<PlanFilters>(NO_PLAN_FILTERS)
-  const [sort, setSort] = useState<PlanSort>('newest')
+  const [sentences, setSentences] = useState<FilterSentence[]>([])
+  // Display lasts while Sprint runs: settings have no place for a list's view yet.
+  const [display, setDisplay] = useState<PlansDisplay>(SPRINT_PLANS_DISPLAY)
+  const folds = useFolds()
 
-  // `focusPlanId` only ever names a live plan for one render (the shell clears it right
-  // after handing it off — see App.tsx), so this only ever opens the plan once; the
-  // guard also means a request for a plan that no longer exists is silently ignored.
+  // `focusPlanId` and `openDialog` only ever name something for one render (the shell clears them
+  // right after handing them off — see App.tsx), so each applies once; a plan that no longer
+  // exists is silently ignored.
   useEffect(() => {
     if (focusPlanId && plans.some((plan) => plan.id === focusPlanId)) setOpenId(focusPlanId)
   }, [focusPlanId, plans])
+  useEffect(() => {
+    if (openDialog) setDialog({ kind: openDialog })
+  }, [openDialog])
 
   const opened = openId ? (plans.find((plan) => plan.id === openId) ?? null) : null
   usePageUp(opened ? 'All plans' : null, () => setOpenId(null))
+  const listed = !opened && plans.length > 0
+  const tools = usePageTools({ filter: listed, display: listed })
 
   if (runtime.kind === 'loading') {
     return (
       <SkeletonPage className="planner-page">
-        <PageHeader title="Session planner" />
-        <SkeletonTools chips={PLAN_FILTERS.length} />
-        <SkeletonListCard rows={2} columns={4} />
-        <SkeletonListCard rows={1} columns={4} offset={2} />
+        <PageHeader title="Plans" />
+        <SkeletonListCard rows={3} columns={5} />
+        <SkeletonListCard rows={2} columns={5} offset={3} />
       </SkeletonPage>
     )
   }
@@ -179,494 +211,528 @@ export function SessionPlannerView({
     }
   }
 
-  // `plan.releaseActive` frees whatever plan currently holds the slot; arming the plan the
-  // driver actually asked for is the natural next step, so the takeover is one confirmed
-  // action instead of two separate clicks (spec 2.1: "explicit takeover").
-  const releaseAndArm = async (planId: string) => {
-    setActionError(null)
-    try {
-      await send(buildPlanReleaseActive())
-      await send(buildPlanArm(planId))
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'The plan could not be armed.')
-    }
+  const deletePlan = (plan: SessionPlan) => {
+    setDialog(null)
+    if (openId === plan.id) setOpenId(null)
+    void runAction(buildPlanDelete(plan.id))
   }
 
-  const active = activePlan(plans)
-  const editing = form?.kind === 'edit' ? (plans.find((plan) => plan.id === form.planId) ?? null) : null
-  const blockedBy = opened && active && active.id !== opened.id ? active : null
-
-  const confirmAction = () => {
-    if (!confirm) return
-    setConfirm(null)
-    switch (confirm.kind) {
-      case 'delete':
-        if (openId === confirm.plan.id) setOpenId(null)
-        void runAction(buildPlanDelete(confirm.plan.id))
-        return
-      case 'takeOver':
-        void releaseAndArm(confirm.plan.id)
-        return
-      case 'skipQualifying':
-        void runAction(buildPlanStart(confirm.plan.id, 'Race'))
-        return
-    }
+  // What names a car or a track at a glance in Filter's menu: the maker's logo, the country's flag.
+  const marksOfCar = new Map(plans.map((plan) => [marksOf(planMarks, plan).car, marksOf(planMarks, plan).make]))
+  const countries = new Map(plans.map((plan) => [plan.track, marksOf(planMarks, plan).country]))
+  const filterModel: FilterModel<SessionPlan> = {
+    items: plans,
+    properties: planFilterProperties(planMarks),
+    sentences,
+    onChange: setSentences,
+    valueIcon: (property, value) =>
+      property === 'car' ? <MakerLogo make={marksOfCar.get(value) ?? null} small /> : property === 'track' ? <CountryFlag country={countries.get(value) ?? null} /> : null,
   }
+  const filtered = applyFilters(plans, filterModel.properties, sentences)
+  const groups = arrangePlans(filtered, display)
+  const shownPlans = groups.flatMap((group) => group.plans)
+  // The picked plan while it is in the list, else the first one there.
+  const picked = shownPlans.find((plan) => plan.id === pickedId) ?? shownPlans[0] ?? null
+  const menuPlan = menu ? (plans.find((plan) => plan.id === menu.planId) ?? null) : null
+  // The list keys walk the plans as shown; T folds the picked plan's group (a grouped list only).
+  const unfolded = groups.filter((group) => !(group.title && folds.folded.has(group.title))).flatMap((group) => group.plans)
+  const pickedGroup = picked ? groups.find((group) => group.title && group.plans.includes(picked)) : undefined
+  const listing = !opened && unfolded.length > 0
+  const listKeys: PageList = {
+    move: listing
+      ? (step) =>
+          setPickedId(
+            stepKey(
+              unfolded.map((plan) => plan.id),
+              picked?.id ?? null,
+              step,
+            ),
+          )
+      : null,
+    open: listing && picked ? () => setOpenId(picked.id) : null,
+    fold: !opened && pickedGroup ? () => folds.toggle(pickedGroup.title) : null,
+  }
+  const corpus = sprint ? parseAnalysisState(sprint).sessions : []
+  const weekendOf = opened ? weekendSession(corpus, plans, opened.id) : null
+  // A plan's own laps by session, from the sessions its weekend holds (Sessions shows the same weekend).
+  const lapsOf = (plan: SessionPlan) => planLaps(corpus, plans, plan.id)
+
+  const errorBar = actionError && (
+    <div className="infobar error" role="alert">
+      <span className="infobar-icon">!</span>
+      <strong className="infobar-title">Plan not updated</strong>
+      <span className="infobar-message">{actionError}</span>
+      <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setActionError(null)}>
+        <DismissGlyph />
+      </button>
+    </div>
+  )
 
   return (
     <div className="planner-page">
-      <PageHeader title="Session planner">
-        {opened ? (
-          <PlanCommands
+      <PageListKeys list={listKeys} picked=".planner-row.selected" />
+      {opened ? (
+        <>
+          <PageHeader title="Plans">
+            <PlanControlButton control={planControl(opened, plans, place)} onCommand={(command) => void runAction(command)} />
+            <button type="button" className="button subtle" onClick={() => setDialog({ kind: 'delete', plan: opened })}>
+              <Trash2 /> Delete…
+            </button>
+            <button
+              type="button"
+              className="button subtle"
+              disabled={weekendOf === null}
+              title={weekendOf === null ? 'Opens once this plan has driven a session' : 'This plan’s weekend, in Sessions'}
+              onClick={() => weekendOf !== null && onOpenItem({ view: 'Analysis', weekendOf })}
+            >
+              <ArrowUpRight /> Open weekend
+            </button>
+          </PageHeader>
+          <PageCrumbs root={{ label: viewLabel('SessionPlanner'), go: () => setOpenId(null) }} trail={[{ label: opened.name }]} />
+          {errorBar}
+          <PlanPage
             plan={opened}
-            blockedBy={blockedBy}
-            onArm={() => (blockedBy ? setConfirm({ kind: 'takeOver', plan: opened, active: blockedBy }) : void runAction(buildPlanArm(opened.id)))}
-            onDisarm={() => void runAction(buildPlanDisarm(opened.id))}
-            onStart={(kind) =>
-              kind === 'Race' && startingRaceSkipsQualifying(opened)
-                ? setConfirm({ kind: 'skipQualifying', plan: opened })
-                : void runAction(buildPlanStart(opened.id, kind))
-            }
-            onStop={() => void runAction(buildPlanStop(opened.id))}
-            onEdit={() => setForm({ kind: 'edit', planId: opened.id })}
-            onDelete={() => setConfirm({ kind: 'delete', plan: opened })}
+            fuel={planFuel[opened.id] ?? null}
+            marks={marksOf(planMarks, opened)}
+            gameLive={gameLive}
+            laps={lapsOf(opened)}
+            onCommand={(command) => void runAction(command)}
           />
-        ) : (
-          <>
-            <button type="button" className="button primary" onClick={() => setForm({ kind: 'create' })}>
+        </>
+      ) : (
+        <>
+          <PageHeader title="Plans">
+            {listed && (
+              <>
+                <FilterButton open={tools.open === 'filter'} onOpenChange={(open) => tools.setOpen(open ? 'filter' : null)} model={filterModel} />
+                <DisplayButton
+                  open={tools.open === 'display'}
+                  onOpenChange={(open) => tools.setOpen(open ? 'display' : null)}
+                  rows={[
+                    { label: 'Grouping', value: display.group, options: PLAN_GROUPINGS, onChange: (id) => setDisplay({ ...display, group: PLAN_GROUPINGS.find((option) => option.id === id)?.id ?? display.group }) },
+                    { label: 'Ordering', value: display.order, options: PLAN_ORDERINGS, onChange: (id) => setDisplay({ ...display, order: PLAN_ORDERINGS.find((option) => option.id === id)?.id ?? display.order }) },
+                  ]}
+                  properties={{
+                    items: PLAN_COLUMNS.map((column) => ({ ...column, on: display.shown.includes(column.id) })),
+                    onToggle: (id) => {
+                      const column = PLAN_COLUMNS.find((candidate) => candidate.id === id)
+                      if (column) setDisplay({ ...display, shown: toggleShown(display.shown, column.id, PLAN_COLUMN_ORDER) })
+                    },
+                  }}
+                  changed={displayChanged(display, SPRINT_PLANS_DISPLAY)}
+                  onReset={() => setDisplay(SPRINT_PLANS_DISPLAY)}
+                />
+              </>
+            )}
+            <button type="button" className="button subtle" onClick={() => setDialog({ kind: 'settings' })}>
+              <Settings /> Plan settings
+            </button>
+            <button type="button" className="button primary" onClick={() => setDialog({ kind: 'create' })}>
               <Plus /> New plan
             </button>
-            <button type="button" className="button" onClick={() => setForm({ kind: 'calculator' })}>
-              <Calculator /> Fuel calculator
-            </button>
-            {onImportResults && (
-              <button type="button" className="button subtle" onClick={onImportResults}>
-                <Download /> Import results
-              </button>
-            )}
-            <button type="button" className="button subtle" onClick={() => setSettingsOpen(true)}>
-              <Settings /> Planner settings
-            </button>
-          </>
-        )}
-      </PageHeader>
+          </PageHeader>
+          {listed && <FilterSentences model={filterModel} count={`${filtered.length} of ${plansCount(plans.length)}`} />}
+          {errorBar}
+          {plans.length === 0 ? (
+            <div className="empty-state">
+              <ListChecks size={28} strokeWidth={1.5} />
+              <h2>No plans yet</h2>
+              <p>A plan follows a race weekend: what you chase in qualifying and the race, and the fuel it takes.</p>
+            </div>
+          ) : (
+            <div className="property-split">
+              <div className="property-split-main">
+                {shownPlans.length === 0 ? (
+                  <p className="muted planner-none">No plans match.</p>
+                ) : (
+                  <PlanList
+                    groups={groups}
+                    shown={display.shown}
+                    marks={planMarks}
+                    gameLive={gameLive}
+                    pickedId={picked?.id ?? null}
+                    folded={folds.folded}
+                    onFold={folds.toggle}
+                    onPick={setPickedId}
+                    onOpen={setOpenId}
+                    onDelete={(plan) => setDialog({ kind: 'delete', plan })}
+                    onMenu={(plan, event) => {
+                      event.preventDefault()
+                      setPickedId(plan.id)
+                      setMenu({ planId: plan.id, anchor: menuAnchor(event), origin: event.currentTarget })
+                    }}
+                  />
+                )}
+              </div>
+              {picked && (
+                <PlanSummary
+                  plan={picked}
+                  fuel={planFuel[picked.id] ?? null}
+                  marks={marksOf(planMarks, picked)}
+                  gameLive={gameLive}
+                  laps={lapsOf(picked)}
+                  control={planControl(picked, plans, place)}
+                  onOpen={() => setOpenId(picked.id)}
+                  onCommand={(command) => void runAction(command)}
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
 
-      {!opened && plans.length > 0 && <PlanTools plans={plans} marks={planMarks} filters={filters} sort={sort} onFilters={setFilters} onSort={setSort} />}
-
-      {actionError && (
-        <div className="infobar error" role="alert">
-          <span className="infobar-icon">!</span>
-          <strong className="infobar-title">Plan not updated</strong>
-          <span className="infobar-message">{actionError}</span>
-          <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setActionError(null)}>
-            <DismissGlyph />
+      {menu && menuPlan && (
+        <MenuLayer
+          anchor={menu.anchor}
+          label={menuPlan.name}
+          width={200}
+          onClose={() => {
+            menu.origin.focus()
+            setMenu(null)
+          }}
+        >
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenu(null)
+              setOpenId(menuPlan.id)
+            }}
+          >
+            <FolderOpen />
+            <span className="menu-item-label">Open plan</span>
+            <kbd className="kbd">Enter</kbd>
           </button>
-        </div>
+          <button
+            type="button"
+            className="menu-item destructive"
+            onClick={() => {
+              setMenu(null)
+              setDialog({ kind: 'delete', plan: menuPlan })
+            }}
+          >
+            <Trash2 />
+            <span className="menu-item-label">Delete…</span>
+            <kbd className="kbd">Del</kbd>
+          </button>
+        </MenuLayer>
       )}
 
-      {opened ? (
-        <PlanDetail
-          plan={opened}
-          fuel={planFuel[opened.id] ?? null}
-          marks={marksOf(planMarks, opened)}
-          blockedBy={blockedBy}
-          onBack={() => setOpenId(null)}
-          onCommand={(command) => void runAction(command)}
-        />
-      ) : plans.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <ListChecks size={28} strokeWidth={1.5} />
-            <h2>No session plans yet</h2>
-            <p>A plan follows a race weekend: what you chase in qualifying and the race, and the fuel it takes.</p>
-          </div>
-        </div>
-      ) : (
-        <PlanLists
-          plans={sortPlans(filterPlans(plans, filters), sort)}
-          filtered={hasPlanFilters(filters)}
-          marks={planMarks}
-          onOpen={setOpenId}
-          onClear={() => setFilters(NO_PLAN_FILTERS)}
-        />
-      )}
-
-      {(form?.kind === 'create' || form?.kind === 'calculator') && (
+      {(dialog?.kind === 'create' || dialog?.kind === 'calculator') && (
         <NewPlanDialog
-          kind={form.kind}
+          kind={dialog.kind}
           reserve={settings.fuelReserveLaps}
-          onClose={() => setForm(null)}
+          onClose={() => setDialog(null)}
           onSubmit={async (input) => {
             await send(buildPlanCreate(input))
-            setForm(null)
+            setDialog(null)
           }}
         />
       )}
 
-      {editing && (
-        <PlanFormDialog
-          initial={editing}
-          choices={NO_CHOICES}
-          onClose={() => setForm(null)}
-          onSubmit={async (input) => {
-            await send(
-              buildPlanUpdate(editing.id, {
-                name: input.name,
-                qualifyingIncluded: input.qualifyingIncluded,
-                raceLengthFormat: input.raceLengthFormat,
-                raceLengthValue: input.raceLengthValue,
-                fuelReserveLaps: input.fuelReserveLaps,
-                avgLapTimeSeconds: input.avgLapTimeSeconds,
-                fuelPerLapLiters: input.fuelPerLapLiters,
-                tankLimitLiters: input.tankLimitLiters,
-                virtualEnergyPercent: input.virtualEnergyPercent,
-                notes: input.notes,
-              }),
-            )
-            setForm(null)
-          }}
+      {dialog?.kind === 'delete' && (
+        // A destructive action never takes Enter, so Cancel holds focus (ConfirmDialog's default).
+        <ConfirmDialog
+          title="Delete plan?"
+          message={<>“{dialog.plan.name}” is deleted. This cannot be undone. The sessions it drove stay in Sessions.</>}
+          confirmLabel="Delete"
+          destructive
+          className="planner-confirm"
+          closeOnSmokeClick
+          onConfirm={() => deletePlan(dialog.plan)}
+          onCancel={() => setDialog(null)}
         />
       )}
 
-      {confirm && <PlannerConfirmDialog confirm={confirm} onConfirm={confirmAction} onCancel={() => setConfirm(null)} />}
-
-      {settingsOpen && <PlannerSettingsDialog settings={settings} onChange={(patch) => void runAction(buildPlannerSettings(patch))} onClose={() => setSettingsOpen(false)} />}
+      {dialog?.kind === 'settings' && <PlannerSettingsDialog settings={settings} onChange={(patch) => void runAction(buildPlannerSettings(patch))} onClose={() => setDialog(null)} />}
     </div>
   )
 }
 
-type PlanForm = { kind: 'create' } | { kind: 'calculator' } | { kind: 'edit'; planId: string }
+type PlannerDialog = { kind: 'create' } | { kind: 'calculator' } | { kind: 'settings' } | { kind: 'delete'; plan: SessionPlan }
 
-type PlannerConfirm =
-  | { kind: 'delete'; plan: SessionPlan }
-  | { kind: 'takeOver'; plan: SessionPlan; active: SessionPlan }
-  | { kind: 'skipQualifying'; plan: SessionPlan }
+const PLAN_COLUMN_ORDER: readonly PlanColumn[] = PLAN_COLUMNS.map((column) => column.id)
 
-function PlanStatusLabel({ status }: { status: PlanStatus }) {
-  return <Status tone={PLAN_STATUS_TONE[status]}>{status}</Status>
-}
+/** How a plan's car and track are shown; just its car's name from a host that sent no marks. */
+const marksOf = (planMarks: Record<string, CarMarks>, plan: SessionPlan): CarMarks => planMarks[plan.id] ?? parseCarMarks(null, plan.car)
 
-const lower = (kind: SegmentKind) => kind.toLowerCase()
+const plansCount = (count: number) => `${count} ${count === 1 ? 'plan' : 'plans'}`
+
+const lapsLabel = (laps: number) => `${laps} ${laps === 1 ? 'lap' : 'laps'}`
 
 const formatDay = (iso: string): string => {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-// ── Command bar of an opened plan ──────────────────────────────────────────
+/** Where a row's menu opens: at the pointer, or inside the row for the context-menu key. */
+const menuAnchor = (event: ReactMouseEvent<HTMLElement>): MenuAnchor => {
+  if (event.clientX > 0 || event.clientY > 0) return { x: event.clientX, y: event.clientY }
+  const box = event.currentTarget.getBoundingClientRect()
+  return { x: box.left + 16, y: box.top + 16 }
+}
+
+// ── The plan list ──────────────────────────────────────────────────────────
+
+const COLUMN_HEADS: Readonly<Record<Exclude<PlanColumn, 'kind'>, string>> = { track: 'Track', where: 'Where', race: 'Race', target: 'Target', when: 'When' }
+
+/** A column that holds a figure lines up at its right. */
+const isFigure = (column: PlanColumn) => column === 'race' || column === 'target' || column === 'when'
 
 /**
- * Arm plan is the one primary action, and only while the plan is not armed: once it is, the
- * game moves the plan on. Starting the next session by hand and disarming stay as quiet
- * buttons, finishing a tracked plan as a standard one. Edit and Delete trail them.
+ * The plans as flat rows under their group heads, which fold them away: name with its race kind,
+ * the track, where the plan is, the race's length, the race target and when. A click picks a plan
+ * for the panel; a double-click or Enter opens it, Delete deletes it after a confirm, the context
+ * menu has both.
  */
-function PlanCommands({
-  plan,
-  blockedBy,
-  onArm,
-  onDisarm,
-  onStart,
-  onStop,
-  onEdit,
-  onDelete,
-}: {
-  plan: SessionPlan
-  blockedBy: SessionPlan | null
-  onArm: () => void
-  onDisarm: () => void
-  onStart: (kind: SegmentKind) => void
-  onStop: () => void
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  const next = nextSegment(plan)
-
-  return (
-    <>
-      {plan.status === 'Tracking' ? (
-        <button type="button" className="button" onClick={onStop}>
-          <Square /> Finish plan
-        </button>
-      ) : plan.status === 'Armed' ? (
-        <>
-          <button type="button" className="button subtle" onClick={() => onStart(next)}>
-            <Play /> Start {lower(next)} now
-          </button>
-          <button type="button" className="button subtle" onClick={onDisarm}>
-            <CircleOff /> Disarm
-          </button>
-        </>
-      ) : (
-        <button type="button" className="button primary" onClick={onArm} title={blockedBy ? `Releases “${blockedBy.name}” first` : undefined}>
-          <CircleDot /> Arm plan
-        </button>
-      )}
-      <CommandDivider />
-      <button type="button" className="button subtle" onClick={onEdit}>
-        <Pencil /> Edit
-      </button>
-      <button type="button" className="button subtle" onClick={onDelete}>
-        <Trash2 /> Delete
-      </button>
-    </>
-  )
-}
-
-// ── The weekend as a lap ───────────────────────────────────────────────────
-
-/**
- * Practice → the plan's sessions → the finish, drawn like the first-run timeline: the line
- * fills in brand orange up to the dot, which sits on the session being driven or coming next.
- */
-function WeekendTimeline({ plan }: { plan: SessionPlan }) {
-  const { stops, at } = weekendTimeline(plan)
-  const position = (index: number) => `${(index / (stops.length - 1)) * 100}%`
-  return (
-    <div className="planner-timeline" role="img" aria-label={`At ${stops[at]}`}>
-      <div className="planner-timeline-track">
-        <div className="planner-timeline-done" style={{ width: position(at) }} />
-        {stops.slice(0, -1).map((stop, index) => (
-          <span key={stop} className={index <= at ? 'planner-timeline-sector done' : 'planner-timeline-sector'} style={{ left: position(index) }} />
-        ))}
-        <span className="planner-timeline-car" style={{ left: position(at) }} />
-      </div>
-      <ol className="planner-timeline-labels">
-        {stops.map((stop, index) => (
-          <li key={stop} className={index === at ? 'current' : index < at ? 'done' : undefined} style={{ left: position(index) }}>
-            {stop === 'Finish' && <Flag size={12} />}
-            {stop}
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
-// ── Plan list (the page's landing) ─────────────────────────────────────────
-
-/** How a plan's car and track are shown; just its car's name from a host that sent no marks. */
-const marksOf = (planMarks: Record<string, CarMarks>, plan: SessionPlan): CarMarks => planMarks[plan.id] ?? parseCarMarks(null, plan.car)
-
-/** The plan's car and track with their marks, "·" between; nothing for a plan with neither. */
-function PlanContext({ plan, marks }: { plan: SessionPlan; marks: CarMarks }) {
-  return (
-    <>
-      {plan.car && <CarName marks={marks} />}
-      {plan.car && plan.track && ' · '}
-      {plan.track && <TrackName track={plan.track} country={marks.country} />}
-    </>
-  )
-}
-
-const PLAN_SORTS: ReadonlyArray<SortOption<PlanSort>> = [
-  { id: 'newest', label: 'Newest first' },
-  { id: 'name', label: 'Name' },
-]
-
-const plansCount = (count: number) => `${count} ${count === 1 ? 'plan' : 'plans'}`
-
-/** The list's tool row: search over name, car and track, the Car / Track / Status chips (SessionPlannerDomain.ts), the count and the order. */
-function PlanTools({
-  plans,
+function PlanList({
+  groups,
+  shown,
   marks,
-  filters,
-  sort,
-  onFilters,
-  onSort,
-}: {
-  plans: readonly SessionPlan[]
-  marks: Record<string, CarMarks>
-  filters: PlanFilters
-  sort: PlanSort
-  onFilters: (filters: PlanFilters) => void
-  onSort: (sort: PlanSort) => void
-}) {
-  const filtered = hasPlanFilters(filters)
-  const shown = filterPlans(plans, filters).length
-  // What names a car or a track at a glance in its chip's menu: the maker's logo, the country's flag.
-  const makes = new Map(plans.map((plan) => [plan.car, marksOf(marks, plan).make]))
-  const countries = new Map(plans.map((plan) => [plan.track, marksOf(marks, plan).country]))
-  const icon = (key: PlanFilterKey): ((value: string) => ReactNode) | undefined =>
-    key === 'car'
-      ? (value: string) => <MakerLogo make={makes.get(value) ?? null} small />
-      : key === 'track'
-        ? (value: string) => <CountryFlag country={countries.get(value) ?? null} />
-        : undefined
-  return (
-    <ListTools
-      search={{ value: filters.search, placeholder: 'Search plan, car or track', onChange: (search) => onFilters({ ...filters, search }) }}
-      chips={PLAN_FILTERS.map((filter) => (
-        <FilterChip
-          key={filter.key}
-          label={filter.label}
-          choices={planFilterChoices(plans, filter.key, filters)}
-          chosen={filters[filter.key]}
-          onToggle={(value) => onFilters(togglePlanFilter(filters, filter.key, value))}
-          onClear={() => onFilters({ ...filters, [filter.key]: [] })}
-          icon={icon(filter.key)}
-        />
-      ))}
-      count={filtered ? `${shown} of ${plansCount(plans.length)}` : plansCount(plans.length)}
-      sort={{ value: sort, options: PLAN_SORTS, onChange: onSort }}
-      onClear={filtered ? () => onFilters(NO_PLAN_FILTERS) : undefined}
-    />
-  )
-}
-
-/** The plans the tools leave, open ones first; a search or chips that leave none say so and offer a reset. */
-function PlanLists({
-  plans,
-  filtered,
-  marks,
+  gameLive,
+  pickedId,
+  folded,
+  onFold,
+  onPick,
   onOpen,
-  onClear,
+  onDelete,
+  onMenu,
 }: {
-  plans: readonly SessionPlan[]
-  filtered: boolean
+  groups: readonly PlanGroup[]
+  shown: readonly PlanColumn[]
   marks: Record<string, CarMarks>
+  gameLive: boolean
+  pickedId: string | null
+  /** The groups folded away, by title. */
+  folded: ReadonlySet<string>
+  onFold: (title: string) => void
+  onPick: (planId: string) => void
   onOpen: (planId: string) => void
-  onClear: () => void
+  onDelete: (plan: SessionPlan) => void
+  onMenu: (plan: SessionPlan, event: ReactMouseEvent<HTMLElement>) => void
 }) {
-  if (filtered && plans.length === 0) {
-    return (
-      <div className="card">
-        <div className="empty-state">
-          <h2>No plans match</h2>
-          <p>Try another search, or clear the filters.</p>
-          <button type="button" className="button" onClick={onClear}>
-            Clear filters
-          </button>
-        </div>
-      </div>
-    )
+  const columns = shown.filter((column): column is Exclude<PlanColumn, 'kind'> => column !== 'kind')
+  // Each column's width lives in SessionPlannerView.css by its `planner-cell-*` class, heads and cells alike.
+  const cellClass = (column: Exclude<PlanColumn, 'kind'>) => (isFigure(column) ? `planner-figure tabular planner-cell-${column}` : `planner-cell-${column}`)
+  const now = new Date()
+  const cell = (plan: SessionPlan, column: Exclude<PlanColumn, 'kind'>): ReactNode => {
+    switch (column) {
+      case 'track':
+        return plan.track ? <TrackName track={plan.track} country={marksOf(marks, plan).country} /> : '—'
+      case 'where': {
+        const where = planWhere(plan, gameLive)
+        return where.kind === 'live' ? (
+          <Status tone="info" quiet>
+            {where.session}
+          </Status>
+        ) : (
+          whereLabel(where)
+        )
+      }
+      case 'race':
+        return plan.raceLengthFormat === 'Unknown' ? '—' : raceLengthShort(plan)
+      case 'target': {
+        const target = headlineTarget(plan)
+        return target ? formatLapTime(target.lapTimeSeconds) : '—'
+      }
+      case 'when':
+        return planWhen(plan, now)
+    }
   }
 
-  const { open, finished } = groupPlans(plans)
   return (
-    <>
-      {(open.length > 0 || !filtered) && (
-        <PlanListCard title="Open" plans={open} marks={marks} emptyText="No open plans. Arm a finished plan again, or create a new one." onOpen={onOpen} />
-      )}
-      {finished.length > 0 && <PlanListCard title="Done" plans={finished} marks={marks} onOpen={onOpen} />}
-    </>
-  )
-}
-
-function PlanListCard({
-  title,
-  plans,
-  marks,
-  emptyText,
-  onOpen,
-}: {
-  title: string
-  plans: readonly SessionPlan[]
-  marks: Record<string, CarMarks>
-  emptyText?: string
-  onOpen: (planId: string) => void
-}) {
-  return (
-    <section className="card list-card" aria-label={title}>
-      <div className="card-header">
-        <h2 className="card-title">{title}</h2>
-        <span className="muted tabular">{plans.length}</span>
-      </div>
-      <div className="list-header planner-plan-columns">
-        <span>Plan</span>
-        <span>Car · Track</span>
-        <span>Status</span>
-        <span>Next</span>
-        <span>Target</span>
-        <span>Laps</span>
-        <span />
-      </div>
-      {plans.length === 0 ? (
-        <p className="muted list-card-empty">{emptyText}</p>
-      ) : (
-        <div className="list-rows">
-          {plans.map((plan) => (
-            <PlanRow key={plan.id} plan={plan} marks={marksOf(marks, plan)} onOpen={() => onOpen(plan.id)} />
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function PlanRow({ plan, marks, onOpen }: { plan: SessionPlan; marks: CarMarks; onOpen: () => void }) {
-  const context = [plan.car, plan.track].filter((value) => value.length > 0).join(' · ')
-  const { laps } = planLapStats(plan)
-  const target = headlineTarget(plan)
-  const when = plan.endedAt ? `Ended ${formatDay(plan.endedAt)}` : plan.createdAt ? `Made ${formatDay(plan.createdAt)}` : ''
-
-  // The whole row opens the plan; the name is its keyboard target (Enter/Space click it, and
-  // the click bubbles here).
-  return (
-    <div className="list-row planner-plan-columns planner-row" onClick={onOpen}>
-      <span className="planner-row-plan">
-        <span className="planner-row-title">
-          <button type="button" className="planner-row-name" title={plan.name}>
-            {plan.name}
-          </button>
-          <PlanKindChip plan={plan} />
+    <div className="planner-list" role="grid" aria-label="Plans">
+      <div className="list-header" role="row">
+        <span role="columnheader" className="planner-cell-plan">
+          Plan
         </span>
-        {when && <span className="planner-sub">{when}</span>}
-      </span>
-      <span className="planner-row-context" title={context}>
-        {context ? <PlanContext plan={plan} marks={marks} /> : 'No car or track'}
-      </span>
-      <PlanStatusLabel status={plan.status} />
-      <span className="muted">{nextStepLabel(plan)}</span>
-      <span className="tabular">{target ? formatLapTime(target.lapTimeSeconds) : '—'}</span>
-      <span className="planner-row-laps">
-        <LapStrip times={recentLapTimes(plan)} />
-        <span className="muted tabular">{laps}</span>
-      </span>
-      <ChevronRight size={14} className="planner-row-chevron" />
+        {columns.map((column) => (
+          <span key={column} role="columnheader" className={cellClass(column)}>
+            {COLUMN_HEADS[column]}
+          </span>
+        ))}
+      </div>
+      {groups.map((group) => (
+        <div key={group.title || 'all'} role="rowgroup" aria-label={group.title || 'Plans'}>
+          {group.title && (
+            <GroupHead folded={folded.has(group.title)} onToggle={() => onFold(group.title)}>
+              {group.title} <span className="group-head-count tabular">{group.plans.length}</span>
+            </GroupHead>
+          )}
+          {!(group.title && folded.has(group.title)) && (
+          <div className="flat-rows">
+            {group.plans.map((plan) => {
+              const kind = raceKindLabel(plan)
+              const picked = plan.id === pickedId
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  role="row"
+                  className={picked ? 'list-row planner-row selected' : 'list-row planner-row'}
+                  aria-selected={picked}
+                  onClick={() => onPick(plan.id)}
+                  onDoubleClick={() => onOpen(plan.id)}
+                  onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      onOpen(plan.id)
+                    } else if (event.key === 'Delete') {
+                      event.preventDefault()
+                      onDelete(plan)
+                    }
+                  }}
+                  onContextMenu={(event) => onMenu(plan, event)}
+                >
+                  <span className="planner-row-plan planner-cell-plan" role="gridcell">
+                    <MakerLogo make={marksOf(marks, plan).make} small />
+                    <span className="planner-row-name">{plan.name}</span>
+                    {kind && shown.includes('kind') && <span className="chip chip-muted">{kind}</span>}
+                  </span>
+                  {columns.map((column) => (
+                    <span key={column} role="gridcell" className={cellClass(column)}>
+                      {cell(plan, column)}
+                    </span>
+                  ))}
+                </button>
+              )
+            })}
+          </div>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
 
-/** What a plan is for, as a quiet chip: its race kind, or Quick for a quick plan made before kinds. */
-function PlanKindChip({ plan }: { plan: SessionPlan }) {
-  const label = plan.kind !== null ? KIND_CHIPS[plan.kind] : plan.mode === 'Quick' ? 'Quick' : null
-  return label && <span className="chip chip-muted">{label}</span>
+/** A step's state as its head says it: "Now" as a live status, the others quietly. */
+function StepStateLabel({ state }: { state: StepState }) {
+  if (state === 'now')
+    return (
+      <Status tone="info" quiet>
+        Now
+      </Status>
+    )
+  return <span className="muted">{STEP_STATES[state]}</span>
 }
 
-const KIND_CHIPS: Readonly<Record<PlanKind, string>> = { Daily: 'Daily', Weekly: 'Weekly', Special: 'Special event', Custom: 'Custom' }
+const STEP_STATES: Readonly<Record<Exclude<StepState, 'now'>, string>> = { next: 'Next', then: 'Then', done: 'Done', skipped: 'Not driven' }
+
+/** The race's share of virtual energy as a figure ("96 %"), or its fuel when the car has none. */
+function energyOrFuel(energy: EnergyFacts | null, fuel: RaceFuelEstimate | null): PropertyFigure {
+  if (energy) return { label: 'Energy', value: energy.race !== null ? percentLabel(energy.race) : '—' }
+  return { label: 'Fuel', value: fuel?.totalLiters != null ? `${Math.ceil(fuel.totalLiters)} l` : '—' }
+}
+
+/** "1 lap spare", "no spare": the laps the race keeps on top. */
+const spareLabel = (laps: number) => (laps === 0 ? 'no spare' : `${lapsLabel(laps)} spare`)
 
 /**
- * Lap times as a bar strip (oldest → newest, faster = taller, the best one in full label colour).
- * Nothing driven shows the route glyph — an empty plot would read as "all laps were zero".
+ * The picked plan beside the list: what it is for, its car and track, three figures (qualifying
+ * target, race pace, the race's energy or fuel), its sessions with where each stands (practice
+ * with the laps the plan drove there), its rules, and at its foot Open plan, then its control while
+ * one applies (`planControl`).
  */
-function LapStrip({ times, bar = 3, height = 16 }: { times: readonly number[]; bar?: number; height?: number }) {
-  if (times.length === 0) return <Route size={14} className="planner-strip-empty" aria-label="No laps recorded" />
+function PlanSummary({
+  plan,
+  fuel,
+  marks,
+  gameLive,
+  laps,
+  control,
+  onOpen,
+  onCommand,
+}: {
+  plan: SessionPlan
+  fuel: RaceFuelEstimate | null
+  marks: CarMarks
+  gameLive: boolean
+  /** The plan's own laps by session (SessionsDomain `planLaps`). */
+  laps: PlanLaps
+  control: PlanControl | null
+  onOpen: () => void
+  onCommand: (command: SprintCommand) => void
+}) {
+  const energy = energyFacts(plan, fuel)
+  const qualifying = targetsFor(plan, 'Qualifying')?.lapTime ?? null
+  const race = targetsFor(plan, 'Race')?.lapTime ?? null
+  const figures: PropertyFigures = plan.qualifyingIncluded
+    ? [{ label: 'Qualifying', value: qualifying ? formatLapTime(qualifying.lapTimeSeconds) : '—' }, { label: 'Race pace', value: race ? formatLapTime(race.lapTimeSeconds) : '—' }, energyOrFuel(energy, fuel)]
+    : [{ label: 'Race pace', value: race ? formatLapTime(race.lapTimeSeconds) : '—' }, energyOrFuel(energy, fuel)]
+  const sessionFigure = (session: PlanSession): string => {
+    switch (session) {
+      case 'Practice':
+        return laps.Practice > 0 ? lapsLabel(laps.Practice) : ''
+      case 'Qualifying':
+        return qualifying ? formatLapTime(qualifying.lapTimeSeconds) : ''
+      case 'Race':
+        return fuel?.laps != null ? `≈${lapsLabel(fuel.laps)}` : plan.raceLengthFormat === 'Unknown' ? '' : raceLengthShort(plan)
+    }
+  }
 
-  const gap = bar > 4 ? 2 : 1
-  const min = Math.min(...times)
-  const span = Math.max(...times) - min
-  const width = times.length * (bar + gap) - gap
   return (
-    <svg className="planner-strip" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${times.length} laps`}>
-      {times.map((time, index) => {
-        const tall = span > 0 ? 4 + (1 - (time - min) / span) * (height - 4) : height / 2
-        return <rect key={index} className={time === min ? 'best' : undefined} x={index * (bar + gap)} y={height - tall} width={bar} height={tall} rx={1} />
-      })}
-    </svg>
+    <PropertyPanel
+      label={plan.name}
+      origin={planOrigin(plan)}
+      title={plan.name}
+      meta={
+        (plan.car || plan.track) && (
+          <span className="planner-panel-place">
+            {plan.car && <CarName marks={marks} />}
+            {plan.track && <TrackName track={plan.track} country={marks.country} />}
+          </span>
+        )
+      }
+      figures={figures}
+      foot={
+        <>
+          <button type="button" className="button" onClick={onOpen}>
+            Open plan
+          </button>
+          <PlanControlButton control={control} onCommand={onCommand} />
+        </>
+      }
+    >
+      <PropertyGroup title="Sessions">
+        {planSteps(plan, gameLive, laps).map((step) => (
+          <PropertyRow key={step.session} label={step.session}>
+            <span className="planner-session-row">
+              <StepStateLabel state={step.state} />
+              <span className="tabular">{sessionFigure(step.session)}</span>
+            </span>
+          </PropertyRow>
+        ))}
+      </PropertyGroup>
+      <PropertyGroup title="Rules">
+        <PropertyRow label="Setup">{plan.setupReferences.length > 0 ? plan.setupReferences.join(', ') : 'Any'}</PropertyRow>
+        {plan.tankLimitLiters !== null && <PropertyRow label="Tank">{`${plan.tankLimitLiters} l`}</PropertyRow>}
+        {(energy !== null || plan.virtualEnergyPercent !== null) && <PropertyRow label="Energy">{`${plan.virtualEnergyPercent ?? 100} % · ${spareLabel(plan.fuelReserveLaps)}`}</PropertyRow>}
+        {energy === null && plan.virtualEnergyPercent === null && <PropertyRow label="Spare">{reserveLabel(plan.fuelReserveLaps)}</PropertyRow>}
+      </PropertyGroup>
+    </PropertyPanel>
+  )
+}
+
+const CONTROL_ICONS: Readonly<Record<PlanControl['kind'], LucideIcon>> = { decline: CircleSlash, finish: Flag, follow: LocateFixed }
+
+/** Not this one on an armed plan, Finish on a tracking one, Follow this plan on a draft at the game's place (`planControl`); nothing otherwise. */
+function PlanControlButton({ control, onCommand }: { control: PlanControl | null; onCommand: (command: SprintCommand) => void }) {
+  if (!control) return null
+  const Icon = CONTROL_ICONS[control.kind]
+  return (
+    // `tool` keeps the label in the page toolbar: the one action that applies right now must read, not hide behind an icon.
+    <button type="button" className="button subtle tool" title={control.title} onClick={() => onCommand(control.command)}>
+      <Icon /> {control.label}
+    </button>
   )
 }
 
 // ── An opened plan ─────────────────────────────────────────────────────────
 
-function segmentSummary(segment: PlanSegment): string {
-  const validTimes = segment.laps.filter((lap) => lap.isValid).map((lap) => lap.lapTimeSeconds)
-  const laps = segment.laps.length
-  const lapWord = laps === 1 ? 'lap' : 'laps'
-  return validTimes.length > 0 ? `${laps} ${lapWord} · best ${formatLapTime(Math.min(...validTimes))}` : `${laps} ${lapWord}`
-}
+const STEP_ICONS: Readonly<Record<PlanSession, LucideIcon>> = { Practice: Route, Qualifying: Timer, Race: Flag }
 
 /**
- * The plan's target choices, read when the plan opens and again when it records a lap (a new
+ * The plan's targets choices, read when the plan opens and again when it records a lap (a new
  * lap can be a new fastest). A focused host endpoint: they come from every lap-history file. For
  * a qualifying target (`kind`) only laps with their line: a lap with only its time cannot drive
  * the delta along the lap.
@@ -686,100 +752,98 @@ function usePlanTargets(plan: SessionPlan, kind?: 'Qualifying'): PlanTargetScope
   return groups
 }
 
-function PlanDetail({
+/**
+ * The plan page: the weekend's sessions down the page, each a step with its one figure and where
+ * it comes from, then its facts as tiles (practice: laps, energy, fuel; qualifying: the gap to your
+ * practice best, the wheel's delta; race: length, energy with its meter, fuel, stops; energy only
+ * for a car that has it); the plan's rules in the property panel. A target changes through
+ * Change, from laps that were driven.
+ */
+function PlanPage({
   plan,
   fuel,
   marks,
-  blockedBy,
-  onBack,
+  gameLive,
+  laps,
   onCommand,
 }: {
   plan: SessionPlan
   fuel: RaceFuelEstimate | null
   marks: CarMarks
-  blockedBy: SessionPlan | null
-  /** Back to the list: the page's name in the toolbar's path. */
-  onBack: () => void
+  gameLive: boolean
+  /** The plan's own laps by session (SessionsDomain `planLaps`). */
+  laps: PlanLaps
   onCommand: (command: SprintCommand) => void
 }) {
-  const tracking = openSegment(plan)
-  const warning = plan.warnings.length > 0 ? plan.warnings[plan.warnings.length - 1] : null
-  const canArm = plan.status !== 'Armed' && plan.status !== 'Tracking'
   const groups = usePlanTargets(plan)
   const qualifyingGroups = usePlanTargets(plan, 'Qualifying')
   const [picking, setPicking] = useState<SegmentKind | null>(null)
   const pickingGroups = picking === 'Qualifying' ? qualifyingGroups : groups
-  const next = nextSegment(plan)
-  const canPick = groups !== null && groups.length > 0
-  const canPickQualifying = qualifyingGroups !== null && qualifyingGroups.length > 0
+  const practice = groups === null ? undefined : practiceSummary(groups)
+  const energy = energyFacts(plan, fuel)
+  const warning = plan.warnings.length > 0 ? plan.warnings[plan.warnings.length - 1] : null
+  const canPick = (session: SegmentKind) => {
+    const choices = session === 'Qualifying' ? qualifyingGroups : groups
+    return choices !== null && choices.length > 0
+  }
+
+  // Change shows while a target is set, even with no laps to pick from: the dialog can clear it.
+  const targetStep = (session: SegmentKind, state: StepState, label: string): StepFigure => {
+    const target = targetsFor(plan, session)?.lapTime ?? null
+    return {
+      label,
+      value: target ? formatLapTime(target.lapTimeSeconds) : '—',
+      note: target ? targetSummary(target) : canPick(session) ? 'No target yet' : session === 'Qualifying' ? 'Drive a lap here to pick one' : 'Drive or import laps here to pick one',
+      title: target ? targetTierNote(target) : undefined,
+      action:
+        (target !== null || canPick(session)) && state !== 'done' && state !== 'skipped' ? (
+          <button type="button" className="button subtle" onClick={() => setPicking(session)}>
+            <Pencil /> {target ? 'Change' : 'Pick…'}
+          </button>
+        ) : null,
+    }
+  }
 
   return (
-    <>
-      <PageCrumbs root={{ label: viewLabel('SessionPlanner'), go: onBack }} trail={[{ label: plan.name }]} />
-      <div className="planner-plan-head">
-        <div className="planner-plan-heading">
-          <h2 className="planner-plan-name">{plan.name}</h2>
-          <PlanStatusLabel status={plan.status} />
-          <PlanKindChip plan={plan} />
-        </div>
-        {(plan.car || plan.track) && (
-          <span className="muted">
-            <PlanContext plan={plan} marks={marks} />
-          </span>
+    <div className="property-split">
+      <div className="property-split-main">
+        {warning && (
+          <div className="infobar warning" role="alert">
+            <span className="infobar-icon">!</span>
+            <strong className="infobar-title">Check the plan</strong>
+            <span className="infobar-message">{warning.message}</span>
+          </div>
         )}
+        <ol className="planner-steps" aria-label="Sessions">
+          {planSteps(plan, gameLive, laps).map((step) =>
+            step.session === 'Practice' ? (
+              <PlanStep
+                key={step.session}
+                session={step.session}
+                state={step.state}
+                figure={{
+                  label: 'Best',
+                  value: practice ? formatLapTime(practice.best) : '—',
+                  note: practice ? `clean pace ${formatLapTime(practice.pace)}` : practice === undefined ? 'Reading your laps…' : 'No practice laps here yet',
+                  title: practice ? CLEAN_PACE_NOTE : undefined,
+                  action: null,
+                }}
+              >
+                <PracticeTiles laps={laps.Practice} energy={energy} fuel={fuel} />
+              </PlanStep>
+            ) : step.session === 'Qualifying' ? (
+              <PlanStep key={step.session} session={step.session} state={step.state} figure={targetStep('Qualifying', step.state, 'Target')}>
+                <QualifyingTiles target={targetsFor(plan, 'Qualifying')?.lapTime ?? null} practice={practice ?? null} />
+              </PlanStep>
+            ) : (
+              <PlanStep key={step.session} session={step.session} state={step.state} figure={targetStep('Race', step.state, 'Pace')}>
+                <RaceTiles plan={plan} energy={energy} fuel={fuel} />
+              </PlanStep>
+            ),
+          )}
+        </ol>
       </div>
-
-      {tracking ? (
-        <div className="infobar success" role="status">
-          <span className="infobar-icon">
-            <Check />
-          </span>
-          <strong className="infobar-title">Tracking {lower(tracking.kind)}</strong>
-          <span className="infobar-message">
-            {segmentSummary(tracking)}
-            {tracking.kind === 'Qualifying' && ' · moves on to the race when the game does'}
-          </span>
-        </div>
-      ) : plan.status === 'Armed' ? (
-        <div className="infobar info" role="status">
-          <span className="infobar-icon">i</span>
-          <strong className="infobar-title">Waiting for {lower(next)}</strong>
-          <span className="infobar-message">The plan starts by itself when the game is in {lower(next)}.</span>
-        </div>
-      ) : null}
-
-      {warning && (
-        <div className="infobar warning" role="alert">
-          <span className="infobar-icon">!</span>
-          <strong className="infobar-title">Check the plan</strong>
-          <span className="infobar-message">{warning.message}</span>
-        </div>
-      )}
-
-      {canArm && blockedBy && (
-        <div className="infobar info" role="status">
-          <span className="infobar-icon">i</span>
-          <strong className="infobar-title">“{blockedBy.name}” is {blockedBy.status.toLowerCase()}</strong>
-          <span className="infobar-message">Only one plan can be active. Arming this plan releases it.</span>
-        </div>
-      )}
-
-      <WeekendTimeline plan={plan} />
-
-      <div className="planner-sessions">
-        <PracticeCard fuel={fuel} practice={groups === null ? undefined : practiceSummary(groups)} />
-        <SessionCard plan={plan} kind="Qualifying" canPick={canPickQualifying} onChange={() => setPicking('Qualifying')} />
-        <SessionCard plan={plan} kind="Race" fuel={fuel} canPick={canPick} onChange={() => setPicking('Race')} />
-      </div>
-
-      {plan.notes && (
-        <section className="card planner-notes" aria-label="Notes">
-          <span className="planner-session-icon">
-            <NotebookPen size={15} />
-          </span>
-          <p>{plan.notes}</p>
-        </section>
-      )}
+      <PlanProperties plan={plan} marks={marks} energy={energy} onCommand={onCommand} />
 
       {picking && pickingGroups && (
         <TargetDialog
@@ -798,164 +862,133 @@ function PlanDetail({
           onCancel={() => setPicking(null)}
         />
       )}
-    </>
+    </div>
   )
 }
 
-/**
- * Practice is never started: every lap at this car and track is recorded, plan or no plan. Its
- * facts are the figures the race fuel rests on: the lap history's medians, else the plan's values.
- */
-function PracticeCard({ fuel, practice }: { fuel: RaceFuelEstimate | null; practice: PracticeSummary | null | undefined }) {
+/** A step's one figure: what it is, the value, where it comes from, and the step's action. */
+type StepFigure = { label: string; value: string; note: string; title: string | undefined; action: ReactNode }
+
+/** One session of the plan page: its dot on the line, its head with where it stands, the figure, its facts. */
+function PlanStep({ session, state, figure, children }: { session: PlanSession; state: StepState; figure: StepFigure; children?: ReactNode }) {
+  const Icon = STEP_ICONS[session]
   return (
-    <section className={practice ? 'card planner-session done' : 'card planner-session'} aria-label="Practice">
-      <div className="planner-session-head">
-        <span className="planner-session-icon">
-          <Route size={16} />
-        </span>
-        <h3>Practice</h3>
-        {practice && <span className="muted tabular">{practice.laps === 1 ? '1 lap' : `${practice.laps} laps`}</span>}
-      </div>
-      {practice === undefined ? (
-        <div className="planner-session-figure skeleton-chart" aria-hidden="true" />
-      ) : practice === null ? (
-        <p className="muted planner-session-empty">No practice here yet. Every lap you drive with this car at this track shows up here.</p>
-      ) : (
-        <>
-          <div className="planner-session-figure">
-            <span className="muted">Best</span>
-            <span className="planner-big tabular">{formatLapTime(practice.best)}</span>
-            <span className="planner-sub" title={CLEAN_PACE_NOTE}>
-              Clean pace {formatLapTime(practice.pace)}
-            </span>
-          </div>
-          <LapStrip times={practice.times.slice(-24)} bar={10} height={28} />
-        </>
-      )}
-      <dl className="planner-facts">
-        <Fact label="Fuel per lap">
-          <FigureValue figure={fuel?.fuelPerLap ?? null} format={(liters) => `${liters.toFixed(2)} L`} />
-        </Fact>
-        <Fact label="Lap time">
-          <FigureValue figure={fuel?.lapTime ?? null} format={formatLapTime} />
-        </Fact>
-      </dl>
-    </section>
-  )
-}
-
-const SESSION_BADGE: Record<'live' | 'next' | 'done', { label: string; className: string }> = {
-  live: { label: 'Live', className: 'chip chip-success' },
-  next: { label: 'Next', className: 'chip' },
-  done: { label: 'Done', className: 'chip chip-muted' },
-}
-
-/**
- * Qualifying or the race: what it chases and where that comes from, then its facts. The race's
- * are the host's fuel estimate (`fuel`) and the race format the game reported, once it has.
- */
-function SessionCard({
-  plan,
-  kind,
-  fuel = null,
-  canPick,
-  onChange,
-}: {
-  plan: SessionPlan
-  kind: SegmentKind
-  fuel?: RaceFuelEstimate | null
-  canPick: boolean
-  onChange: () => void
-}) {
-  const state = sessionState(plan, kind)
-  const target = targetsFor(plan, kind)?.lapTime ?? null
-  const segment = plan.segments.find((candidate) => candidate.kind === kind) ?? null
-  const badge = state === 'live' || state === 'next' || state === 'done' ? SESSION_BADGE[state] : null
-  const notInPlan = kind === 'Qualifying' && !plan.qualifyingIncluded
-
-  return (
-    <section className={`card planner-session ${state}`} aria-label={kind}>
-      <div className="planner-session-head">
-        <span className="planner-session-icon">{kind === 'Qualifying' ? <Timer size={16} /> : <Flag size={16} />}</span>
-        <h3>{kind}</h3>
-        {badge && <span className={badge.className}>{badge.label}</span>}
-      </div>
-      {notInPlan ? (
-        <p className="muted planner-session-empty">Not in this plan. Edit the plan to add qualifying.</p>
-      ) : (
-        <div className="planner-session-figure with-action">
-          <span className="muted">Target</span>
-          <span className="planner-big tabular">{target ? formatLapTime(target.lapTimeSeconds) : '—'}</span>
-          <span className="planner-sub" title={target ? targetTierNote(target) : undefined}>
-            {target ? targetSummary(target) : canPick ? 'No target yet' : kind === 'Qualifying' ? 'Drive a lap here to pick one' : 'Drive or import laps here to pick one'}
-          </span>
-          {canPick && state !== 'done' && state !== 'skipped' && (
-            target ? (
-              <button type="button" className="icon-button planner-change" aria-label="Change target" title="Change target" onClick={onChange}>
-                <Pencil size={16} />
-              </button>
-            ) : (
-              <button type="button" className="button subtle planner-change" onClick={onChange}>
-                Pick…
-              </button>
-            )
-          )}
+    <li className={`planner-step ${state}`} aria-label={session}>
+      <span className="planner-step-dot" aria-hidden="true">
+        {state === 'done' && <Check />}
+      </span>
+      <section className="card planner-step-card">
+        <div className="planner-step-head">
+          <Icon size={15} className="planner-step-icon" aria-hidden="true" />
+          <h3 className="card-title">{session}</h3>
+          <StepStateLabel state={state} />
         </div>
-      )}
-      {!notInPlan && (
-        <dl className="planner-facts">
-          {kind === 'Race' && <RaceFacts plan={plan} fuel={fuel} />}
-          {segment && <Fact label="Driven">{segmentSummary(segment)}</Fact>}
-          {kind === 'Qualifying' && !segment && <Fact label="Starts">When the game is in qualifying</Fact>}
-        </dl>
-      )}
-    </section>
+        <div className="planner-step-body">
+          <span className="planner-step-figure" title={figure.title}>
+            <span className="muted">{figure.label}</span>
+            <span className="kpi-value tabular">{figure.value}</span>
+            <span className="muted">{figure.note}</span>
+          </span>
+          <div className="planner-step-facts-slot">{children}</div>
+          <span className="planner-step-action">{figure.action}</span>
+        </div>
+      </section>
+    </li>
   )
 }
 
-/** The race's length, the format the game runs it in, its fuel and that fuel per stint. */
-function RaceFacts({ plan, fuel }: { plan: SessionPlan; fuel: RaceFuelEstimate | null }) {
+const ENERGY_ICON = <Zap size={15} className="planner-energy" aria-hidden="true" />
+const FUEL_ICON = <Fuel size={15} className="planner-fuel" aria-hidden="true" />
+const CLOCK_ICON = <Clock size={15} className="muted" aria-hidden="true" />
+const STOPS_ICON = <CircleParking size={15} className="muted" aria-hidden="true" />
+const DELTA_ICON = <Gauge size={15} className="muted" aria-hidden="true" />
+
+/** One fact of a step as a small tile: its icon and name, the value, a line under it. */
+function FactTile({ icon, label, value, sub, children }: { icon: ReactNode; label: string; value: string; sub: string; children?: ReactNode }) {
+  return (
+    <div className="planner-fact-tile">
+      <span className="planner-fact-tile-head">
+        {icon}
+        <span className="muted">{label}</span>
+      </span>
+      <span className="planner-fact-tile-value tabular">{value}</span>
+      {children}
+      <span className="muted tabular planner-fact-tile-sub">{sub}</span>
+    </div>
+  )
+}
+
+/** "5.1 l": litres a lap as the tiles print them. */
+const litres = (value: number) => `${value.toFixed(1)} l`
+
+/**
+ * Practice's tiles: the laps this plan drove in practice (its own, as Plans' panel counts them), a
+ * lap's energy (a car with virtual energy) and fuel — those two from every lap at the car and track.
+ */
+function PracticeTiles({ laps, energy, fuel }: { laps: number; energy: EnergyFacts | null; fuel: RaceFuelEstimate | null }) {
+  const perLap = fuel?.fuelPerLap ?? null
+  return (
+    <div className="planner-fact-tiles">
+      <FactTile icon={CLOCK_ICON} label="Laps" value={String(laps)} sub="in this plan" />
+      {energy && <FactTile icon={ENERGY_ICON} label="Energy" value={percentLabel(energy.perLap)} sub={`a lap · ${energy.lapsOnFull.toFixed(1)} laps on full`} />}
+      <FactTile icon={FUEL_ICON} label="Fuel" value={perLap ? litres(perLap.value) : '—'} sub={perLap ? `a lap · ${figureSource(perLap)}` : 'a lap · not known yet'} />
+    </div>
+  )
+}
+
+/** Qualifying's tiles: how far the target is from your practice best, and the delta the wheel shows against it. */
+function QualifyingTiles({ target, practice }: { target: PlanTarget | null; practice: { best: number } | null }) {
+  return (
+    <div className="planner-fact-tiles">
+      <FactTile
+        icon={CLOCK_ICON}
+        label="Gap"
+        value={target && practice ? formatGap(target.lapTimeSeconds - practice.best) : '—'}
+        sub={practice ? `to your practice best ${formatLapTime(practice.best)}` : 'needs a practice lap'}
+      />
+      <FactTile icon={DELTA_ICON} label="Delta" value={target ? 'On the wheel' : '—'} sub={target ? `against this lap · ${targetTierNote(target)}` : 'once there is a target'} />
+    </div>
+  )
+}
+
+/** The race's tiles: its length, the energy it takes against what the race allows (with its meter), the fuel and the stops. */
+function RaceTiles({ plan, energy, fuel }: { plan: SessionPlan; energy: EnergyFacts | null; fuel: RaceFuelEstimate | null }) {
   const laps = fuel?.laps ?? null
-  const detected = detectedRaceFormat(plan)
-  const detectedLabel = detected !== null ? detectedFormatLabel(detected) : null
+  const stops = stopsFacts(fuel)
+  const perLap = fuel?.fuelPerLap ?? null
   return (
-    <>
-      <Fact label="Length">{laps !== null && plan.raceLengthFormat === 'TimeBased' ? `${raceLengthShort(plan)} · ≈${laps} laps` : raceLengthShort(plan)}</Fact>
-      {detectedLabel && <Fact label="Game runs it">{detectedLabel}</Fact>}
-      {raceRulesLabel(plan) && <Fact label="Race rules">{raceRulesLabel(plan)}</Fact>}
-      <Fact label="Fuel for the race">
-        {fuel?.totalLiters != null ? (
-          <>
-            ≈{Math.ceil(fuel.totalLiters)} L<span className="planner-sub">{reserveNote(fuel.reserveLaps)}</span>
-          </>
-        ) : (
-          '—'
-        )}
-      </Fact>
-      {fuel?.totalLiters != null && (
-        <Fact label="Per stint">
-          {fuel.stints ? (
-            <>
-              {stintsLabel(fuel.stints.liters)}
-              <span className="planner-sub">{stintNote(fuel.stints)}</span>
-            </>
-          ) : (
-            <span className="muted">Needs the tank size, from a lap in this car or a tank limit</span>
-          )}
-        </Fact>
+    <div className="planner-fact-tiles">
+      <FactTile
+        icon={CLOCK_ICON}
+        label="Length"
+        value={plan.raceLengthFormat === 'Unknown' ? '—' : raceLengthShort(plan)}
+        sub={laps !== null && plan.raceLengthFormat === 'TimeBased' ? `≈${lapsLabel(laps)}` : plan.raceLengthFormat === 'Unknown' ? 'not set' : 'set by laps'}
+      />
+      {energy && (
+        <FactTile icon={ENERGY_ICON} label="Energy" value={energy.race !== null ? percentLabel(energy.race) : '—'} sub={energy.race !== null ? `of ${energy.allowed} % · ${spareLabel(energy.spareLaps)}` : 'needs the race’s laps'}>
+          {energy.race !== null && <EnergyMeter energy={energy} race={energy.race} />}
+        </FactTile>
       )}
-    </>
+      <FactTile
+        icon={FUEL_ICON}
+        label="Fuel"
+        value={fuel?.totalLiters != null ? `${Math.ceil(fuel.totalLiters)} l` : '—'}
+        sub={fuel?.totalLiters != null ? (perLap ? `${litres(perLap.value)} a lap` : reserveNote(fuel.reserveLaps)) : 'needs a lap time and fuel'}
+      />
+      <FactTile icon={STOPS_ICON} label="Stops" value={stops?.value ?? '—'} sub={stops?.sub ?? 'needs the tank size'} />
+    </div>
   )
 }
 
-/** An estimate's figure and where it came from, or "Not set" when neither history nor the plan has it. */
-function FigureValue({ figure, format }: { figure: EstimateFigure | null; format: (value: number) => string }) {
-  if (figure === null) return <span className="muted">Not set</span>
+/** The energy the race takes against what it allows: the laps' share, then the spare laps' in a quieter fill. */
+function EnergyMeter({ energy, race }: { energy: EnergyFacts; race: number }) {
+  const share = (value: number) => `${Math.min(100, (value / energy.allowed) * 100)}%`
+  const spare = energy.spareLaps * energy.perLap
   return (
-    <>
-      {format(figure.value)}
-      <span className="planner-sub">{figureSource(figure)}</span>
-    </>
+    <span className="planner-meter" role="meter" aria-label="Energy the race takes" aria-valuemin={0} aria-valuemax={energy.allowed} aria-valuenow={Math.round(race)}>
+      <span style={{ width: share(race - spare) }} />
+      <span className="spare" style={{ width: share(spare) }} />
+    </span>
   )
 }
 
@@ -965,6 +998,144 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
+  )
+}
+
+/** One choice of a property picker. */
+type PickerOption<T> = { value: T; label: string }
+
+/** A picker in a property row: the value and a chevron, opening its choices; a pick applies at once. */
+function PropertyPicker<T>({ label, value, options, onPick }: { label: string; value: T; options: readonly PickerOption<T>[]; onPick: (value: T) => void }) {
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
+  const button = useRef<HTMLButtonElement | null>(null)
+  const current = options.find((option) => option.value === value)?.label ?? '—'
+  const close = () => {
+    setAnchor(null)
+    button.current?.focus()
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="property-picker"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        aria-label={`${label}: ${current}`}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          setAnchor({ x: box.right - PICKER_WIDTH, y: box.bottom + 4 })
+        }}
+      >
+        {current}
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {anchor && (
+        <MenuLayer anchor={anchor} label={label} width={PICKER_WIDTH} onClose={close}>
+          {options.map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.value === value}
+              className="menu-item"
+              onClick={() => {
+                close()
+                if (option.value !== value) onPick(option.value)
+              }}
+            >
+              <span className="menu-item-check">{option.value === value && <Check />}</span>
+              <span className="menu-item-label">{option.label}</span>
+            </button>
+          ))}
+        </MenuLayer>
+      )}
+    </>
+  )
+}
+
+const PICKER_WIDTH = 180
+
+/** The lengths the Length picker offers: the usual minutes, and a lap-based plan's own laps. */
+function lengthOptions(plan: SessionPlan): PickerOption<string>[] {
+  const minutes = lengthChoices(plan).map((value) => ({ value: `TimeBased:${value}`, label: minutesLabel(value) }))
+  return plan.raceLengthFormat === 'LapBased' ? [{ value: `LapBased:${plan.raceLengthValue}`, label: formatRaceLength('LapBased', plan.raceLengthValue) }, ...minutes] : minutes
+}
+
+/**
+ * The plan's properties beside its page, each a picker that applies at once (no Edit dialog,
+ * nothing to save): race kind, length, qualifying, tank and energy rules, spare laps; car and track
+ * are what the plan was made for and stay. Notes save when the field is left.
+ */
+function PlanProperties({ plan, marks, energy, onCommand }: { plan: SessionPlan; marks: CarMarks; energy: EnergyFacts | null; onCommand: (command: SprintCommand) => void }) {
+  const update = (patch: Parameters<typeof buildPlanUpdate>[1]) => onCommand(buildPlanUpdate(plan.id, patch))
+  const [notes, setNotes] = useState(plan.notes)
+  useEffect(() => setNotes(plan.notes), [plan.notes])
+  const made = formatDay(plan.createdAt)
+  const meta = isDone(plan) && plan.endedAt ? `Made ${made} · finished ${formatDay(plan.endedAt)}` : `Made ${made} · follows the game`
+  const kinds: PickerOption<PlanKind | null>[] = [...(plan.kind === null ? [{ value: null, label: raceKindLabel(plan) ?? 'Race' }] : []), ...PLAN_KINDS.map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))]
+  const energyShares = [...new Set([...ENERGY_SHARES, plan.virtualEnergyPercent])]
+
+  return (
+    <PropertyPanel label={`${plan.name} properties`} origin="Plan" title={plan.name} meta={meta}>
+      <PropertyGroup title="Properties">
+        <PropertyRow label="Race">
+          <PropertyPicker label="Race" value={plan.kind} options={kinds} onPick={(kind) => kind !== null && update({ kind })} />
+        </PropertyRow>
+        <PropertyRow label="Car">{plan.car ? <CarName marks={marks} /> : '—'}</PropertyRow>
+        <PropertyRow label="Track">{plan.track ? <TrackName track={plan.track} country={marks.country} /> : '—'}</PropertyRow>
+        <PropertyRow label="Length">
+          <PropertyPicker
+            label="Length"
+            value={`${plan.raceLengthFormat}:${plan.raceLengthValue}`}
+            options={lengthOptions(plan)}
+            onPick={(choice) => {
+              const [format, value] = choice.split(':')
+              update({ raceLengthFormat: format === 'LapBased' ? 'LapBased' : 'TimeBased', raceLengthValue: Number(value) })
+            }}
+          />
+        </PropertyRow>
+        <PropertyRow label="Qualifying">
+          <PropertyPicker
+            label="Qualifying"
+            value={plan.qualifyingIncluded}
+            options={[
+              { value: true, label: 'In the plan' },
+              { value: false, label: 'None' },
+            ]}
+            onPick={(qualifyingIncluded) => update({ qualifyingIncluded })}
+          />
+        </PropertyRow>
+        <PropertyRow label="Setup">{plan.setupReferences.length > 0 ? plan.setupReferences.join(', ') : 'Any'}</PropertyRow>
+        <PropertyRow label="Tank">
+          <PropertyPicker label="Tank" value={plan.tankLimitLiters} options={tankChoices(plan).map((liters) => ({ value: liters, label: liters === null ? 'Full' : `${liters} l` }))} onPick={(tankLimitLiters) => update({ tankLimitLiters })} />
+        </PropertyRow>
+        {(energy !== null || plan.virtualEnergyPercent !== null) && (
+          <PropertyRow label="Energy">
+            <PropertyPicker
+              label="Energy"
+              value={plan.virtualEnergyPercent}
+              options={energyShares.map((percent) => ({ value: percent, label: `${percent ?? 100} %` }))}
+              onPick={(virtualEnergyPercent) => update({ virtualEnergyPercent })}
+            />
+          </PropertyRow>
+        )}
+        <PropertyRow label="Spare">
+          <PropertyPicker label="Spare" value={plan.fuelReserveLaps} options={presetChoices(RESERVE_CHOICES, plan.fuelReserveLaps).map((laps) => ({ value: laps, label: reserveLabel(laps) }))} onPick={(fuelReserveLaps) => update({ fuelReserveLaps })} />
+        </PropertyRow>
+      </PropertyGroup>
+      <PropertyGroup title="Notes">
+        <textarea
+          className="planner-notes"
+          aria-label="Notes"
+          rows={4}
+          placeholder="What to remember for this race"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          onBlur={() => notes !== plan.notes && update({ notes })}
+        />
+      </PropertyGroup>
+    </PropertyPanel>
   )
 }
 
@@ -1054,6 +1225,7 @@ function TargetDialog({
           ))}
         </div>
       )}
+      {!group && <p className="muted">{kind === 'Qualifying' ? 'No laps with their line to pick from: drive a lap here first.' : 'No laps to pick from: drive or import laps here first.'}</p>}
       {group && (
         <div className="planner-picks">
           {group.options
@@ -1088,60 +1260,6 @@ function DismissGlyph() {
     </svg>
   )
 }
-
-/** Delete, take over the active slot, or race without qualifying. A click on the smoke cancels. */
-function PlannerConfirmDialog({ confirm, onConfirm, onCancel }: { confirm: PlannerConfirm; onConfirm: () => void; onCancel: () => void }) {
-  const copy: { title: string; body: ReactNode; action: string; destructive: boolean } =
-    confirm.kind === 'delete'
-      ? {
-          title: 'Delete plan?',
-          body: (
-            <>
-              “{confirm.plan.name}” and its tracked segments are deleted. This cannot be undone.
-            </>
-          ),
-          action: 'Delete',
-          destructive: true,
-        }
-      : confirm.kind === 'takeOver'
-        ? {
-            title: `Release “${confirm.active.name}”?`,
-            body:
-              confirm.active.status === 'Tracking'
-                ? `It is tracking a session right now. Arming “${confirm.plan.name}” stops that first.`
-                : `Only one plan can be armed at a time. Arming “${confirm.plan.name}” disarms it.`,
-            action: 'Release and arm',
-            destructive: false,
-          }
-        : {
-            title: 'Start the race without qualifying?',
-            body: `“${confirm.plan.name}” includes qualifying, and it has not run yet.`,
-            action: 'Start race',
-            destructive: false,
-          }
-
-  // A destructive action never takes Enter, so Cancel holds focus (ConfirmDialog's default).
-  return (
-    <ConfirmDialog
-      title={copy.title}
-      message={copy.body}
-      confirmLabel={copy.action}
-      destructive={copy.destructive}
-      className="planner-confirm"
-      closeOnSmokeClick
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-    />
-  )
-}
-
-const FORM_STEPS = ['Where and what', 'Sessions and length', 'Fuel'] as const
-
-const RACE_LENGTH_FORMATS: readonly { value: RaceLengthFormat; label: string }[] = [
-  { value: 'Unknown', label: 'Not set' },
-  { value: 'TimeBased', label: 'Time-based' },
-  { value: 'LapBased', label: 'Lap-based' },
-]
 
 /** Nothing detected: Quick plan asks for everything. */
 const NOTHING_DETECTED: PlanDetection = { context: { game: '', car: '', track: '' }, raceLength: null, hasFuelHistory: false, missing: ['Context', 'RaceLength', 'Fuel'] }
@@ -1593,250 +1711,6 @@ function usePrefillFigures<T extends PlanFigures>(
 }
 
 /**
- * New plan… or Edit plan: a ContentDialog that walks three short steps (docs/internals/session-planner.md): where and what, sessions and length, fuel. Nothing is validated
- * per step, so the step indicator also jumps directly. Closing with changes asks first.
- * Editing locks game/car/track and mode — `plan.update` does not accept them. The name is
- * optional: its placeholder is the name the plan gets without one (`derivedPlanName`).
- *
- * Game, car and track are suggest boxes over what Sprint has recorded (the deleted Avalonia
- * `SuggestingField`): picking a recorded spelling keys the plan onto the lap-history bucket the
- * corpus already holds, while typing a car or track never driven stays possible. Cars and tracks
- * narrow to the typed game. A new plan starts from `choices.prefill` — the last game/car/track the
- * sim reported, else the most recent plan's.
- *
- * Average lap time and fuel per lap stay typeable (a car not driven yet, a number known by heart) but
- * fill from the driver's laps with the car at the track, asked again whenever those change, and say
- * so under the field. A value the driver typed is never overwritten (`FigureField`) and is the only
- * one saved: a field left at its pre-fill saves null, so the plan keeps following new laps.
- */
-function PlanFormDialog({
-  initial,
-  choices,
-  reserve = 1,
-  onClose,
-  onSubmit,
-}: {
-  initial?: SessionPlan
-  choices: PlanContextChoices
-  /** The reserve a new plan starts with (the planner's default); an edited plan keeps its own. */
-  reserve?: number
-  onClose: () => void
-  /** Saves the plan; rejects with the host's reason, and the dialog stays open showing it. */
-  onSubmit: (input: CreatePlanInput) => Promise<void>
-}) {
-  const isEdit = initial !== undefined
-  const { saving, error, save } = usePlanSave(onSubmit)
-  const [step, setStep] = useState(0)
-  const [discarding, setDiscarding] = useState(false)
-  const [name, setName] = useState(initial?.name ?? '')
-  const [game, setGame] = useState(initial?.game ?? choices.prefill.game)
-  const [car, setCar] = useState(initial?.car ?? choices.prefill.car)
-  const [track, setTrack] = useState(initial?.track ?? choices.prefill.track)
-  const [qualifyingIncluded, setQualifyingIncluded] = useState(initial?.qualifyingIncluded ?? true)
-  const [raceLengthFormat, setRaceLengthFormat] = useState<RaceLengthFormat>(initial?.raceLengthFormat ?? 'Unknown')
-  const [raceLengthValue, setRaceLengthValue] = useState(String(initial?.raceLengthValue ?? ''))
-  const [fuelReserveLaps, setFuelReserveLaps] = useState(String(initial?.fuelReserveLaps ?? reserve))
-  // A stored plan's own figures are the driver's; plans stored before the host refused 0 kept it
-  // for "not typed", which shows as empty. Empty figures fill from the driver's laps here.
-  const [figures, setFigures] = useState<PlanFigures>({
-    lapTime: storedFigure(initial?.avgLapTimeSeconds ?? null),
-    fuelPerLap: storedFigure(initial?.fuelPerLapLiters ?? null),
-    historyFor: null,
-  })
-  const [notes, setNotes] = useState(initial?.notes ?? '')
-  // The race's rules (New plan sets them): a tank limit as typed, the virtual energy share (null: all of it).
-  const [tankLimit, setTankLimit] = useState(initial?.tankLimitLiters != null ? String(initial.tankLimitLiters) : '')
-  const [energyPercent, setEnergyPercent] = useState<number | null>(initial?.virtualEnergyPercent ?? null)
-  const context = { game: game.trim(), car: car.trim(), track: track.trim() }
-  usePrefillFigures(usePlanFuel(historyRequest(context)), context, setFigures)
-
-  // What the driver's laps filled in is not a change of theirs: only typed figures count.
-  const typed = (field: FigureField) => field.typed ?? ''
-  const snapshot = JSON.stringify([name, game, car, track, qualifyingIncluded, raceLengthFormat, raceLengthValue, fuelReserveLaps, typed(figures.lapTime), typed(figures.fuelPerLap), notes, tankLimit, energyPercent])
-  const [initialSnapshot] = useState(snapshot)
-  const dirty = snapshot !== initialSnapshot
-
-  const requestClose = () => (dirty ? setDiscarding(true) : onClose())
-
-  const title = isEdit ? 'Edit plan' : 'New plan'
-  const narrowed = choicesForGame(choices, game)
-  const lastStep = step === FORM_STEPS.length - 1
-
-  const submit = () => {
-    const parsedRaceLengthValue = Number(raceLengthValue)
-    const parsedFuelReserveLaps = Number(fuelReserveLaps)
-
-    void save({
-      name: name.trim(),
-      game: game.trim(),
-      car: car.trim(),
-      track: track.trim(),
-      mode: initial?.mode ?? 'Planned',
-      kind: initial?.kind ?? null,
-      qualifyingIncluded,
-      raceLengthFormat,
-      raceLengthValue: Number.isFinite(parsedRaceLengthValue) ? parsedRaceLengthValue : 0,
-      fuelReserveLaps: Number.isFinite(parsedFuelReserveLaps) ? Math.max(0, parsedFuelReserveLaps) : reserve,
-      avgLapTimeSeconds: savedFigure(figures.lapTime),
-      fuelPerLapLiters: savedFigure(figures.fuelPerLap),
-      tankLimitLiters: positiveOrNull(tankLimit),
-      virtualEnergyPercent: energyPercent,
-      notes,
-    })
-  }
-
-  // Enter in any field is the primary action: next step, or create/save on the last one.
-  const onFormSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    if (lastStep) submit()
-    else setStep(step + 1)
-  }
-
-  // The discard prompt replaces the form inside the same ContentDialog (Fluent shows one dialog
-  // at a time), so focus still returns to whatever opened the form once it closes.
-  if (discarding) {
-    return (
-      <ContentDialog
-        title="Discard changes?"
-        role="alertdialog"
-        className="planner-confirm"
-        onCancel={() => setDiscarding(false)}
-        footer={
-          <>
-            <button type="button" className="button destructive-solid" onClick={onClose}>
-              Discard
-            </button>
-            <button type="button" className="button" onClick={() => setDiscarding(false)} autoFocus>
-              Keep editing
-            </button>
-          </>
-        }
-      >
-        <p className="content-dialog-text">{isEdit ? `Your changes to “${initial.name}” are lost.` : 'The new plan is not created.'}</p>
-      </ContentDialog>
-    )
-  }
-
-  return (
-    <ContentDialog
-      title={title}
-      onSubmit={onFormSubmit}
-      onCancel={requestClose}
-      closeOnSmokeClick
-      footer={
-        <>
-          <button type="submit" className="button primary" disabled={lastStep && saving}>
-            {lastStep ? (isEdit ? 'Save changes' : 'Create plan') : 'Next'}
-          </button>
-          {step > 0 && (
-            <button type="button" className="button" onClick={() => setStep(step - 1)}>
-              Back
-            </button>
-          )}
-          <button type="button" className="button" onClick={requestClose}>
-            Cancel
-          </button>
-        </>
-      }
-    >
-      <ol className="planner-steps" aria-label="Steps">
-        {FORM_STEPS.map((label, index) => (
-          <li key={label} className={index < step ? 'done' : index === step ? 'current' : undefined}>
-            <button type="button" className="planner-step" aria-current={index === step ? 'step' : undefined} onClick={() => setStep(index)}>
-              <span className="planner-step-marker">{index < step ? <Check size={12} strokeWidth={2.5} /> : index + 1}</span>
-              <span className="planner-step-label">{label}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      {error && <PlanSaveError title={isEdit ? 'Changes not saved' : 'Plan not created'} message={error} />}
-
-      {step === 0 && (
-        <div className="planner-form-grid">
-          <label className="field">
-            <span>Game</span>
-            <SuggestBox value={game} onChange={setGame} suggestions={choices.games} placeholder="e.g. Le Mans Ultimate" disabled={isEdit} autoFocus={!isEdit} />
-          </label>
-          <label className="field">
-            <span>Car</span>
-            <SuggestBox value={car} onChange={setCar} suggestions={narrowed.cars} placeholder="e.g. Porsche 963" disabled={isEdit} />
-          </label>
-          <label className="field">
-            <span>Track</span>
-            <SuggestBox value={track} onChange={setTrack} suggestions={narrowed.tracks} placeholder="e.g. Spa-Francorchamps" disabled={isEdit} />
-          </label>
-          <label className="field">
-            <span>Name (optional)</span>
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder={derivedPlanName(track, car)} autoFocus={isEdit} />
-          </label>
-        </div>
-      )}
-
-      {step === 1 && (
-        <div className="planner-form-stack">
-          <label className="planner-checkbox">
-            <input type="checkbox" checked={qualifyingIncluded} onChange={(event) => setQualifyingIncluded(event.target.checked)} autoFocus />
-            <span>Qualifying included</span>
-          </label>
-          <div className="field">
-            <span id="planner-length-label">Race length</span>
-            <div className="planner-race-length">
-              <div className="segmented" role="radiogroup" aria-labelledby="planner-length-label">
-                {RACE_LENGTH_FORMATS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={raceLengthFormat === option.value}
-                    className="segmented-item"
-                    onClick={() => setRaceLengthFormat(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              {raceLengthFormat !== 'Unknown' && (
-                <span className="planner-unit-input">
-                  <input
-                    type="number"
-                    min={0}
-                    max={maxRaceLength(raceLengthFormat)}
-                    value={raceLengthValue}
-                    onChange={(event) => setRaceLengthValue(event.target.value)}
-                    aria-label={`Race length in ${raceLengthUnit(raceLengthFormat)}`}
-                  />
-                  <span className="muted">{raceLengthUnit(raceLengthFormat)}</span>
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="planner-form-grid">
-          <label className="field">
-            <span>Fuel reserve (laps)</span>
-            <input type="number" min={0} max={PLAN_LIMITS.maxFuelReserveLaps} value={fuelReserveLaps} onChange={(event) => setFuelReserveLaps(event.target.value)} autoFocus />
-          </label>
-          <TankLimitField label="Tank limit" value={tankLimit} onChange={setTankLimit} />
-          <FigureInput label="Avg lap time (s)" field={figures.lapTime} kind="lapTime" onChange={(lapTime) => setFigures((current) => ({ ...current, lapTime }))} />
-          <FigureInput label="Fuel per lap (L)" field={figures.fuelPerLap} kind="fuel" onChange={(fuelPerLap) => setFigures((current) => ({ ...current, fuelPerLap }))} />
-          <div className="planner-form-wide">
-            <EnergyShareField value={energyPercent} onChange={setEnergyPercent} />
-          </div>
-          <label className="field planner-form-wide">
-            <span>Notes</span>
-            <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Optional" />
-          </label>
-        </div>
-      )}
-    </ContentDialog>
-  )
-}
-
-/**
  * A plan dialog's save: the dialog stays open until the host accepts the plan (the parent closes
  * it then) and shows the host's reason when it refuses, so nothing typed is lost.
  */
@@ -1880,7 +1754,7 @@ function PlannerSettingsDialog({ settings, onChange, onClose }: { settings: Plan
   const reserves = presetChoices(RESERVE_CHOICES, settings.fuelReserveLaps)
   return (
     <ContentDialog
-      title="Planner settings"
+      title="Plan settings"
       className="planner-settings-dialog"
       closeOnSmokeClick
       onCancel={onClose}

@@ -1,10 +1,11 @@
 /**
- * What a lap page shows, and in which order: the channel list, the track map and the car beside
- * the charts, and the charts under each other. A chart draws one channel, or two or more drawn
- * together — at most two scales, one each side — and charts can sit in a named group, framed
- * together like apps in a folder. One layout for every lap: the driver arranges it once (dragging
- * a chart, a channel or a group; each ⋯ menu; a value on the car) and it stays. Pure: the view
- * keeps it in state and in browser storage (`parseLapLayout` narrows what storage hands back).
+ * What one page of the lap detail shows, and in which order: its cards (where the time goes, the
+ * track map, the car) over the charts, which run under each other. A chart draws one channel, or
+ * two or more drawn together — at most two scales, one each side — and charts can sit in a named
+ * group, framed together like apps in a folder. The workbook (`AnalysisWorkbook.ts`) holds a
+ * layout per page, the same for every lap; the driver changes it with Display, Edit page (dragging
+ * a chart, a channel or a group), each ⋯ menu and a value on the car. Pure: the view keeps it in
+ * state and in browser storage (`parseLapLayout` narrows what storage hands back).
  */
 
 /**
@@ -144,11 +145,11 @@ export type PageGroup = { kind: 'group'; id: string; name: string; folded: boole
 export type PageItem = PageChart | PageGroup
 
 export type LapLayout = {
-  /** The channel list beside the charts, or folded away. */
-  channels: boolean
+  /** Where the time goes against the next lap of the compare set, corner by corner. */
+  corners: boolean
   map: boolean
   mapView: MapView
-  /** The car at the cursor, under the map. */
+  /** The car at the cursor. */
   car: boolean
   /** The charts and groups, top to bottom. Every channel is on the page at most once. */
   items: PageItem[]
@@ -158,10 +159,11 @@ export type LapLayout = {
   tyreBand: TyreBand
 }
 
-const chart = (...draws: LapChartId[]): PageChart => ({ kind: 'chart', draws, height: null })
+export const chart = (...draws: LapChartId[]): PageChart => ({ kind: 'chart', draws, height: null })
 
+/** Sprint's Driving page, and the layout a page added by the driver starts from. */
 export const DEFAULT_LAP_LAYOUT: LapLayout = {
-  channels: true,
+  corners: false,
   map: true,
   mapView: 'track',
   car: true,
@@ -502,14 +504,14 @@ function olderItems(charts: readonly unknown[], pedalsSeparate: boolean): PageIt
   })
 }
 
-/** A stored layout, or the default when storage holds nothing usable. */
-export function parseLapLayout(value: unknown): LapLayout {
-  if (!isRecord(value)) return DEFAULT_LAP_LAYOUT
+/** A stored layout, or `initial` (the page's own, Sprint's) when storage holds nothing usable. */
+export function parseLapLayout(value: unknown, initial: LapLayout = DEFAULT_LAP_LAYOUT): LapLayout {
+  if (!isRecord(value)) return initial
   const record = value
   const used = new Set<LapChartId>()
   const stored: unknown[] = Array.isArray(record.items) ? record.items : olderItems(Array.isArray(record.charts) ? record.charts : [], record.pedalsSeparate === true)
   const fromStorage = Array.isArray(record.items) || Array.isArray(record.charts)
-  const items = (fromStorage ? stored : DEFAULT_LAP_LAYOUT.items).flatMap((item): PageItem[] => {
+  const items = (fromStorage ? stored : initial.items).flatMap((item): PageItem[] => {
     if (isRecord(item) && item.kind === 'group') {
       const charts = (Array.isArray(item.charts) ? item.charts : []).flatMap((entry) => parseChart(entry, used) ?? [])
       if (charts.length === 0) return []
@@ -528,17 +530,17 @@ export function parseLapLayout(value: unknown): LapLayout {
   })
   // Seen before the split, the pedals stand for throttle and brake.
   const seen = (Array.isArray(record.seen) ? record.seen : FIRST_CHARTS).flatMap((id) => (id === 'pedals' ? ['throttle', 'brake'] : [id])).filter(isChartId)
-  const added = DEFAULT_LAP_LAYOUT.items.flatMap((item): PageItem[] => {
+  const added = initial.items.flatMap((item): PageItem[] => {
     if (item.kind !== 'chart') return []
     const draws = item.draws.filter((id) => !seen.includes(id) && !used.has(id))
     return draws.length > 0 ? [chart(...draws)] : []
   })
   const groups = new Set<string>()
   return {
-    channels: typeof record.channels === 'boolean' ? record.channels : DEFAULT_LAP_LAYOUT.channels,
-    map: typeof record.map === 'boolean' ? record.map : DEFAULT_LAP_LAYOUT.map,
+    corners: typeof record.corners === 'boolean' ? record.corners : initial.corners,
+    map: typeof record.map === 'boolean' ? record.map : initial.map,
     mapView: record.mapView === 'corner' ? 'corner' : 'track',
-    car: typeof record.car === 'boolean' ? record.car : DEFAULT_LAP_LAYOUT.car,
+    car: typeof record.car === 'boolean' ? record.car : initial.car,
     // Group ids stay unique, whatever storage held.
     items: [...items, ...added].map((item) => {
       if (item.kind !== 'group') return item
@@ -547,7 +549,7 @@ export function parseLapLayout(value: unknown): LapLayout {
       groups.add(id)
       return id === item.id ? item : { ...item, id }
     }),
-    applied: typeof record.applied === 'boolean' ? record.applied : DEFAULT_LAP_LAYOUT.applied,
-    tyreBand: isTyreBand(record.tyreBand) ? record.tyreBand : DEFAULT_LAP_LAYOUT.tyreBand,
+    applied: typeof record.applied === 'boolean' ? record.applied : initial.applied,
+    tyreBand: isTyreBand(record.tyreBand) ? record.tyreBand : initial.tyreBand,
   }
 }

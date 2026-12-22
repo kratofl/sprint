@@ -55,7 +55,10 @@ export function DeviceControls({
   }, [dial.position, dial.changes])
 
   const zoomOut = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && zoomed) setZoomed(false)
+    if (event.key !== 'Escape' || !zoomed) return
+    // Handled: the shell does not also go up a level.
+    event.preventDefault()
+    setZoomed(false)
   }
 
   return (

@@ -262,6 +262,19 @@ export class NativeHost {
     return { ok: false, error: isRecord(body) && typeof body.error === 'string' ? body.error : 'Sprint could not check that place.' }
   }
 
+  /** The setup files or zips at `paths`, read for the import dialog to review, or the host's reason it cannot. */
+  async setupImportReview(paths: readonly string[]): Promise<{ ok: true; review: unknown } | { ok: false; error: string }> {
+    const answer = await this.answer('/api/setups/import-review', { paths }, 60_000)
+    return answer.ok ? { ok: true, review: answer.body } : answer
+  }
+
+  /** The file setup `id` is, for the recycle bin (the host keeps its versions for Undo), or why it cannot be deleted. */
+  async setupRecycle(id: string): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+    const answer = await this.answer('/api/setups/recycle', { id }, 30_000)
+    if (!answer.ok) return answer
+    return isRecord(answer.body) && typeof answer.body.path === 'string' ? { ok: true, path: answer.body.path } : { ok: false, error: 'Sprint could not find that setup’s file.' }
+  }
+
   /** Adds a `.sprintdash` as a dash of its own; the host answers with what it was, or why not. */
   async importDash(text: string): Promise<unknown> {
     return this.json('/api/dashes/import', { method: 'POST', body: text, headers: { 'content-type': 'application/json' } }, 30_000)
@@ -282,6 +295,20 @@ export class NativeHost {
       await exited
     }
     this.address = undefined
+  }
+
+  /** POSTs `body` as JSON: the answer, or the host's `error` when it turns the request down. */
+  private async answer(path: string, body: unknown, timeoutMs: number): Promise<{ ok: true; body: unknown } | { ok: false; error: string }> {
+    if (!this.address) throw new Error('Native runtime is not ready.')
+    const response = await fetch(`${this.address}${path}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { authorization: `Bearer ${this.token}`, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    const answer: unknown = await response.json().catch(() => null)
+    if (response.ok) return { ok: true, body: answer }
+    return { ok: false, error: isRecord(answer) && typeof answer.error === 'string' ? answer.error : `Runtime ${response.status}` }
   }
 
   private async json(path: string, options?: RequestInit, timeoutMs = 5000): Promise<unknown> {

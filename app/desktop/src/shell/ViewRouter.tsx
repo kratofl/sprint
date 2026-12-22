@@ -7,7 +7,6 @@ import { DashesView } from '../views/DashesView'
 import { DevicesView } from '../views/DevicesView'
 import { SetupsView } from '../views/SetupsView'
 import { RaceEngineerView } from '../views/RaceEngineerView'
-import { OnTrackView } from '../views/OnTrackView'
 import { SettingsView } from '../views/SettingsView'
 import { HelpView } from '../views/HelpView'
 
@@ -21,16 +20,18 @@ import { HelpView } from '../views/HelpView'
 export type NavigationTarget =
   | { view: 'Home' }
   | { view: 'SessionPlanner'; planId?: string }
-  | { view: 'OnTrack' }
+  | { view: 'SessionPlanner'; dialog: 'create' | 'calculator' }
   | { view: 'Analysis'; sessionId?: string }
+  | { view: 'Analysis'; weekendOf: string }
+  | { view: 'Analysis'; importLap: true }
   | { view: 'Dashes'; dashId?: string }
   | { view: 'Dashes'; newDash: true }
   | { view: 'Dashes'; settings: true }
   | { view: 'Devices'; deviceId?: string }
-  | { view: 'Setups' }
+  | { view: 'Setups'; importSetups?: true }
   | { view: 'RaceEngineer' }
   | { view: 'Settings' }
-  | { view: 'Help' }
+  | { view: 'Help'; section?: 'shortcuts' }
 
 // Views render state and raise intent: `send` for native-host commands,
 // `onNavigate` for switching the shell's own view state. None of them fetch
@@ -50,6 +51,7 @@ export function ViewRouter({
   onSetUpCloud,
   updateStatus,
   onCheckUpdates,
+  onHudSettings,
 }: {
   view: AppView
   focus: NavigationTarget | null
@@ -64,27 +66,30 @@ export function ViewRouter({
   updateStatus: UpdateStatus
   /** The driver's own update check: it answers with a toast whatever it finds (App.tsx). */
   onCheckUpdates: () => void
+  /** Opens Tools › HUD settings… (the Overview's Drive against a lap). */
+  onHudSettings: () => void
 }) {
   switch (view) {
     case 'Home':
-      return <HomeView runtime={runtime} onNavigate={onNavigate} onOpenItem={onOpenItem} onImportResults={onImportResults} />
+      return <HomeView runtime={runtime} onNavigate={onNavigate} onOpenItem={onOpenItem} onImportResults={onImportResults} onHudSettings={onHudSettings} />
     case 'SessionPlanner':
       return (
         <SessionPlannerView
           runtime={runtime}
           send={send}
-          focusPlanId={focus?.view === 'SessionPlanner' ? focus.planId : undefined}
-          onImportResults={onImportResults}
+          focusPlanId={focus?.view === 'SessionPlanner' && 'planId' in focus ? focus.planId : undefined}
+          openDialog={focus?.view === 'SessionPlanner' && 'dialog' in focus ? focus.dialog : undefined}
+          onOpenItem={onOpenItem}
         />
       )
-    case 'OnTrack':
-      return <OnTrackView runtime={runtime} send={send} />
     case 'Analysis':
       return (
         <AnalysisView
           runtime={runtime}
           send={send}
-          focusSessionId={focus?.view === 'Analysis' ? focus.sessionId : undefined}
+          focusSessionId={focus?.view === 'Analysis' && 'sessionId' in focus ? focus.sessionId : undefined}
+          weekendOf={focus?.view === 'Analysis' && 'weekendOf' in focus ? focus.weekendOf : undefined}
+          openLapImport={focus?.view === 'Analysis' && 'importLap' in focus}
           onImportResults={onImportResults}
         />
       )
@@ -101,12 +106,18 @@ export function ViewRouter({
     case 'Devices':
       return <DevicesView runtime={runtime} send={send} focusDeviceId={focus?.view === 'Devices' ? focus.deviceId : undefined} />
     case 'Setups':
-      return <SetupsView send={send} revision={runtime.kind === 'ready' ? runtime.sprint.setupsRevision : 0} />
+      return (
+        <SetupsView
+          send={send}
+          revision={runtime.kind === 'ready' ? runtime.sprint.setupsRevision : 0}
+          openImport={focus?.view === 'Setups' && focus.importSetups === true}
+        />
+      )
     case 'RaceEngineer':
       return <RaceEngineerView runtime={runtime} send={send} />
     case 'Settings':
       return <SettingsView runtime={runtime} send={send} onSetUpCloud={onSetUpCloud} updateStatus={updateStatus} onCheckUpdates={onCheckUpdates} />
     case 'Help':
-      return <HelpView runtime={runtime} send={send} onNavigate={onNavigate} onOpenItem={onOpenItem} />
+      return <HelpView runtime={runtime} send={send} section={focus?.view === 'Help' ? focus.section : undefined} onNavigate={onNavigate} onOpenItem={onOpenItem} />
   }
 }

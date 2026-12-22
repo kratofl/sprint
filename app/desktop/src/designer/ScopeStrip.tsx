@@ -1,31 +1,82 @@
-import { Car, ChevronDown, ChevronRight, Gamepad2, Monitor, RotateCcw, Tags, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Car, Check, ChevronDown, ChevronRight, Gamepad2, Monitor, RotateCcw, Tags, type LucideIcon } from 'lucide-react'
 import type { DashLayout } from '@sprint/dashboard'
+import { MenuLayer, type MenuAnchor } from '../shell/Menu'
 import { gameName } from '../views/AnalysisBrowseDomain'
 import { DASH_RULE_CLASSES, type Device, type DeviceDashRule } from '../views/DevicesDomain'
 import { carClassOf, isPointable, placeName, placesOf, scopeName, shownDash, type DashScope } from './dashScope'
 import { changeCount } from './variantChanges'
 import { dropVariant, isDashItself, ownVariant, shownVariant } from './variants'
 
-/** A picker in the strip: its icon, a native select (keyboard and screen readers get it for free), a chevron. */
+/** One choice of a level; `own`: picking it lands on a scope with a version of its own. */
+type PickOption = { value: string; label: string; own: boolean }
+
+/**
+ * A level of the path: its icon, the picked choice and a chevron. It opens the app's dropdown
+ * (`.menu-flyout`), the picked choice ticked and focused, "Own version" beside the choices that
+ * have one; Up/Down and Enter pick, Escape closes.
+ */
 function Pick({ icon: Icon, label, value, options, onChange }: {
-  icon?: LucideIcon
+  icon: LucideIcon
   label: string
   value: string
-  options: ReadonlyArray<{ value: string; label: string }>
+  options: readonly PickOption[]
   onChange: (value: string) => void
 }) {
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const picked = useRef<HTMLButtonElement>(null)
+  // The menu focuses its first item as it opens (its own effect runs first); the picked one takes it from there.
+  useEffect(() => {
+    if (anchor) picked.current?.focus()
+  }, [anchor])
+  const shown = options.find((option) => option.value === value)?.label ?? value
+  const close = (): void => {
+    setAnchor(null)
+    button.current?.focus()
+  }
   return (
-    <label className="designer-scope-pick">
-      {Icon && <Icon size={15} aria-hidden="true" />}
-      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={14} aria-hidden="true" />
-    </label>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="designer-scope-pick"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        aria-label={`${label}: ${shown}`}
+        title={label}
+        onClick={() => {
+          const box = button.current?.getBoundingClientRect()
+          if (box) setAnchor({ x: box.left, y: box.bottom + 4 })
+        }}
+      >
+        <Icon size={15} aria-hidden="true" />
+        <span className="designer-scope-pick-text">{shown}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {anchor && (
+        <MenuLayer anchor={anchor} label={label} width={260} onClose={close}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              ref={option.value === value ? picked : undefined}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.value === value}
+              className="menu-item"
+              onClick={() => {
+                close()
+                if (option.value !== value) onChange(option.value)
+              }}
+            >
+              <span className="menu-item-check">{option.value === value && <Check />}</span>
+              <span className="menu-item-label">{option.label}</span>
+              {option.own && <span className="menu-item-count">Own version</span>}
+            </button>
+          ))}
+        </MenuLayer>
+      )}
+    </>
   )
 }
 
@@ -85,7 +136,18 @@ export function ScopeStrip({
     .filter((car) => scope.carClass === null || carClassOf(car) === scope.carClass)
     .sort((a, b) => a.localeCompare(b))
 
-  const deviceOptions = [{ value: ALL, label: 'All devices' }, ...devices.map((device) => ({ value: device.id, label: device.name }))]
+  // The scope each level's choice leads to.
+  const atDevice = (value: string): DashScope => ({ ...scope, device: value === ALL ? null : value })
+  const atGame = (value: string): DashScope => ({ ...scope, game: value === ALL ? null : value })
+  const atClass = (value: string): DashScope => {
+    const carClass = value === ALL ? null : value
+    // A car always names its class (the wheel reads the class from the car), so a class it is not in, or none, lets it go.
+    const car = scope.car !== null && (carClass === null || carClassOf(scope.car) !== carClass) ? null : scope.car
+    return { ...scope, carClass, car }
+  }
+  const atCar = (value: string): DashScope => ({ ...scope, car: value === ALL ? null : value, carClass: value === ALL ? scope.carClass : (carClassOf(value) ?? scope.carClass) })
+  const choices = (all: string, values: ReadonlyArray<{ value: string; label: string }>, at: (value: string) => DashScope): PickOption[] =>
+    [{ value: ALL, label: all }, ...values].map((option) => ({ ...option, own: ownVariant(dash, at(option.value)) !== null }))
   // The wheel shows another dash in this scope (its device's dash rules): "Use here" points the scope at this one.
   const elsewhere = isPointable(scope) && onWheel !== null && onWheel.dashId !== dash.id
   const from = inheritedName(dash, scope, devices)
@@ -93,35 +155,36 @@ export function ScopeStrip({
 
   return (
     <div className="designer-scope" role="group" aria-label="Where this dash is used">
-      <Pick icon={Monitor} label="Device" value={scope.device ?? ALL} options={deviceOptions} onChange={(value) => onScope({ ...scope, device: value === ALL ? null : value })} />
+      <Pick
+        icon={Monitor}
+        label="Device"
+        value={scope.device ?? ALL}
+        options={choices('All devices', devices.map((device) => ({ value: device.id, label: device.name })), atDevice)}
+        onChange={(value) => onScope(atDevice(value))}
+      />
       <ChevronRight size={14} className="designer-scope-sep" aria-hidden="true" />
       <Pick
         icon={Gamepad2}
         label="Game"
         value={scope.game ?? ALL}
-        options={[{ value: ALL, label: 'All games' }, ...gameOptions.map((game) => ({ value: game, label: gameName(game) }))]}
-        onChange={(value) => onScope({ ...scope, game: value === ALL ? null : value })}
+        options={choices('All games', gameOptions.map((game) => ({ value: game, label: gameName(game) })), atGame)}
+        onChange={(value) => onScope(atGame(value))}
       />
       <ChevronRight size={14} className="designer-scope-sep" aria-hidden="true" />
       <Pick
         icon={Tags}
         label="Class"
         value={scope.carClass ?? ALL}
-        options={[{ value: ALL, label: 'All classes' }, ...DASH_RULE_CLASSES.map((name) => ({ value: name, label: name }))]}
-        onChange={(value) => {
-          const carClass = value === ALL ? null : value
-          // A car always names its class (the wheel reads the class from the car), so a class it is not in, or none, lets it go.
-          const car = scope.car !== null && (carClass === null || carClassOf(scope.car) !== carClass) ? null : scope.car
-          onScope({ ...scope, carClass, car })
-        }}
+        options={choices('All classes', DASH_RULE_CLASSES.map((name) => ({ value: name, label: name })), atClass)}
+        onChange={(value) => onScope(atClass(value))}
       />
       <ChevronRight size={14} className="designer-scope-sep" aria-hidden="true" />
       <Pick
         icon={Car}
         label="Car"
         value={scope.car ?? ALL}
-        options={[{ value: ALL, label: 'All cars' }, ...carOptions.map((car) => ({ value: car, label: car }))]}
-        onChange={(value) => onScope({ ...scope, car: value === ALL ? null : value, carClass: value === ALL ? scope.carClass : (carClassOf(value) ?? scope.carClass) })}
+        options={choices('All cars', carOptions.map((car) => ({ value: car, label: car })), atCar)}
+        onChange={(value) => onScope(atCar(value))}
       />
       {!isDashItself(scope) &&
         (own ? (

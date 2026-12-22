@@ -24,7 +24,8 @@
   flex: none;
   min-width: 0;
   padding: 0 12px 0 16px;
-  /* The OS caption buttons overlay the right edge (as `.titlebar-trail` in styles.css). */
+  /* The OS caption buttons overlay the right edge: the titlebar-area env() values describe the
+     space left for the page; outside Electron they fall back to a 12px inset. */
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px);
   border-bottom: 1px solid var(--layer-stroke);
   background: var(--toolbar);

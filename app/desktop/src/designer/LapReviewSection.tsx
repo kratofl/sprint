@@ -46,7 +46,6 @@ export function LapReviewSection({
       doc={viewDoc}
       frame={frame}
       chosenPageId={LAP_REVIEW_PAGE_ID}
-      onChoosePage={() => undefined}
       modes={modes}
       view="preview"
       previewState={previewState}

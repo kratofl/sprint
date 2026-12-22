@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DashColoursContext, DashUnitsContext, defaultDashColours } from '@sprint/dashboard'
 import { bridge, type AppView, type ResultsImportOffer, type SprintCommand, type UpdateStatus } from './bridge'
 import type { RuntimeState } from './shell/runtime'
 import { TitleBar } from './shell/TitleBar'
-import { Sidebar } from './shell/Sidebar'
+import { Rail } from './shell/Rail'
+import { MenuStrip, type MenuStripHandle } from './shell/MenuStrip'
 import { ExplorerContext, ExplorerPane } from './shell/Explorer'
 import { StatusBar } from './shell/StatusBar'
 import { ViewRouter, type NavigationTarget } from './shell/ViewRouter'
@@ -18,18 +19,34 @@ import { AccountDialog } from './shell/AccountDialog'
 import { Onboarding } from './onboarding/Onboarding'
 import { localCounts } from './onboarding/summary'
 import { useToasts } from './shell/useToasts'
-import { buildShellCommands } from './shell/commands'
-import { hasExplorer, primaryNav, viewLabel } from './shell/nav'
-import { matchShortcut } from './shell/shortcuts'
+import { buildShellCommands, NO_EDIT_FOCUS, paletteCommands, type EditFocus, type ShellCommand } from './shell/commands'
+import { buildMenus } from './shell/menus'
+import { hasExplorer, viewLabel } from './shell/nav'
+import { GO_TO_MS, isBareKey, matchShortcut, sameShortcut, targetKeeps, type KeyTarget } from './shell/shortcuts'
+import { NO_PAGE_TOOLS, PageToolsContext, type PageTools } from './shell/pageTools'
+import { NO_PAGE_LIST, PageListContext, type PageList } from './shell/pageList'
 import { platform } from './platform'
-import { readSidebarCollapsed } from './shell/settings'
 import { PageUpContext, type PageUp } from './shell/pageUp'
 import { currentBuild } from './shell/BuildMark'
 import { markFor } from './shell/build'
 import { ToolbarActionsContext, type ToolbarActions, type ToolbarRoom } from './shell/toolbarActions'
 import { ToolbarCrumbsContext } from './shell/PageCrumbs'
+import { EMPTY_HUD_STATE, buildHudRange, compareHudOf, parseHudState } from './views/HudDomain'
+import { HudSettingsDialog } from './views/HudSettingsDialog'
+import { activePlanControl, parsePlans, readGamePlace } from './views/SessionPlannerDomain'
+import { describeTelemetry } from './shell/telemetry'
+import { NO_SESSION_ACTIONS, SessionActionsContext, type SessionActions } from './shell/sessionActions'
 
 export type { RuntimeState }
+
+/** What has the keyboard, for a key on its own (shell/shortcuts.ts `targetKeeps`). */
+function keyTarget(target: EventTarget | null): KeyTarget {
+  if (!(target instanceof Element)) return 'page'
+  if (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"]')) return 'field'
+  if (target.closest('[role="tab"], [role="radio"], [role="slider"], [role="option"], [role="spinbutton"], [role="menuitem"]')) return 'arrows'
+  if (target.closest('button, a[href], summary, [role="button"], [role="switch"], [role="checkbox"]')) return 'control'
+  return 'page'
+}
 
 /**
  * The main window. `mockup` (preview build only, mockup/MockupRoot.tsx) opens on its page and
@@ -40,19 +57,29 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   // The page above the current one, registered by the view (shell/pageUp.ts): where
   // Alt+Left / ⌘[ goes. Null on a top-level page.
   const [up, setUp] = useState<PageUp | null>(null)
+  // The current page's tools (shell/pageTools.ts): View › Filter…, Display…, Edit page, Reset to
+  // Sprint's layout and Edit › Find…, and the keys F, D and Ctrl+F. Each of the page's hooks sets its own.
+  const [pageTools, setPageTools] = useState<PageTools>(NO_PAGE_TOOLS)
+  const registerPageTools = useCallback((tools: Partial<PageTools>) => setPageTools((current) => ({ ...current, ...tools })), [])
+  // The current page's list (shell/pageList.ts): ↑ ↓ J K, Enter and T act on it.
+  const [pageList, setPageList] = useState<PageList>(NO_PAGE_LIST)
+  // What the Session menu can do on the page showing (shell/sessionActions.ts).
+  const [sessionActions, setSessionActions] = useState<SessionActions>(NO_SESSION_ACTIONS)
+  // Tools › HUD settings…: the dialog is the shell's, so it opens over any page.
+  const [hudSettingsOpen, setHudSettingsOpen] = useState(false)
   // A pending "open this specific item" request from Home (dash card, device
   // row, plan tile). Cleared right after being handed to the target view
   // (below) so it is applied exactly once: the view consumes it on mount to
   // seed its own selection, and a later plain navigation back to the same
   // page (sidebar, palette, Alt shortcut) never re-forces it.
   const [focus, setFocus] = useState<NavigationTarget | null>(null)
-  // Whether the sidebar is folded (the persisted `sidebarCollapsed` setting). Unknown until it
-  // loads, so the shell never paints the wrong width and then snaps.
-  const [collapsed, setCollapsed] = useState<boolean | null>(null)
   // The explorer's body, which the page's list renders into (shell/Explorer.tsx); null while there is none.
   const [explorerBody, setExplorerBody] = useState<HTMLElement | null>(null)
   const [runtime, setRuntime] = useState<RuntimeState>({ kind: 'loading' })
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // What had the keyboard when the menu strip last opened: the Edit menu acts on it.
+  const [editFocus, setEditFocus] = useState<EditFocus>(NO_EDIT_FOCUS)
+  const strip = useRef<MenuStripHandle>(null)
   const [accountOpen, setAccountOpen] = useState(false)
   // The Sprint web setup: on the first launch, or to connect later (Settings, the account row).
   const [setup, setSetup] = useState<'first-run' | 'connect' | null>(null)
@@ -68,15 +95,8 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   useEffect(() => {
     bridge
       .getState()
-      .then((sprint) => {
-        setRuntime({ kind: 'ready', sprint })
-        setCollapsed((current) => current ?? readSidebarCollapsed(sprint.settings))
-      })
-      .catch((error: unknown) => {
-        console.error('Initial state load failed', error)
-        // Still resolve "unknown" so the shell becomes visible rather than staying blank forever.
-        setCollapsed((current) => current ?? false)
-      })
+      .then((sprint) => setRuntime({ kind: 'ready', sprint }))
+      .catch((error: unknown) => console.error('Initial state load failed', error))
     return bridge.subscribe((sprint) => setRuntime({ kind: 'ready', sprint }))
   }, [])
 
@@ -108,14 +128,6 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   useEffect(() => {
     if (focus !== null) setFocus(null)
   }, [focus])
-
-  const toggleSidebar = useCallback(() => {
-    setCollapsed((current) => {
-      const next = !(current ?? false)
-      void send({ type: 'settings.update', sidebarCollapsed: next })
-      return next
-    })
-  }, [send])
 
   // The main process checks at launch and every hour after; an update on offer shows as the
   // toolbar's update button, not a toast. A check the driver asked for (the palette, Settings) also
@@ -152,6 +164,14 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
     void bridge.checkUpdates()
   }, [updateStatus.kind, showToast])
 
+  // The training HUD (state.compare). On track had a warning for a fullscreen game; with no page
+  // of its own the shell says it once, when the HUD is up and a game takes the screen.
+  const hud = runtime.kind === 'ready' ? parseHudState(runtime.sprint) : EMPTY_HUD_STATE
+  const hudHidden = hud.hudOpen && hud.fullscreen
+  useEffect(() => {
+    if (hudHidden) showToast({ tone: 'danger', title: 'The HUD is hidden', message: 'The game is in exclusive fullscreen. Switch it to borderless or windowed to see the HUD.' })
+  }, [hudHidden, showToast])
+
   // The startup import offer (old app: `OfferArchivedSessionsAsync`): prompts only when the
   // results archive holds sessions that are neither imported nor previously declined. Nothing is
   // imported without the driver's answer. A dialog the driver already opened by hand wins.
@@ -177,39 +197,76 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   const openImport = useCallback(() => setImportDialog({ offered: null }), [])
   const importResults = importSource?.available ? openImport : undefined
 
-  // The palette, page and back shortcuts (Ctrl+K / Alt+1..8 / Alt+Left on Windows, ⌘K / ⌘1..8 /
-  // ⌘[ on macOS; shell/shortcuts.ts), and Escape for the topmost transient surface (palette, then
-  // the newest toast). Views own their own dialogs, so Escape never reaches into ViewRouter's children.
+  // The shell's keys (shell/shortcuts.ts: Ctrl+K / Alt+1..8 / Alt+Left / G then a letter / … on
+  // Windows, ⌘K / ⌘1..8 / ⌘[ / … on macOS) each run the command that carries the key, while it
+  // applies; F10 or a tap of Alt (Option) alone puts the keyboard on the menu strip. Escape closes
+  // the topmost transient surface (palette, then the newest toast), and otherwise goes up a level.
+  // Views own their own dialogs, menus and popovers, which take Escape first (the key arrives here
+  // handled, `defaultPrevented`); a key on its own stays with a field, a button or a tab that has
+  // the keyboard (`targetKeeps`). While a dialog is open, no shortcut of the window's runs.
+  const commandsRef = useRef<ShellCommand[]>([])
   useEffect(() => {
+    // Alt pressed and let go with nothing else in between: not Alt+1, Alt+Tab or Alt+click.
+    let altAlone = false
+    // When G was pressed, waiting for an area's letter (0: not waiting).
+    let goAt = 0
     const onKeyDown = (event: KeyboardEvent) => {
+      altAlone = event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return
         if (paletteOpen) {
           setPaletteOpen(false)
           return
         }
+        // A field keeps its own Escape (clearing a search, leaving an edit).
         const topmost = toasts[toasts.length - 1]
-        if (topmost) dismissToast(topmost.id)
-        return
-      }
-      const shortcut = matchShortcut(platform, event)
-      if (!shortcut) return
-      if (shortcut.kind === 'palette') {
-        event.preventDefault()
-        setPaletteOpen(true)
-      } else if (shortcut.kind === 'back') {
-        event.preventDefault()
-        up?.go()
-      } else {
-        const target = primaryNav[shortcut.index]
-        if (target) {
-          event.preventDefault()
-          navigate(target.view)
+        if (topmost && keyTarget(event.target) !== 'field') {
+          dismissToast(topmost.id)
+          return
         }
       }
+      const afterG = goAt > 0 && event.timeStamp - goAt < GO_TO_MS
+      goAt = 0
+      const shortcut = matchShortcut(platform, event, afterG)
+      if (!shortcut) return
+      // A dialog (the palette too) has the window: its keys are its own, the window's wait.
+      if (document.querySelector('[aria-modal="true"]')) return
+      // A key on its own belongs to whatever already handled it, or to the field, button or tab with the keyboard.
+      if (isBareKey(shortcut) && (event.defaultPrevented || targetKeeps(shortcut, keyTarget(event.target)))) return
+      if (shortcut.kind === 'goPrefix') {
+        goAt = event.timeStamp
+        event.preventDefault()
+        return
+      }
+      const command = commandsRef.current.find((candidate) => sameShortcut(candidate.shortcut, shortcut))
+      // A key on its own that nothing here takes ([, ], a digit, an arrow) stays the page's.
+      if (isBareKey(shortcut) && !command?.enabled) return
+      event.preventDefault()
+      if (shortcut.kind === 'menuBar') {
+        strip.current?.toggle()
+        return
+      }
+      if (command?.enabled) command.run()
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== 'Alt' || !altAlone) return
+      altAlone = false
+      strip.current?.toggle()
+    }
+    const forgetAlt = () => {
+      altAlone = false
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [paletteOpen, toasts, dismissToast, navigate, up])
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('pointerdown', forgetAlt)
+    window.addEventListener('blur', forgetAlt)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('pointerdown', forgetAlt)
+      window.removeEventListener('blur', forgetAlt)
+    }
+  }, [paletteOpen, toasts, dismissToast])
 
   const account = runtime.kind === 'ready' ? runtime.sprint.account : null
   // Every dash picture in the window prints in the driver's units and colours (DashCanvas reads
@@ -244,17 +301,41 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
     setAccountOpen(false)
     setSetup('connect')
   }, [])
+  // One registry: the menu strip, the palette and the keys all run these.
   const commands = buildShellCommands({
     platform,
     navigate,
     send,
-    toggleSidebar,
+    openPalette: () => setPaletteOpen(true),
     checkForUpdates,
     newDash: () => openItem({ view: 'Dashes', newDash: true }),
+    newPlan: () => openItem({ view: 'SessionPlanner', dialog: 'create' }),
+    fuelCalculator: () => openItem({ view: 'SessionPlanner', dialog: 'calculator' }),
+    importSetups: () => openItem({ view: 'Setups', importSetups: true }),
+    pageTools,
+    list: pageList,
+    openShortcuts: () => openItem({ view: 'Help', section: 'shortcuts' }),
     importResults,
+    importLap: () => openItem({ view: 'Analysis', importLap: true }),
+    session: sessionActions,
+    hudSettings: () => setHudSettingsOpen(true),
     // A build-time constant: every build but a dev run drops the command.
     openDebugWindow: import.meta.env.DEV ? () => void bridge.openDebugWindow() : undefined,
+    openPitWall: () => void bridge.openPitWall(),
+    windowAction: bridge.windowAction,
+    up,
+    hud: compareHudOf(hud),
+    linkOff: runtime.kind === 'ready' && runtime.sprint.link.phase === 'Off',
+    plan:
+      runtime.kind === 'ready'
+        ? activePlanControl(parsePlans(runtime.sprint.plans), readGamePlace(runtime.sprint.settings, describeTelemetry(runtime.sprint.telemetry).tone === 'live'))
+        : null,
+    edit: editFocus,
   })
+  useLayoutEffect(() => {
+    commandsRef.current = commands
+  })
+  const menus = buildMenus(commands)
 
   // The toolbar slot the page's actions render into, and the room it has for them. Null until
   // the toolbar mounts, so PageHeader keeps its CommandBar in the content until then.
@@ -288,23 +369,22 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
   }
 
   const explorerShown = hasExplorer(view)
+  // `ready` once the first state has arrived: the preview stub and capture scripts wait for it.
+  const shellClass = ['app', runtime.kind === 'ready' ? 'ready' : '', explorerShown ? 'with-explorer' : ''].filter(Boolean).join(' ')
 
   return (
-    <div className={['app', collapsed === null ? 'pending' : 'ready', collapsed ? 'collapsed' : ''].filter(Boolean).join(' ')}>
-      <Sidebar
-        view={view}
+    <div className={shellClass}>
+      <MenuStrip
+        ref={strip}
+        menus={menus}
         mark={markFor(build, appSettings?.logo ?? null)}
-        collapsed={collapsed ?? false}
-        onToggle={toggleSidebar}
-        onSelect={navigate}
-        updateAvailable={updateStatus.kind === 'available'}
+        onOpen={setEditFocus}
       />
+      <Rail view={view} onSelect={navigate} updateAvailable={updateStatus.kind === 'available'} />
       {explorerShown ? <ExplorerPane view={view} bodyRef={setExplorerBody} /> : null}
       <TitleBar
         onOpenPalette={() => setPaletteOpen(true)}
         title={viewLabel(view)}
-        // On a Mac a folded sidebar is hidden entirely, so the toolbar offers it back.
-        onShowSidebar={platform === 'mac' && collapsed ? toggleSidebar : null}
         up={up}
         onActionsSlot={setActionsSlot}
         onCrumbsSlot={setCrumbsSlot}
@@ -317,6 +397,9 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
           <ToolbarCrumbsContext value={crumbsSlot}>
           <ToolbarActionsContext value={toolbarActions}>
             <PageUpContext value={setUp}>
+            <PageToolsContext value={registerPageTools}>
+            <PageListContext value={setPageList}>
+            <SessionActionsContext value={setSessionActions}>
               <DashUnitsContext value={units}>
                 <DashColoursContext value={colours}>
                 {mockup && view === mockup.view ? (
@@ -333,10 +416,14 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
                     onSetUpCloud={openSetup}
                     updateStatus={updateStatus}
                     onCheckUpdates={checkForUpdates}
+                    onHudSettings={() => setHudSettingsOpen(true)}
                   />
                 )}
                 </DashColoursContext>
               </DashUnitsContext>
+            </SessionActionsContext>
+            </PageListContext>
+            </PageToolsContext>
             </PageUpContext>
           </ToolbarActionsContext>
           </ToolbarCrumbsContext>
@@ -349,7 +436,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
         onOpenDiagnostics={openDiagnostics}
         onOpenDevices={openDevices}
       />
-      {paletteOpen ? <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} /> : null}
+      {paletteOpen ? <CommandPalette commands={paletteCommands(commands)} onClose={() => setPaletteOpen(false)} /> : null}
       {importDialog ? (
         <ImportResultsDialog
           sourceName={importSource?.available ? importSource.sourceName : 'the results archive'}
@@ -359,6 +446,9 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
           decline={bridge.resultsImportDecline}
           onClose={() => setImportDialog(null)}
         />
+      ) : null}
+      {hudSettingsOpen ? (
+        <HudSettingsDialog hud={hud} onRange={(behind, ahead) => void send(buildHudRange(behind, ahead))} onClose={() => setHudSettingsOpen(false)} />
       ) : null}
       {sprintWeb && accountOpen && account?.signedIn ? (
         <AccountDialog account={account} signOut={bridge.signOut} onChangeServer={openSetup} onClose={() => setAccountOpen(false)} />

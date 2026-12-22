@@ -1,3 +1,6 @@
+using System.Globalization;
+using Sprint.Desktop.Api.Games;
+
 namespace Sprint.Games.LeMansUltimate.Setups;
 
 /// <summary>One <c>Key=Value</c> line, under the <c>[SECTION]</c> it appeared in.</summary>
@@ -68,5 +71,62 @@ internal sealed record LmuSetupFile(string? VehicleClassSetting, IReadOnlyList<L
         }
 
         return new LmuSetupFile(vehicleClass, entries);
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with each step's line rewritten as the game writes a setting
+    /// (<c>CamberSetting=28//-1.2 deg</c>), found by its section and key as <see cref="Parse"/>
+    /// reads them; every other line, and each line's ending, stays as it was. Throws
+    /// <see cref="ArgumentException"/> for a step the text holds no line for, or a display that
+    /// would break the line.
+    /// </summary>
+    public static string Apply(string text, IReadOnlyList<GameSetupStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(steps);
+
+        Dictionary<(string Section, string Key), GameSetupStep> pending = new();
+        foreach (GameSetupStep step in steps)
+        {
+            if (step.Step < 0 || step.Display.Length == 0 || step.Display.IndexOfAny(['\r', '\n']) >= 0)
+            {
+                throw new ArgumentException($"{step.Key} cannot be set to '{step.Display}'.", nameof(steps));
+            }
+
+            pending[(step.Section.ToUpperInvariant(), step.Key.ToUpperInvariant())] = step;
+        }
+
+        string[] lines = text.Split('\n');
+        string section = "";
+        for (int index = 0; index < lines.Length && pending.Count > 0; index++)
+        {
+            string line = lines[index].Trim();
+            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (line[0] == '[' && line[^1] == ']')
+            {
+                section = line[1..^1].Trim();
+                continue;
+            }
+
+            int separator = lines[index].IndexOf('=', StringComparison.Ordinal);
+            if (separator <= 0 || !pending.Remove((section.ToUpperInvariant(), lines[index][..separator].Trim().ToUpperInvariant()), out GameSetupStep? found))
+            {
+                continue;
+            }
+
+            string ending = lines[index].EndsWith('\r') ? "\r" : "";
+            lines[index] = $"{lines[index][..(separator + 1)]}{found.Step.ToString(CultureInfo.InvariantCulture)}//{found.Display}{ending}";
+        }
+
+        if (pending.Values.FirstOrDefault() is { } missing)
+        {
+            throw new ArgumentException($"The setup holds no {missing.Key} in [{missing.Section}].", nameof(steps));
+        }
+
+        return string.Join('\n', lines);
     }
 }

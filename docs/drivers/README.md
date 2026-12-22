@@ -4,15 +4,29 @@ What Sprint does, page by page. To install it, see the [README](../../README.md#
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/overview-dark.png" />
-  <img src="../../assets/screenshots/overview-light.png" alt="The Overview page: the next plan, the game and devices, and recent sessions" />
+  <img src="../../assets/screenshots/overview-light.png" alt="The Overview page: what each tool holds now, your figures for the last 30 days and charts of your driving" />
 </picture>
+
+## See how you drive
+
+Overview is the first page. Its top row says what each tool holds now (the session running, the lap
+you drive against, the next plan) and opens it. Under it, for the time you pick: your time on track,
+laps, personal bests and clean laps, how your weeks went, your best lap at the track you drive most
+against your fastest friend, where you drive and your bests against your friends'. Each figure and
+chart has ⋯ to change or remove it; Edit page adds or moves them, and Reset to Sprint's layout
+brings back the default.
 
 ## Plan the race
 
-The session planner plans a daily race, the weekly race or a special event: pick the car and track,
+Plans is where you plan a daily race, the weekly race or a special event: pick the car and track,
 and it picks qualifying and race targets from your recorded laps, works out the fuel for every stint
 within the race's tank and virtual energy limits, and puts the targets on your wheel from the next
-lap, the fuel to spare at the end of your stint among them. The fuel calculator does the sums without making a plan.
+lap, the fuel to spare at the end of your stint among them. You never start a plan: when you drive
+its car at its track, it follows the game through practice, qualifying and the race, and finishes
+when the race does. If it picked the wrong plan, Not this one puts it back until you have driven
+somewhere else, and Follow this plan on the one you want picks it instead; after a plan ends, the
+next one at the same car and track waits for Follow this plan too. Finish ends a plan yourself. Change its length, rules or targets right on the plan's page. The fuel
+calculator (Tools menu) does the sums without making a plan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/session-plan-dark.png" />
@@ -21,17 +35,24 @@ lap, the fuel to spare at the end of your stint among them. The fuel calculator 
 
 ## Compare your laps
 
-Analysis opens a lap with its line on the track and every channel the car recorded. Compare it with
-any other lap, your own, imported or one a friend sent as a lap file, and see where it gains and
-loses, corner by corner. A wheel button set to Mark this spot leaves a note on the lap where you
-pressed it, to read and rewrite here afterwards.
+Sessions lists each car's sessions by track. A plan's practice, qualifying and race open together
+as one weekend; its page puts every lap on one pace chart, a card per session under it. Click a dot
+to open that lap, or Shift+click it to add it to the laps you compare. The session you are driving
+is at the top and fills as you go.
 
-Arrange the charts your way: drag a channel from the list onto a chart to draw it there (two units
-to a chart at most), between charts for a new one, or onto a chart's foot to group them under a
-name. Sprint keeps the arrangement for every lap. Drag across a stretch of the charts to zoom into
-it; a double-click shows the whole lap again.
+A lap opens with its line on the track and every channel the car recorded, against your best here.
+Up to four more laps join it with + Lap (Ctrl+L): your own, imported or one a friend sent as a lap
+file. Every chart draws them all, and Where the time goes says which corners it gains and loses.
+[ and ] step to the lap before or after. A wheel button set to Mark this spot leaves a note on the
+lap where you pressed it, to read and rewrite here afterwards.
 
-In practice, compare runs rather than laps. A session shows each drive out of the garage with its
+The lap has pages, Summary, Driving, Tyres, Brakes and Energy (1 to 9 switch them; + adds your own).
+Edit page arranges one: drag a channel from the list onto a chart to draw it there (two units to a
+chart at most), between charts for a new one, or onto a chart's foot to group them under a name.
+Reset page brings back Sprint's. Sprint keeps your pages for every lap. Drag across a stretch of the
+charts to zoom into it; a double-click shows the whole lap again.
+
+In practice, compare runs rather than laps. A session's card shows each drive out of the garage with its
 pace, how evenly you drove it, how much it dropped off and what it used, over the laps that count
 (no out-laps, in-laps or spins). Compare runs puts runs side by side, from any of your sessions with
 the car there, with what changed between their setups.
@@ -47,12 +68,9 @@ pick the right one to correct it.
   <img src="../../assets/screenshots/analysis-light.png" alt="A race lap compared with the fastest qualifying lap: time gained, speed, pedals and the line on the track" />
 </picture>
 
-On track picks a lap to chase and draws it over the game while you drive.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/on-track-dark.png" />
-  <img src="../../assets/screenshots/on-track-light.png" alt="On track: your laps here and the one being chased" />
-</picture>
+To train against a lap, yours or a friend's, open it and pick Session › Drive against this lap.
+Tools › HUD while driving then draws it over the game while you drive; Arrange HUD places its
+windows on your monitor.
 
 ## Your dash, on your wheel
 
@@ -94,6 +112,9 @@ the engineer sees when you've read it.
 
 ## Setups
 
-Setups keeps the game's setups by car and track, with the setup each run drove on. Export… on a
-setup saves the version you are looking at as a setup file wherever you pick, except the game's
-own folder: copy it in yourself to load it.
+Setups shows the game's setups by car, Race then Quali, a row per track with its variants (Dry or
+Wet, Esport or Safe). It stays in step with the game's setup folder: change a value on a setup's
+page and "Save to the game" writes it there, ready to load in the garage, and every save keeps a
+version you can look back at. Drop `.svm` files or a setup shop's zip on the page to add them; + after
+a track's variants copies a setup as another variant. Delete puts the file in the recycle bin, with
+Undo at the foot of the page. Export… saves a setup as a file wherever you pick.

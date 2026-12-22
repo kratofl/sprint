@@ -50,38 +50,30 @@ the Go/Wails app before it are retired; do not reintroduce either.
 - Enums cross the wire as names. A new host enum member needs the matching union member in `bridge.ts`.
 - All assets and fonts ship locally; the app works offline.
 
-## One renderer, two looks
+## One look on every OS
 
-On Windows and Linux the desktop wears the Sprint brand look, the web app's system, so the desktop
-and the web read as one product; on a Mac it wears the native macOS look. Both share one shell
-layout (full-height sidebar, a toolbar that names the page and carries its actions), so only shapes
-and materials differ. The brand look used to be Windows Fluent; it was dropped because it made Sprint
-look like a Windows utility rather than the product. The main process decides (`windowLook` in
-[`electron/windowChrome.ts`](../../app/desktop/electron/windowChrome.ts)) and passes
-`?platform=mac|windows`; the renderer reads it once and sets `<html data-platform>`. One bundle
-serves both.
+The desktop wears the Sprint brand look, the web app's system, on Windows, Linux and macOS alike,
+so the desktop and the web read as one product. Windows and Linux used to wear Windows Fluent, and
+macOS its own native look with SF, vibrancy and the menus in the menu bar; both were dropped,
+because they made Sprint look like an OS utility rather than the product, and two looks doubled
+every shell and primitive change. The main process passes `?platform=mac|windows`; the renderer
+reads it once and sets `<html data-platform>`, and it changes only two things: ⌘ in place of Ctrl
+in the keys (`shell/shortcuts.ts`; ⌘H stays the system's Hide), and on a Mac a left inset in each
+window's title bar for the traffic lights (the end of `styles.css`).
 
-- `@sprint/tokens/macos.css` is an overlay on `desktop.css` under the same names, so `styles.css`
-  reads Mac values without knowing about them. `desktop.css` copies its neutrals from `web.css`
-  under the desktop's names; a brand change lands in both. `macTokens.test.ts` fails when a token lands in only one
-  file.
-- Mac shapes live in `app/desktop/src/styles.mac.css`, every rule under
-  `:where([data-platform="mac"])`. `:where()` adds no specificity, so each rule wins only by loading
-  after `styles.css`, and view CSS (loaded later still) keeps winning on both platforms. That scoping
-  is also the Windows guarantee: without `data-platform="mac"`, Windows renders exactly
-  `styles.css`. Raising the specificity of a Mac rule breaks view overrides on Mac only. The Mac
-  look is `styles.css` plus these overrides, so a change to a shared rule moves the Mac too unless
-  `styles.mac.css` already sets that property; screenshot both looks.
 - The main process cannot read CSS, so `windowChrome.ts` repeats the colours it paints natively:
-  `--window`/`--label` for the Windows caption buttons, the opaque `--sidebar` for macOS with Reduce
-  Transparency on. Change a token there too.
-- The traffic lights are positioned in `main.ts` (`TRAFFIC_LIGHT_POSITION`) against renderer
-  geometry: 14px buttons centred on the 52px toolbar band (y = 19), ending at x = 76 inside the 80px
-  the sidebar band reserves (and the toolbar pads for while the sidebar is hidden). Change one side,
-  change the other.
-- macOS keeps a standard app menu ([`electron/appMenu.ts`](../../app/desktop/electron/appMenu.ts)):
-  Quit, Hide and copy/paste in text fields route through it. The app's own shortcuts (⌘K, ⌘1…8, ⌘[)
-  stay in the renderer (`shell/shortcuts.ts`) and must not become menu accelerators.
+  `--window`, `--label` and the surface under the Windows caption buttons (`--window` for the main
+  window's strip and the designer's title bar, `--toolbar` for the other windows). Change a token there too. `main.ts` sizes each
+  window's caption buttons, or places its traffic lights, to its title bar (`TitleBand`: the
+  strip's 32px for the main window, 48px toolbars, the pit wall's 32px).
+- The traffic lights are placed in `main.ts` (`trafficLightPosition`) against renderer geometry:
+  14px buttons centred on the title bar, from x = 16 to 76. The Mac insets at the end of
+  `styles.css` clear them: the strip's brand cell (84px, the mark hidden), the designer's 80px rail, the debug and pit wall bars. Change one side, change the other.
+- The menus come from one command registry in the renderer (`shell/commands.ts`, arranged by
+  `shell/menus.ts`), drawn by the strip on every OS; the palette and the shell's keys (App.tsx's one
+  keydown handler) run the same commands. macOS's own menu bar keeps only the standard roles
+  ([`electron/appMenu.ts`](../../app/desktop/electron/appMenu.ts)), for Quit, Hide, Close Window and
+  the text-editing keys, and claims none of the app's keys.
 - Page actions reach the toolbar through one seam: `TitleBar` hands up a slot and a function
   that measures the toolbar's room on the spot, `App` provides both as `ToolbarActionsContext`, and
   `PageHeader` portals its CommandBar into the slot

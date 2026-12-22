@@ -1,30 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, Cpu, LayoutGrid, List, Plus } from 'lucide-react'
+import { Cpu, Plus } from 'lucide-react'
 import { dashAlertDefaults, type DashAlertSettings } from '@sprint/dashboard'
 import type { ButtonState, DashMode, MultiDial, SprintCommand, SprintState } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
-import { CommandDivider, PageHeader } from '../shell/PageHeader'
-import { SkeletonBar, SkeletonPage, SkeletonTools, skeletonWidth } from '../shell/Skeleton'
-import { ListTools } from '../shell/ListTools'
-import { usePageUp } from '../shell/pageUp'
-import {
-  buildDevicesViewMode,
-  deviceHasScreen,
-  deviceImageKey,
-  deviceKind,
-  deviceSummary,
-  findScreen,
-  formatFramesPerSecond,
-  foundEntries,
-  matchesDevicesFilter,
-  parseCatalog,
-  parseDashOptions,
-  parseDevices,
-  parseDevicesViewMode,
-  parseScreens,
-  toRecordArray,
-} from './DevicesDomain'
-import type { CatalogEntry, DashOption, Device, DeviceKind, DevicesFilter, DevicesViewMode, ScreenOutput } from './DevicesDomain'
+import { Explorer, ExplorerGroup, ExplorerRow, ExplorerSearch } from '../shell/Explorer'
+import { PageHeader } from '../shell/PageHeader'
+import { stepKey, useFolds, usePageList } from '../shell/pageList'
+import { SkeletonBar, SkeletonBox, SkeletonPage } from '../shell/Skeleton'
+import { deviceGroups, deviceHasScreen, deviceImageKey, deviceSummary, findScreen, foundEntries, parseCatalog, parseDashOptions, parseDevices, parseScreens, toRecordArray } from './DevicesDomain'
+import type { CatalogEntry, DashOption, Device, ScreenOutput } from './DevicesDomain'
 import { DeviceDetail } from './DeviceDetail'
 import { DeviceImage } from './DeviceImage'
 import { DeviceStatusLabel } from './DevicesStatus'
@@ -38,7 +22,6 @@ type LoadedState = {
   found: CatalogEntry[]
   dashOptions: DashOption[]
   screens: ScreenOutput[]
-  viewMode: DevicesViewMode
   dials: MultiDial[]
   /** The driver's own dash modes, which a dial position can switch on. */
   dashModes: DashMode[]
@@ -55,7 +38,6 @@ const toLoadedState = (sprint: SprintState): LoadedState => {
     found: foundEntries(sprint.foundDevices, catalog),
     dashOptions: parseDashOptions(sprint.dashLayouts),
     screens: parseScreens(sprint.screens),
-    viewMode: parseDevicesViewMode(sprint.settings),
     dials: sprint.multiDials,
     dashModes: sprint.dashModes,
     buttons: sprint.buttons,
@@ -63,16 +45,10 @@ const toLoadedState = (sprint: SprintState): LoadedState => {
   }
 }
 
-const KIND_GROUPS: ReadonlyArray<{ kind: DeviceKind; title: string }> = [
-  { kind: 'wheel', title: 'Wheels' },
-  { kind: 'screen', title: 'Screens' },
-]
-
 /**
- * Devices: an overview of every wheel and screen as tiles or a list — pictures and status
- * only, nothing to edit — filtered by kind or state. Opening one shows its page
- * (DeviceDetail.tsx), one level down, its path in the toolbar ("Devices › Wheel"). The path's
- * "Devices" and Alt+Left return here.
+ * Devices: no overview. The sidebar lists the devices themselves, Wheels then Screens, each with
+ * its picture and status, under a search and + (Add device); the page is the picked device's own
+ * (DeviceDetail.tsx). It opens on the first device; with none, an empty state offers Add device.
  */
 export function DevicesView({
   runtime,
@@ -84,25 +60,38 @@ export function DevicesView({
   /** A device to open on mount (Home's device row), applied once — see the effect below. */
   focusDeviceId?: string
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const [showCatalog, setShowCatalog] = useState(false)
-  const [filter, setFilter] = useState<DevicesFilter>('all')
-  // The saved layout arrives with the next state poll; this shows a click at once meanwhile.
-  const [pendingViewMode, setPendingViewMode] = useState<DevicesViewMode | null>(null)
+  const folds = useFolds()
   const state = runtime.kind === 'ready' ? toLoadedState(runtime.sprint) : null
-  const selected = state?.devices.find((device) => device.id === selectedId) ?? null
 
-  usePageUp(selected ? 'All devices' : null, () => setSelectedId(null))
+  // The sidebar as shown: the search's groups, folded groups without their rows. The picked
+  // device is the one picked, else the first in the sidebar's order, whatever the search shows.
+  const groups = state ? deviceGroups(state.devices, query) : []
+  const ordered = state ? deviceGroups(state.devices, '').flatMap((group) => group.devices) : []
+  const shown = ordered.find((device) => device.id === pickedId) ?? ordered[0] ?? null
+  const shownIds = groups.filter((group) => !folds.folded.has(group.kind)).flatMap((group) => group.devices.map((device) => device.id))
+  const shownGroup = groups.find((group) => group.devices.some((device) => device.id === shown?.id))
+  usePageList(
+    {
+      move: shownIds.length > 0 ? (step) => setPickedId(stepKey(shownIds, shown?.id ?? null, step)) : null,
+      // The picked device's page is already open beside the sidebar.
+      open: null,
+      fold: shownGroup ? () => folds.toggle(shownGroup.kind) : null,
+    },
+    '.devices-side-row.selected',
+  )
 
   // `focusDeviceId` only ever names a live device for one render (the shell clears it right
-  // after handing it off — see App.tsx), so this opens the device page once; a request for a
-  // device that no longer exists is ignored.
+  // after handing it off — see App.tsx), so this picks the device once; a request for a device
+  // that no longer exists is ignored.
   useEffect(() => {
-    if (focusDeviceId && state?.devices.some((device) => device.id === focusDeviceId)) setSelectedId(focusDeviceId)
+    if (focusDeviceId && state?.devices.some((device) => device.id === focusDeviceId)) setPickedId(focusDeviceId)
   }, [focusDeviceId, state])
 
   // Set right before a successful add; the effect below watches for a device id it does not
-  // recognize and opens it once the poll loop delivers the updated list (the command response
+  // recognize and picks it once the poll loop delivers the updated list (the command response
   // carries no id of its own — see DevicesDomain.ts's `buildAddCustomDevice` comment).
   const pendingAddIds = useRef<Set<string> | null>(null)
 
@@ -112,60 +101,24 @@ export function DevicesView({
     const added = state.devices.find((device) => !pending.has(device.id))
     if (added) {
       pendingAddIds.current = null
-      setSelectedId(added.id)
+      setPickedId(added.id)
     }
   }, [runtime, state])
 
   if (state === null) {
     return (
-      <SkeletonPage className="devices">
+      <SkeletonPage className="device-detail">
+        <Explorer label="Devices">{null}</Explorer>
         <PageHeader title="Devices" />
-        <SkeletonTools search={false} segmented />
-        <section className="devices-group">
-          <div className="devices-group-title">
-            <SkeletonBar width="64px" size="title" />
+        <header className="device-head">
+          <SkeletonBox width="200px" height="120px" />
+          <div className="device-head-text skeleton-stack">
+            <SkeletonBar width="240px" size="title" />
+            <SkeletonBar width="160px" />
           </div>
-          <div className="devices-grid">
-            {[0, 1].map((index) => (
-              <div key={index} className="card devices-tile">
-                <span className="devices-tile-image" />
-                <span className="devices-tile-text">
-                  <span className="skeleton-stack">
-                    <SkeletonBar width={skeletonWidth(index)} size="title" />
-                    <SkeletonBar width={skeletonWidth(index + 3, 0.7)} />
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        </header>
       </SkeletonPage>
     )
-  }
-
-  if (selected) {
-    return (
-      <DeviceDetail
-        key={selected.id}
-        device={selected}
-        image={deviceImageKey(selected, state.catalog)}
-        dashOptions={state.dashOptions}
-        screen={findScreen(state.screens, selected.id)}
-        dial={state.dials.find((dial) => dial.deviceId === selected.id) ?? null}
-        dashModes={state.dashModes}
-        dialPopup={state.dialPopup}
-        buttons={state.buttons.functions[selected.id] ?? []}
-        listening={state.buttons.listening?.deviceId === selected.id ? state.buttons.listening.command : null}
-        send={send}
-        onBack={() => setSelectedId(null)}
-      />
-    )
-  }
-
-  const viewMode = pendingViewMode ?? state.viewMode
-  const chooseViewMode = (mode: DevicesViewMode) => {
-    setPendingViewMode(mode)
-    void send(buildDevicesViewMode(mode)).catch(() => setPendingViewMode(null))
   }
 
   const addDevice = async (command: SprintCommand) => {
@@ -175,72 +128,72 @@ export function DevicesView({
     setShowCatalog(false)
   }
 
-  const visible = state.devices.filter((device) => matchesDevicesFilter(filter, device, findScreen(state.screens, device.id)))
-  const groups = KIND_GROUPS.map((group) => ({ ...group, devices: visible.filter((device) => deviceKind(device) === group.kind) })).filter(
-    (group) => group.devices.length > 0,
-  )
+  const openCatalog = () => setShowCatalog(true)
 
   return (
-    <div className="devices">
-      <PageHeader title="Devices">
-        <button type="button" className="button primary" onClick={() => setShowCatalog(true)}>
-          <Plus /> Add device
-        </button>
-        {state.devices.length > 0 && (
-          <>
-            <CommandDivider />
-            <div className="segmented devices-layout" role="radiogroup" aria-label="Layout">
-              <button type="button" role="radio" className="segmented-item" aria-checked={viewMode === 'gallery'} aria-label="Tiles" title="Tiles" onClick={() => chooseViewMode('gallery')}>
-                <LayoutGrid size={14} />
-              </button>
-              <button type="button" role="radio" className="segmented-item" aria-checked={viewMode === 'list'} aria-label="List" title="List" onClick={() => chooseViewMode('list')}>
-                <List size={14} />
-              </button>
-            </div>
-          </>
-        )}
-      </PageHeader>
+    <>
+      <Explorer
+        label="Devices"
+        actions={
+          <button type="button" className="icon-button" aria-label="Add device" title="Add device" onClick={openCatalog}>
+            <Plus size={16} />
+          </button>
+        }
+      >
+        {state.devices.length > 0 && <ExplorerSearch placeholder="Search devices" value={query} onChange={setQuery} />}
+        {groups.map((group) => (
+          <ExplorerGroup
+            key={group.kind}
+            title={group.title}
+            meta={group.devices.length}
+            fold={{ folded: folds.folded.has(group.kind), onToggle: () => folds.toggle(group.kind) }}
+          >
+            {group.devices.map((device) => {
+              const screen = findScreen(state.screens, device.id)
+              return (
+                <ExplorerRow
+                  key={device.id}
+                  className="devices-side-row"
+                  lead={<DeviceImage image={deviceImageKey(device, state.catalog)} dim={isDimmed(device, screen)} className="devices-side-image" />}
+                  title={device.name}
+                  detail={<DeviceStatus device={device} screen={screen} />}
+                  selected={device.id === shown?.id}
+                  onClick={() => setPickedId(device.id)}
+                />
+              )
+            })}
+          </ExplorerGroup>
+        ))}
+        {query !== '' && groups.length === 0 && <p className="explorer-none">No devices match.</p>}
+      </Explorer>
 
-      {state.devices.length === 0 ? (
-        <div className="card">
+      {shown ? (
+        <DeviceDetail
+          key={shown.id}
+          device={shown}
+          image={deviceImageKey(shown, state.catalog)}
+          dashOptions={state.dashOptions}
+          screen={findScreen(state.screens, shown.id)}
+          dial={state.dials.find((dial) => dial.deviceId === shown.id) ?? null}
+          dashModes={state.dashModes}
+          dialPopup={state.dialPopup}
+          buttons={state.buttons.functions[shown.id] ?? []}
+          listening={state.buttons.listening?.deviceId === shown.id ? state.buttons.listening.command : null}
+          send={send}
+          onBack={() => setPickedId(null)}
+        />
+      ) : (
+        <div className="devices">
+          <PageHeader title="Devices" />
           <div className="empty-state">
             <Cpu size={28} strokeWidth={1.5} />
             <h2>No devices yet</h2>
             <p>Add your wheel or screen to put a dash on it.</p>
+            <button type="button" className="button primary" onClick={openCatalog}>
+              <Plus /> Add device
+            </button>
           </div>
         </div>
-      ) : (
-        <>
-          <ListTools
-            chips={<DevicesFilterBar devices={state.devices} screens={state.screens} filter={filter} onFilter={setFilter} />}
-            count={filter === 'all' ? plural(state.devices.length, 'device', 'devices') : `${visible.length} of ${plural(state.devices.length, 'device', 'devices')}`}
-          />
-          {groups.length === 0 && <p className="muted devices-none">No devices match this filter.</p>}
-          {groups.map((group) => (
-            <section key={group.kind} className="devices-group" aria-label={group.title}>
-              {groups.length > 1 && (
-                <h2 className="devices-group-title">
-                  {group.title} <span className="muted tabular">{group.devices.length}</span>
-                </h2>
-              )}
-              {viewMode === 'gallery' ? (
-                <div className="devices-grid">
-                  {group.devices.map((device) => (
-                    <DeviceTile
-                      key={device.id}
-                      device={device}
-                      screen={findScreen(state.screens, device.id)}
-                      catalog={state.catalog}
-                      onOpen={() => setSelectedId(device.id)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <DeviceRows devices={group.devices} screens={state.screens} catalog={state.catalog} onOpen={setSelectedId} />
-              )}
-            </section>
-          ))}
-        </>
       )}
 
       {showCatalog && (
@@ -256,128 +209,16 @@ export function DevicesView({
           onAddCustom={addDevice}
         />
       )}
-    </div>
+    </>
   )
 }
-
-const FILTERS: ReadonlyArray<{ id: DevicesFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'wheel', label: 'Wheels' },
-  { id: 'screen', label: 'Screens' },
-  { id: 'connected', label: 'Connected' },
-  { id: 'attention', label: 'Needs attention' },
-]
-
-/**
- * The list's "Show" control in its tool row (ListTools): one filter at a time, each with its count. A filter that would show nothing is left out
- * (unless it is the current one), and so are Wheels / Screens while every device is one kind.
- */
-function DevicesFilterBar({
-  devices,
-  screens,
-  filter,
-  onFilter,
-}: {
-  devices: Device[]
-  screens: ScreenOutput[]
-  filter: DevicesFilter
-  onFilter: (filter: DevicesFilter) => void
-}) {
-  if (devices.length < 2) return null
-  const mixedKinds = new Set(devices.map(deviceKind)).size > 1
-  const options = FILTERS.map((option) => ({
-    ...option,
-    count: devices.filter((device) => matchesDevicesFilter(option.id, device, findScreen(screens, device.id))).length,
-  })).filter(
-    (option) =>
-      option.id === 'all' || option.id === filter || (option.count > 0 && (mixedKinds || (option.id !== 'wheel' && option.id !== 'screen'))),
-  )
-
-  return (
-    <div className="segmented" role="radiogroup" aria-label="Show">
-      {options.map((option) => (
-        <button key={option.id} type="button" role="radio" className="segmented-item" aria-checked={filter === option.id} onClick={() => onFilter(option.id)}>
-          {option.label} <span className="devices-filter-count tabular">{option.count}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** Dimmed when it should be showing something and is not: turned off, or a screen that is not connected. */
 const isDimmed = (device: Device, screen: ScreenOutput | undefined): boolean =>
   device.disabled || (deviceHasScreen(device) && screen?.hardware?.status.isConnected !== true)
 
+/** The line under a device's name: its status, or for one with buttons only, Off or what it is. */
 function DeviceStatus({ device, screen }: { device: Device; screen: ScreenOutput | undefined }) {
   if (deviceHasScreen(device)) return <DeviceStatusLabel device={device} screen={screen} />
-  return device.disabled ? <span className="muted">Off</span> : null
-}
-
-/** The quiet line under a name: the hardware, plus the frame rate while it is running. */
-function DeviceLine({ device, screen }: { device: Device; screen: ScreenOutput | undefined }) {
-  const performance = screen?.hardware?.performance
-  const running = !device.disabled && screen?.hardware?.status.isConnected === true && performance?.hasSamples === true
-  return (
-    <span className="muted devices-line">
-      {deviceSummary(device)}
-      {running && performance && <span className="tabular"> · {formatFramesPerSecond(performance)}</span>}
-    </span>
-  )
-}
-
-function DeviceTile({ device, screen, catalog, onOpen }: { device: Device; screen: ScreenOutput | undefined; catalog: CatalogEntry[]; onOpen: () => void }) {
-  return (
-    <button type="button" className="card devices-tile" onClick={onOpen}>
-      <DeviceImage image={deviceImageKey(device, catalog)} dim={isDimmed(device, screen)} className="devices-tile-image" />
-      <span className="devices-tile-text">
-        <span className="devices-tile-head">
-          <span className="devices-name">{device.name}</span>
-          <DeviceStatus device={device} screen={screen} />
-        </span>
-        <DeviceLine device={device} screen={screen} />
-      </span>
-    </button>
-  )
-}
-
-function DeviceRows({
-  devices,
-  screens,
-  catalog,
-  onOpen,
-}: {
-  devices: Device[]
-  screens: ScreenOutput[]
-  catalog: CatalogEntry[]
-  onOpen: (id: string) => void
-}) {
-  return (
-    <div className="card list-card">
-      <div className="list-header devices-columns" aria-hidden="true">
-        <span />
-        <span>Device</span>
-        <span>Screen</span>
-        <span>Status</span>
-        <span />
-      </div>
-      <ul className="list-rows">
-        {devices.map((device) => {
-          const screen = findScreen(screens, device.id)
-          return (
-            <li key={device.id}>
-              <button type="button" className="list-row devices-columns devices-row" onClick={() => onOpen(device.id)}>
-                <DeviceImage image={deviceImageKey(device, catalog)} dim={isDimmed(device, screen)} className="devices-thumb" />
-                <span className="devices-name">{device.name}</span>
-                <DeviceLine device={device} screen={screen} />
-                <DeviceStatus device={device} screen={screen} />
-                <ChevronRight size={14} className="devices-chevron" aria-hidden="true" />
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
+  return <span className="muted">{device.disabled ? 'Off' : deviceSummary(device)}</span>
 }

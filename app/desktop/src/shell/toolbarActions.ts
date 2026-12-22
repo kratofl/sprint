@@ -56,8 +56,8 @@ const VIEW_TITLE = 'data-view-title'
 
 /**
  * In the toolbar items a `.button.subtle` with a leading icon shows only the icon (styles.css), so
- * the shell gives it a tooltip naming its label; a title the view set itself (a disabled reason)
- * follows the label. Views never set these. React still owns `title`: whatever differs from what
+ * the shell gives it a tooltip naming its label (a `.tool` one keeps its label and needs none); a
+ * title the view set itself (a disabled reason) follows the label. Views never set these. React still owns `title`: whatever differs from what
  * this last wrote came from the view, and is kept.
  */
 export function useIconButtonTitles(bar: HTMLElement | null, active: boolean): void {
@@ -65,7 +65,7 @@ export function useIconButtonTitles(bar: HTMLElement | null, active: boolean): v
     if (!active || !bar) return
     const sync = () => {
       for (const button of bar.querySelectorAll<HTMLElement>('.button.subtle')) {
-        if (!button.matches(':has(> svg:first-child)')) continue
+        if (!button.matches(':has(> svg:first-child):not(.tool)')) continue
         const current = button.getAttribute('title')
         const written = button.getAttribute(SHELL_TITLE)
         const viewTitle = current !== null && current === written ? button.getAttribute(VIEW_TITLE) : current

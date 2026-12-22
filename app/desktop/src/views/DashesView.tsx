@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronRight, Download, LayoutDashboard, LayoutGrid, List, MoreHorizontal, Plus, Settings, X } from 'lucide-react'
+import { ChevronDown, Download, LayoutDashboard, LayoutGrid, MoreHorizontal, Plus, Settings2, X } from 'lucide-react'
 import type { DashAlertSettings, DashLayout } from '@sprint/dashboard'
 import { bridge, type ButtonState, type DashCategoryLists, type DashRefitLosses, type SprintCommand, type SprintState } from '../bridge'
 import type { RuntimeState } from '../shell/runtime'
 import { ConfirmDialog } from '../shell/ContentDialog'
-import { CommandDivider, PageHeader } from '../shell/PageHeader'
-import { SkeletonBar, SkeletonPage, SkeletonTools, skeletonWidth } from '../shell/Skeleton'
-import { ListTools } from '../shell/ListTools'
-import { usePageUp } from '../shell/pageUp'
+import { Explorer, ExplorerGroup, ExplorerRow, ExplorerSearch } from '../shell/Explorer'
+import { PageCrumbs } from '../shell/PageCrumbs'
+import { PageHeader } from '../shell/PageHeader'
+import { DisplayButton } from '../shell/DisplayButton'
+import { FilterButton, FilterSentences, type FilterModel } from '../shell/FilterBar'
+import { applyFilters, displayChanged, toggleShown, type FilterSentence } from '../shell/listView'
+import { usePageTools } from '../shell/pageTools'
+import { PageListKeys, stepKey, useFolds, type PageList } from '../shell/pageList'
+import { GroupHead } from '../shell/GroupHead'
+import { PropertyGroup, PropertyPanel, PropertyRow } from '../shell/PropertyPanel'
+import { SkeletonBar, SkeletonBox, SkeletonPage, skeletonWidth } from '../shell/Skeleton'
 import {
   ALL_DASHES,
+  DASH_PROPERTIES,
+  SPRINT_DASHES_DISPLAY,
+  arrangeDashGroups,
   buildDashCategoryCreate,
   buildDashCategoryDelete,
   buildDashCategoryRename,
@@ -18,9 +28,13 @@ import {
   buildDashDelete,
   buildDashSetCategory,
   buildDashesViewMode,
+  dashCategoryRows,
+  dashFilterProperties,
+  dashLine,
   dashPageCount,
+  dashPageNames,
+  dashScreenSize,
   dashSummary,
-  dashesFilterOptions,
   formatPageCount,
   groupDashes,
   knownDashCategory,
@@ -31,18 +45,18 @@ import {
   resolveDashesFilter,
   sameDashesFilter,
   screenChoices,
+  searchDashGroups,
   visibleDashGroups,
 } from './DashesDomain'
-import { parseIncompatibleDashes, type DashGroup, type IncompatibleDash, type DashesFilter, type DashesViewMode } from './DashesDomain'
+import { parseIncompatibleDashes, type DashProperty, type DashesDisplay, type IncompatibleDash, type DashesFilter, type DashesViewMode } from './DashesDomain'
 import { deviceScreenSizes, parseDevices, type Device } from './DevicesDomain'
-import { CategoryMenu, DashMenu } from './DashesMenus'
+import { CATEGORY_PICKER_WIDTH, CategoryMenu, CategoryPicker, DashMenu } from './DashesMenus'
 import type { MenuAnchor } from '../shell/Menu'
 import { CategoryNameDialog, DuplicateDashDialog, NewDashDialog } from './DashesDialogs'
 import type { NewDash } from './DashesDialogs'
 import { DashStill } from './DashStill'
 import { DashSettings } from './DashSettings'
 import { openDashDesigner } from './dashDesigner'
-import './DevicesView.css'
 import './DashesView.css'
 
 type LoadedState = {
@@ -53,7 +67,7 @@ type LoadedState = {
   /** Per dash, what each screen size would leave out of a copy (the Duplicate dialog's warning). */
   refitLosses: DashRefitLosses
   viewMode: DashesViewMode
-  /** For Dashes > Settings: the devices (Ack buttons, the preview's dash), the alerts and the button state. */
+  /** For Dash settings: the devices (Ack buttons, the preview's dash), the alerts and the button state. */
   devices: Device[]
   alerts: DashAlertSettings[]
   buttons: ButtonState
@@ -70,7 +84,10 @@ const toLoadedState = (sprint: SprintState): LoadedState => ({
   buttons: sprint.buttons,
 })
 
-/** The one dialog open over the overview, if any. */
+/** What the page shows: the dashes of the picked sidebar entry, or Dash settings at its foot. */
+type Showing = { kind: 'dashes'; filter: DashesFilter } | { kind: 'settings' }
+
+/** The one dialog open over the page, if any. */
 type Dialog =
   | { kind: 'newDash' }
   | { kind: 'duplicateDash'; dashId: string }
@@ -79,20 +96,25 @@ type Dialog =
   | { kind: 'deleteCategory'; name: string }
   | { kind: 'deleteDash'; dashId: string }
 
-type OpenMenu = { kind: 'dash'; dashId: string; anchor: MenuAnchor } | { kind: 'category'; name: string; anchor: MenuAnchor }
+type OpenMenu =
+  | { kind: 'dash'; dashId: string; anchor: MenuAnchor }
+  | { kind: 'category'; name: string; anchor: MenuAnchor }
+  | { kind: 'picker'; dashId: string; anchor: MenuAnchor }
 
-// The picture box of a tile, and of a list row's thumbnail; every screen shape fits inside.
-const TILE_STILL = { width: 264, height: 142 }
-const ROW_STILL = { width: 60, height: 36 }
+// The picture box of a tile, of a row's thumbnail and of the property panel; every screen shape fits inside.
+const TILE_STILL = { width: 220, height: 124 }
+const ROW_STILL = { width: 56, height: 32 }
+const PANEL_STILL = { width: 250, height: 150 }
 
 /**
- * Dashes: every dash as a still picture, in tiles or a list, grouped by category and filtered
- * by one. Nothing here says which device shows a dash — that lives on the Devices page. A click
- * or Enter opens the dash in the designer (`openDashDesigner`); its ⋯, a right-click or Shift+F10
- * opens its menu, and Delete asks to delete it. This view owns creating, duplicating, filing and
- * deleting dashes, and the user's own categories. The page shows the category
- * filter bar, and Dash settings (DashSettings.tsx, what every dash shares) in the toolbar; "Dashes"
- * in the toolbar's path and Alt+Left return from the settings.
+ * Dashes: the sidebar holds All dashes and the categories with their counts (your own marked
+ * "yours"), a search and + (New dash), and Dash settings (DashSettings.tsx, what every dash shares)
+ * at its foot. The page shows the picked entry's dashes as stills, narrowed by Filter (screen,
+ * category) and arranged by Display (tiles or rows, grouped by category or not, the order, what each
+ * says beside its name); the toolbar reads Filter, Display, Import…, New dash. A click picks one for the property panel (its still, screen, category, pages, Duplicate…
+ * and Open in the designer), Enter or a double-click opens it in the designer
+ * (`openDashDesigner`), a right-click or Shift+F10 opens its menu, and Delete asks to delete it.
+ * Nothing here says which device shows a dash — that lives on the Devices page.
  */
 export function DashesView({
   runtime = { kind: 'loading' },
@@ -107,17 +129,22 @@ export function DashesView({
   focusDashId?: string
   /** Opens the New dash dialog on mount (the command palette's "Create dash"), applied once like `focusDashId`. */
   openNewDash?: boolean
-  /** Opens Dashes > Settings on mount (the designer's "Alerts and Ack"), applied once like `focusDashId`. */
+  /** Shows Dash settings on mount (the designer's "Alerts and Ack"), applied once like `focusDashId`. */
   openSettings?: boolean
 } = {}) {
-  const [chosenFilter, setChosenFilter] = useState<DashesFilter>(ALL_DASHES)
+  const [showing, setShowing] = useState<Showing>(openSettings ? { kind: 'settings' } : { kind: 'dashes', filter: ALL_DASHES })
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [sentences, setSentences] = useState<FilterSentence[]>([])
+  // Display's choices but the layout, which Settings keeps (`viewMode`); they last while Sprint runs.
+  const [display, setDisplay] = useState<Omit<DashesDisplay, 'layout'>>(SPRINT_DASHES_DISPLAY)
   // The saved layout arrives with the next state poll; this shows a click at once meanwhile.
   const [pendingViewMode, setPendingViewMode] = useState<DashesViewMode | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
+  const folds = useFolds()
   // What the last action said: an edit the host refused, or a dash file saved, added or turned away.
   const [notice, setNotice] = useState<DashNoticeShown | null>(null)
-  const [showSettings, setShowSettings] = useState(openSettings)
   // What raised the open menu; focus returns there when it closes.
   const menuOrigin = useRef<HTMLElement | null>(null)
   // Set right before a create is sent; the effect below opens the dash whose id it does not
@@ -126,12 +153,16 @@ export function DashesView({
 
   const state = runtime.kind === 'ready' ? toLoadedState(runtime.sprint) : null
   const layouts = state?.layouts ?? null
+  const listed = showing.kind === 'dashes' && layouts !== null && layouts.length > 0
+  const tools = usePageTools({ filter: listed, display: listed })
 
   // `focusDashId` only ever names a live dash for one render (the shell clears it right
   // after handing it off — see App.tsx), so this opens the dash once; a request for a dash
   // that no longer exists is ignored.
   useEffect(() => {
-    if (focusDashId && layouts?.some((layout) => layout.id === focusDashId)) openDashDesigner(focusDashId)
+    if (!focusDashId || !layouts?.some((layout) => layout.id === focusDashId)) return
+    setPickedId(focusDashId)
+    openDashDesigner(focusDashId)
   }, [focusDashId, layouts])
 
   useEffect(() => {
@@ -139,10 +170,8 @@ export function DashesView({
   }, [openNewDash])
 
   useEffect(() => {
-    if (openSettings) setShowSettings(true)
+    if (openSettings) setShowing({ kind: 'settings' })
   }, [openSettings])
-
-  usePageUp(showSettings ? 'All dashes' : null, () => setShowSettings(false))
 
   useEffect(() => {
     const known = pendingCreateIds.current
@@ -150,61 +179,47 @@ export function DashesView({
     const created = layouts.find((layout) => !known.has(layout.id))
     if (created) {
       pendingCreateIds.current = null
+      setPickedId(created.id)
       openDashDesigner(created.id)
     }
   }, [layouts])
 
   if (state === null || layouts === null) {
     return (
-      <SkeletonPage className="devices dashes">
+      <SkeletonPage className="dashes">
+        <Explorer label="Dashes">{null}</Explorer>
         <PageHeader title="Dashes" />
-        <SkeletonTools search={false} segmented />
-        <section className="devices-group">
-          <div className="devices-group-title">
-            <SkeletonBar width="64px" size="title" />
-          </div>
-          <div className="devices-grid">
-            {[0, 1, 2].map((index) => (
-              <div key={index} className="card dashes-tile">
-                <span className="dashes-tile-picture" />
-                <span className="devices-tile-text">
-                  <span className="skeleton-stack">
-                    <SkeletonBar width={skeletonWidth(index)} size="title" />
-                    <SkeletonBar width={skeletonWidth(index + 3, 0.7)} />
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <div className="dashes-grid">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="card dashes-tile">
+              <SkeletonBox height="132px" />
+              <span className="dashes-tile-text skeleton-stack">
+                <SkeletonBar width={skeletonWidth(index)} />
+                <SkeletonBar width={skeletonWidth(index + 3, 0.7)} />
+              </span>
+            </div>
+          ))}
+        </div>
       </SkeletonPage>
     )
   }
 
   const { categories } = state
   const groups = groupDashes(layouts, categories)
-  const filter = resolveDashesFilter(chosenFilter, categories)
-  const filterOptions = dashesFilterOptions(groups, filter)
-
-  if (showSettings) {
-    return (
-      <DashSettings
-        layouts={layouts}
-        devices={state.devices}
-        alerts={state.alerts}
-        buttons={state.buttons}
-        send={send}
-        onBack={() => setShowSettings(false)}
-      />
-    )
-  }
-
-  const visible = visibleDashGroups(groups, filter)
-  const shownCount = visible.reduce((sum, group) => sum + group.dashes.length, 0)
-  // Headings name the groups under All; a custom category keeps its heading (and its ⋯) even alone.
-  const showHeading = (group: DashGroup): boolean => group.custom || (filter.kind === 'all' && groups.length > 1)
+  const filter = showing.kind === 'dashes' ? resolveDashesFilter(showing.filter, categories) : ALL_DASHES
+  const categoryRows = dashCategoryRows(groups, filter, categories)
   const viewMode = pendingViewMode ?? state.viewMode
+  const currentDisplay: DashesDisplay = { ...display, layout: viewMode }
+  const filterModel: FilterModel<DashLayout> = {
+    items: layouts,
+    properties: dashFilterProperties(categories),
+    sentences,
+    onChange: setSentences,
+  }
   const find = (dashId: string): DashLayout | null => layouts.find((layout) => layout.id === dashId) ?? null
+
+  const showDashes = (next: DashesFilter): void => setShowing({ kind: 'dashes', filter: next })
+  const isShowing = (row: DashesFilter): boolean => showing.kind === 'dashes' && sameDashesFilter(row, filter)
 
   const runAction = async (command: SprintCommand): Promise<void> => {
     setNotice(null)
@@ -252,144 +267,234 @@ export function DashesView({
     menuOrigin.current?.focus()
   }
 
-  // A pointer opens the menu where it is; a keyboard (Shift+F10, the Menu key) or the ⋯ under the control.
+  // A pointer opens the menu where it is; a keyboard (Shift+F10, the Menu key) or a picker under the control.
   const openMenuAt = (event: ReactMouseEvent<HTMLElement>, below: boolean): MenuAnchor => {
-    // A tile's menu returns focus to the tile's own button, not its (unfocusable) card.
-    menuOrigin.current = event.currentTarget.querySelector<HTMLElement>('.dashes-tile-open') ?? event.currentTarget
+    menuOrigin.current = event.currentTarget
     const box = event.currentTarget.getBoundingClientRect()
     if (below) return { x: box.left, y: box.bottom + 4 }
     return event.clientX > 0 || event.clientY > 0 ? { x: event.clientX, y: event.clientY } : { x: box.left + 16, y: box.top + 16 }
   }
 
-  const dashActions = (layout: DashLayout) => ({
+  const dashActions = (layout: DashLayout): Omit<DashItemProps, 'shown'> => ({
+    layout,
+    picked: false,
+    onPick: () => setPickedId(layout.id),
     onOpen: () => openDashDesigner(layout.id),
     onDelete: () => setDialog({ kind: 'deleteDash', dashId: layout.id }),
-    onMenu: (event: ReactMouseEvent<HTMLElement>, below: boolean) => {
+    onMenu: (event) => {
       event.preventDefault()
-      event.stopPropagation()
-      setMenu({ kind: 'dash', dashId: layout.id, anchor: openMenuAt(event, below) })
+      setPickedId(layout.id)
+      setMenu({ kind: 'dash', dashId: layout.id, anchor: openMenuAt(event, false) })
     },
   })
 
+  const categoryMenu = (name: string) => (event: ReactMouseEvent<HTMLElement>, below: boolean) => {
+    event.preventDefault()
+    setMenu({ kind: 'category', name, anchor: openMenuAt(event, below) })
+  }
+
   // Dash files a newer Sprint wrote, left alone on disk: each says which Sprint to update to.
   const incompatible = runtime.kind === 'ready' ? parseIncompatibleDashes(runtime.sprint) : []
-  const menuDash = menu?.kind === 'dash' ? find(menu.dashId) : null
+  const filtered = applyFilters(layouts, filterModel.properties, sentences)
+  const arranged = arrangeDashGroups(searchDashGroups(visibleDashGroups(groupDashes(filtered, categories), filter), query), display)
+  const visible = arranged.groups
+  const shownDashes = visible.flatMap((group) => group.dashes)
+  // The picked dash while it is on the page, else the first one there.
+  const picked = shownDashes.find((layout) => layout.id === pickedId) ?? shownDashes[0] ?? null
+  // The list keys walk the dashes as shown, tiles too, in reading order; T folds the picked dash's category.
+  const unfolded = visible.filter((group) => !(arranged.headed && folds.folded.has(group.title))).flatMap((group) => group.dashes)
+  const pickedGroup = picked && arranged.headed ? visible.find((group) => group.dashes.includes(picked)) : undefined
+  const listing = showing.kind === 'dashes' && unfolded.length > 0
+  const listKeys: PageList = {
+    move: listing
+      ? (step) =>
+          setPickedId(
+            stepKey(
+              unfolded.map((layout) => layout.id),
+              picked?.id ?? null,
+              step,
+            ),
+          )
+      : null,
+    open: listing && picked ? () => openDashDesigner(picked.id) : null,
+    fold: showing.kind === 'dashes' && pickedGroup ? () => folds.toggle(pickedGroup.title) : null,
+  }
+  const menuDash = menu?.kind === 'dash' || menu?.kind === 'picker' ? find(menu.dashId) : null
   const deletingDash = dialog?.kind === 'deleteDash' ? find(dialog.dashId) : null
   const filingDash = dialog?.kind === 'newCategory' ? find(dialog.dashId) : null
   const copyingDash = dialog?.kind === 'duplicateDash' ? find(dialog.dashId) : null
+  const title = filter.kind === 'all' ? 'All dashes' : filter.kind === 'category' ? filter.name : 'Other'
+  const notices = (
+    <>
+      {notice && <DashNotice notice={notice} onDismiss={() => setNotice(null)} />}
+      {incompatible.map((dash) => (
+        <IncompatibleNotice key={dash.id} dash={dash} />
+      ))}
+    </>
+  )
 
   return (
-    <div className="devices dashes">
-      <PageHeader title="Dashes">
-        <button type="button" className="button primary" onClick={() => setDialog({ kind: 'newDash' })}>
-          <Plus /> New dash
-        </button>
-        <button type="button" className="button subtle" title="Add a dash someone shared as a .sprintdash file" onClick={() => void importDash()}>
-          <Download /> Import…
-        </button>
-        {layouts.length > 0 && (
-          <>
-            <CommandDivider />
-            <div className="segmented devices-layout" role="radiogroup" aria-label="Layout">
-              <button type="button" role="radio" className="segmented-item" aria-checked={viewMode === 'gallery'} aria-label="Tiles" title="Tiles" onClick={() => chooseViewMode('gallery')}>
-                <LayoutGrid size={14} />
-              </button>
-              <button type="button" role="radio" className="segmented-item" aria-checked={viewMode === 'list'} aria-label="List" title="List" onClick={() => chooseViewMode('list')}>
-                <List size={14} />
-              </button>
-            </div>
-          </>
+    <>
+      <PageListKeys list={listKeys} picked=".dashes-tile.picked, .dashes-row.selected" />
+      <Explorer
+        label="Dashes"
+        actions={
+          <button type="button" className="icon-button" aria-label="New dash" title="New dash" onClick={() => setDialog({ kind: 'newDash' })}>
+            <Plus size={16} />
+          </button>
+        }
+      >
+        <ExplorerSearch
+          placeholder="Search dashes"
+          value={query}
+          onChange={(next) => {
+            setQuery(next)
+            if (showing.kind === 'settings') showDashes(ALL_DASHES)
+          }}
+        />
+        <ExplorerRow lead={<LayoutGrid aria-hidden="true" />} title="All dashes" meta={layouts.length} selected={isShowing(ALL_DASHES)} onClick={() => showDashes(ALL_DASHES)} />
+        {categoryRows.length > 0 && (
+          <ExplorerGroup title="Categories">
+            {categoryRows.map((row) => (
+              <ExplorerRow
+                key={row.filter.kind === 'category' ? `category:${row.filter.name}` : row.filter.kind}
+                lead={<span className="dashes-category-mark" aria-hidden="true" />}
+                title={
+                  <>
+                    {row.title}
+                    {row.custom && <span className="explorer-row-tag">yours</span>}
+                  </>
+                }
+                meta={row.count}
+                selected={isShowing(row.filter)}
+                onClick={() => showDashes(row.filter)}
+                onContextMenu={row.custom ? (event) => categoryMenu(row.title)(event, false) : undefined}
+              />
+            ))}
+          </ExplorerGroup>
         )}
-        <CommandDivider />
-        <button type="button" className="button subtle dashes-settings-open" onClick={() => setShowSettings(true)}>
-          <Settings /> Dash settings
-        </button>
-      </PageHeader>
-
-      {layouts.length === 0 ? (
-        <>
-          {notice && <DashNotice notice={notice} onDismiss={() => setNotice(null)} />}
-          {incompatible.map((dash) => <IncompatibleNotice key={dash.id} dash={dash} />)}
-          <div className="card">
-            <div className="empty-state">
-              <LayoutDashboard size={28} strokeWidth={1.5} />
-              <h2>No dashes yet</h2>
-              <p>Create a dash to design what your wheel screen shows.</p>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <ListTools
-            chips={
-              filterOptions && (
-                <div className="segmented" role="radiogroup" aria-label="Show">
-                  {filterOptions.map((option) => (
-                    <button
-                      key={option.filter.kind === 'category' ? `category:${option.filter.name}` : option.filter.kind}
-                      type="button"
-                      role="radio"
-                      className="segmented-item"
-                      aria-checked={sameDashesFilter(option.filter, filter)}
-                      onClick={() => setChosenFilter(option.filter)}
-                    >
-                      {option.label} <span className="devices-filter-count tabular">{option.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )
-            }
-            count={filter.kind === 'all' ? plural(layouts.length) : `${shownCount} of ${plural(layouts.length)}`}
+        <div className="explorer-foot">
+          <ExplorerRow
+            className="dashes-settings-open"
+            lead={<Settings2 aria-hidden="true" />}
+            title="Dash settings"
+            selected={showing.kind === 'settings'}
+            onClick={() => setShowing({ kind: 'settings' })}
           />
-          {notice && <DashNotice notice={notice} onDismiss={() => setNotice(null)} />}
-          {incompatible.map((dash) => <IncompatibleNotice key={dash.id} dash={dash} />)}
-          {visible.length === 0 && <p className="muted devices-none">No dashes in this category.</p>}
-          {visible.map((group) => (
-            <section key={group.title} className="devices-group" aria-label={group.title}>
-              {showHeading(group) && (
-                <div className="dashes-group-head">
-                  <h2 className="devices-group-title">
-                    {group.title} <span className="muted tabular">{group.dashes.length}</span>
-                    {group.custom && <span className="dashes-group-tag">Your category</span>}
-                  </h2>
-                  {group.custom && (
-                    <button
-                      type="button"
-                      className="icon-button dashes-group-more"
-                      aria-label={`${group.title} actions`}
-                      title="Rename or delete"
-                      onClick={(event) => setMenu({ kind: 'category', name: group.title, anchor: openMenuAt(event, true) })}
-                    >
-                      <MoreHorizontal size={16} />
-                    </button>
-                  )}
-                </div>
+        </div>
+      </Explorer>
+
+      {showing.kind === 'settings' ? (
+        <DashSettings layouts={layouts} devices={state.devices} alerts={state.alerts} buttons={state.buttons} send={send} />
+      ) : (
+        <div className="dashes">
+          <PageHeader title="Dashes">
+            {layouts.length > 0 && (
+              <>
+                <FilterButton open={tools.open === 'filter'} onOpenChange={(open) => tools.setOpen(open ? 'filter' : null)} model={filterModel} />
+                <DisplayButton
+                  open={tools.open === 'display'}
+                  onOpenChange={(open) => tools.setOpen(open ? 'display' : null)}
+                  rows={[
+                    { label: 'Layout', value: viewMode, options: DASH_LAYOUTS, onChange: (id) => chooseViewMode(id === 'list' ? 'list' : 'gallery') },
+                    { label: 'Grouping', value: display.group, options: DASH_GROUPINGS, onChange: (id) => setDisplay({ ...display, group: id === 'none' ? 'none' : 'category' }) },
+                    { label: 'Ordering', value: display.order, options: DASH_ORDERS, onChange: (id) => setDisplay({ ...display, order: id === 'screen' ? 'screen' : 'name' }) },
+                  ]}
+                  properties={{
+                    items: DASH_PROPERTIES.map((property) => ({ ...property, on: display.shown.includes(property.id) })),
+                    onToggle: (id) => {
+                      const property = DASH_PROPERTIES.find((candidate) => candidate.id === id)
+                      if (property) setDisplay({ ...display, shown: toggleShown(display.shown, property.id, DASH_PROPERTY_ORDER) })
+                    },
+                  }}
+                  changed={displayChanged(currentDisplay, SPRINT_DASHES_DISPLAY)}
+                  onReset={() => {
+                    setDisplay(SPRINT_DASHES_DISPLAY)
+                    if (viewMode !== SPRINT_DASHES_DISPLAY.layout) chooseViewMode(SPRINT_DASHES_DISPLAY.layout)
+                  }}
+                />
+              </>
+            )}
+            <button type="button" className="button subtle" title="Add a dash someone shared as a .sprintdash file" onClick={() => void importDash()}>
+              <Download /> Import…
+            </button>
+            <button type="button" className="button primary" onClick={() => setDialog({ kind: 'newDash' })}>
+              <Plus /> New dash
+            </button>
+          </PageHeader>
+          <PageCrumbs root={{ label: title }} trail={[]} />
+          <FilterSentences model={filterModel} count={`${filtered.length} of ${layouts.length} dashes`} />
+
+          {layouts.length === 0 ? (
+            <>
+              {notices}
+              <div className="empty-state">
+                <LayoutDashboard size={28} strokeWidth={1.5} />
+                <h2>No dashes yet</h2>
+                <p>Create a dash to design what your wheel screen shows.</p>
+              </div>
+            </>
+          ) : (
+            <div className="property-split">
+              <div className="property-split-main">
+                {notices}
+                {visible.length === 0 && <p className="muted dashes-none">{query.trim() !== '' || sentences.length > 0 ? 'No dashes match.' : 'No dashes in this category.'}</p>}
+                {visible.map((group) => (
+                  <section key={group.title} className="dashes-group" aria-label={group.title}>
+                    {arranged.headed && (
+                      <GroupHead
+                        folded={folds.folded.has(group.title)}
+                        onToggle={() => folds.toggle(group.title)}
+                        trail={
+                          group.custom && (
+                            <button
+                              type="button"
+                              className="icon-button group-head-trail"
+                              aria-label={`${group.title} actions`}
+                              title="Rename or delete"
+                              onClick={(event) => categoryMenu(group.title)(event, true)}
+                            >
+                              <MoreHorizontal size={16} />
+                            </button>
+                          )
+                        }
+                      >
+                        {group.title} <span className="group-head-count tabular">{group.dashes.length}</span>
+                      </GroupHead>
+                    )}
+                    {arranged.headed && folds.folded.has(group.title) ? null : viewMode === 'gallery' ? (
+                      <div className="dashes-grid">
+                        {group.dashes.map((layout) => (
+                          <DashTile key={layout.id} {...dashActions(layout)} shown={display.shown} picked={layout.id === picked?.id} />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flat-rows">
+                        {group.dashes.map((layout) => (
+                          <DashRow key={layout.id} {...dashActions(layout)} shown={display.shown} picked={layout.id === picked?.id} />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ))}
+              </div>
+              {picked && (
+                <DashPanel
+                  layout={picked}
+                  category={knownDashCategory(picked, categories)}
+                  pickerOpen={menu?.kind === 'picker'}
+                  onPickCategory={(event) => {
+                    // Under the picker, its right edge on the picker's.
+                    const below = openMenuAt(event, true)
+                    setMenu({ kind: 'picker', dashId: picked.id, anchor: { x: event.currentTarget.getBoundingClientRect().right - CATEGORY_PICKER_WIDTH, y: below.y } })
+                  }}
+                  onDuplicate={() => setDialog({ kind: 'duplicateDash', dashId: picked.id })}
+                  onOpen={() => openDashDesigner(picked.id)}
+                />
               )}
-              {viewMode === 'gallery' ? (
-                <div className="devices-grid">
-                  {group.dashes.map((layout) => (
-                    <DashTile key={layout.id} layout={layout} {...dashActions(layout)} />
-                  ))}
-                </div>
-              ) : (
-                <div className="card list-card">
-                  <div className="list-header dashes-columns" aria-hidden="true">
-                    <span />
-                    <span>Dash</span>
-                    <span>Screen</span>
-                    <span>Pages</span>
-                    <span />
-                  </div>
-                  <ul className="list-rows">
-                    {group.dashes.map((layout) => (
-                      <DashRow key={layout.id} layout={layout} {...dashActions(layout)} />
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-          ))}
-        </>
+            </div>
+          )}
+        </div>
       )}
 
       {menu?.kind === 'dash' && menuDash && (
@@ -405,6 +510,17 @@ export function DashesView({
           onNewCategory={() => setDialog({ kind: 'newCategory', dashId: menuDash.id })}
           onExport={() => void exportDash(menuDash.id)}
           onDelete={() => setDialog({ kind: 'deleteDash', dashId: menuDash.id })}
+        />
+      )}
+
+      {menu?.kind === 'picker' && menuDash && (
+        <CategoryPicker
+          anchor={menu.anchor}
+          category={knownDashCategory(menuDash, categories)}
+          categories={categories}
+          onClose={closeMenu}
+          onSetCategory={(category) => void runAction(buildDashSetCategory(menuDash.id, category))}
+          onNewCategory={() => setDialog({ kind: 'newCategory', dashId: menuDash.id })}
         />
       )}
 
@@ -464,7 +580,7 @@ export function DashesView({
           onConfirm={(newName) => {
             setDialog(null)
             // Keep looking at the category under its new name.
-            if (filter.kind === 'category' && filter.name === dialog.name) setChosenFilter({ kind: 'category', name: newName })
+            if (filter.kind === 'category' && filter.name === dialog.name) showDashes({ kind: 'category', name: newName })
             void runAction(buildDashCategoryRename(dialog.name, newName))
           }}
         />
@@ -497,53 +613,155 @@ export function DashesView({
           }}
         />
       )}
-    </div>
+    </>
   )
 }
+
+const DASH_LAYOUTS = [
+  { id: 'gallery', label: 'Tiles' },
+  { id: 'list', label: 'List' },
+]
+const DASH_GROUPINGS = [
+  { id: 'category', label: 'Category' },
+  { id: 'none', label: 'No grouping' },
+]
+const DASH_ORDERS = [
+  { id: 'name', label: 'Name' },
+  { id: 'screen', label: 'Screen size' },
+]
+const DASH_PROPERTY_ORDER: readonly DashProperty[] = DASH_PROPERTIES.map((property) => property.id)
 
 const deleteCategoryMessage = (count: number): string =>
   count === 0 ? 'The category is removed. No dashes are in it.' : `The category is removed; ${count === 1 ? 'its dash moves' : `its ${count} dashes move`} to Other.`
 
 type DashItemProps = {
   layout: DashLayout
+  /** What Display shows beside the name. */
+  shown: readonly DashProperty[]
+  /** Shown in the property panel. */
+  picked: boolean
+  onPick: () => void
   onOpen: () => void
   onDelete: () => void
-  /** `below` anchors the menu under the control (the ⋯) instead of at the pointer. */
-  onMenu: (event: ReactMouseEvent<HTMLElement>, below: boolean) => void
+  onMenu: (event: ReactMouseEvent<HTMLElement>) => void
 }
 
-/** Delete on a focused dash asks to delete it; Enter and Space open it (the button's own click). */
+/** Enter opens a focused dash in the designer and Delete asks to delete it; Space picks it (the button's own click). */
 const onItemKeyDown =
-  (onDelete: () => void) =>
+  ({ onOpen, onDelete }: Pick<DashItemProps, 'onOpen' | 'onDelete'>) =>
   (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key === 'Delete') {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      onOpen()
+    } else if (event.key === 'Delete') {
       event.preventDefault()
       onDelete()
     }
   }
 
-function DashTile({ layout, onOpen, onDelete, onMenu }: DashItemProps) {
+function DashTile({ layout, shown, picked, onPick, onOpen, onDelete, onMenu }: DashItemProps) {
   return (
-    <div className="card dashes-tile" onContextMenu={(event) => onMenu(event, false)}>
-      <button type="button" className="dashes-tile-open" aria-label={`${layout.name}, ${dashSummary(layout)}`} onClick={onOpen} onKeyDown={onItemKeyDown(onDelete)}>
-        <span className="dashes-tile-picture">
-          <DashStill layout={layout} maxWidth={TILE_STILL.width} maxHeight={TILE_STILL.height} />
-        </span>
-        <span className="devices-tile-text">
-          <span className="devices-name dashes-tile-name">{layout.name}</span>
-          <span className="muted devices-line">{dashSummary(layout)}</span>
-        </span>
-      </button>
-      <button type="button" className="icon-button dashes-tile-more" aria-label={`${layout.name} actions`} title="More" onClick={(event) => onMenu(event, true)}>
-        <MoreHorizontal size={16} />
-      </button>
-    </div>
+    <button
+      type="button"
+      className={picked ? 'card dashes-tile picked' : 'card dashes-tile'}
+      aria-current={picked ? 'true' : undefined}
+      aria-label={`${layout.name}, ${dashSummary(layout)}`}
+      onClick={onPick}
+      onDoubleClick={onOpen}
+      onKeyDown={onItemKeyDown({ onOpen, onDelete })}
+      onContextMenu={onMenu}
+    >
+      <span className="dashes-tile-picture">
+        <DashStill layout={layout} maxWidth={TILE_STILL.width} maxHeight={TILE_STILL.height} />
+      </span>
+      <span className="dashes-tile-text">
+        <span className="dashes-name">{layout.name}</span>
+        {shown.length > 0 && <span className="muted dashes-line tabular">{dashLine(layout, shown)}</span>}
+      </span>
+    </button>
   )
 }
 
-const plural = (count: number) => `${count} ${count === 1 ? 'dash' : 'dashes'}`
+function DashRow({ layout, shown, picked, onPick, onOpen, onDelete, onMenu }: DashItemProps) {
+  return (
+    <button
+      type="button"
+      className={picked ? 'list-row dashes-row selected' : 'list-row dashes-row'}
+      aria-current={picked ? 'true' : undefined}
+      onClick={onPick}
+      onDoubleClick={onOpen}
+      onKeyDown={onItemKeyDown({ onOpen, onDelete })}
+      onContextMenu={onMenu}
+    >
+      <span className="dashes-row-picture">
+        <DashStill layout={layout} maxWidth={ROW_STILL.width} maxHeight={ROW_STILL.height} />
+      </span>
+      <span className="dashes-name">{layout.name}</span>
+      {shown.includes('screen') && <span className="muted dashes-line tabular">{dashScreenSize(layout)}</span>}
+      {shown.includes('pages') && <span className="muted dashes-line tabular">{formatPageCount(dashPageCount(layout))}</span>}
+    </button>
+  )
+}
 
-/** What the last action said, under the tool row until dismissed: a refused edit, or a dash file saved, added or turned away. */
+
+/** The picked dash in the property panel: its still, screen, category (a picker that applies at once) and pages. */
+function DashPanel({
+  layout,
+  category,
+  pickerOpen,
+  onPickCategory,
+  onDuplicate,
+  onOpen,
+}: {
+  layout: DashLayout
+  /** Its category, or null for Other. */
+  category: string | null
+  pickerOpen: boolean
+  onPickCategory: (event: ReactMouseEvent<HTMLElement>) => void
+  onDuplicate: () => void
+  onOpen: () => void
+}) {
+  return (
+    <PropertyPanel
+      label={layout.name}
+      picture={<DashStill layout={layout} maxWidth={PANEL_STILL.width} maxHeight={PANEL_STILL.height} />}
+      origin="Dash"
+      title={layout.name}
+      meta={layoutScreenProfile(layout).name}
+      foot={
+        <>
+          <button type="button" className="button" onClick={onDuplicate}>
+            Duplicate…
+          </button>
+          <button type="button" className="button" onClick={onOpen}>
+            Open in the designer
+          </button>
+        </>
+      }
+    >
+      <PropertyGroup title="Properties">
+        <PropertyRow label="Category">
+          <button type="button" className="property-picker" aria-haspopup="menu" aria-expanded={pickerOpen} aria-label={`Category: ${category ?? 'Other'}`} onClick={onPickCategory}>
+            {category ?? 'Other'}
+            <ChevronDown aria-hidden="true" />
+          </button>
+        </PropertyRow>
+        <PropertyRow label="Screen">
+          <span className="tabular">{dashScreenSize(layout)}</span>
+        </PropertyRow>
+      </PropertyGroup>
+      <PropertyGroup title="Pages">
+        {dashPageNames(layout).map((name, index) => (
+          <PropertyRow key={`${index}-${name}`} label={<span className="tabular">{index + 1}</span>}>
+            {name}
+          </PropertyRow>
+        ))}
+      </PropertyGroup>
+    </PropertyPanel>
+  )
+}
+
+/** What the last action said, at the top of the page until dismissed: a refused edit, or a dash file saved, added or turned away. */
 type DashNoticeShown = { tone: 'error' | 'success'; title: string; message: string }
 
 function DashNotice({ notice, onDismiss }: { notice: DashNoticeShown; onDismiss: () => void }) {
@@ -567,27 +785,5 @@ function IncompatibleNotice({ dash }: { dash: IncompatibleDash }) {
       <strong className="infobar-title">Needs a newer Sprint</strong>
       <span className="infobar-message">{dash.hint}</span>
     </div>
-  )
-}
-
-function DashRow({ layout, onOpen, onDelete, onMenu }: DashItemProps) {
-  return (
-    <li>
-      <button
-        type="button"
-        className="list-row dashes-columns dashes-row"
-        onClick={onOpen}
-        onKeyDown={onItemKeyDown(onDelete)}
-        onContextMenu={(event) => onMenu(event, false)}
-      >
-        <span className="dashes-row-picture">
-          <DashStill layout={layout} maxWidth={ROW_STILL.width} maxHeight={ROW_STILL.height} />
-        </span>
-        <span className="devices-name">{layout.name}</span>
-        <span className="muted devices-line">{layoutScreenProfile(layout).name}</span>
-        <span className="muted devices-line tabular">{formatPageCount(dashPageCount(layout))}</span>
-        <ChevronRight size={14} className="devices-chevron" aria-hidden="true" />
-      </button>
-    </li>
   )
 }

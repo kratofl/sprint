@@ -33,6 +33,7 @@ note for the area you are changing before you change it.
 ## Design
 
 - [Design system](design/DESIGN.md) — binding UI rules, token roles, reference mockups.
+- [Desktop redesign](design/redesign.md) — where each desktop page is going; moves into DESIGN.md page by page as it is built.
 
 ## Writing docs
 

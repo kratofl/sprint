@@ -1,9 +1,8 @@
-/* Sprint – desktop app tokens: the brand look the app wears on Windows and Linux.
-   Every neutral here is the web app's (web.css), mapped onto the names the desktop stylesheets
-   use, so the desktop and the web read as one product: the same canvas,
-   fills and glass, 6px controls and the bundled Figtree. Keep the values in step with
-   web.css when the brand changes. The token roles are in docs/design/DESIGN.md.
-   macos.css overlays this file on a Mac under the same names (app/desktop/src/macTokens.test.ts).
+/* Sprint – desktop app tokens: the brand look the app wears on every OS.
+   The brand and status scales are the web app's (web.css), so the desktop and the web read as
+   one product. The greys are pure neutrals with no blue tint (red = green, blue one step over,
+   as Linear's; docs/design/redesign.md › Colour); web.css still has the zinc greys. The token
+   roles are in docs/design/DESIGN.md.
    Light is the default; dark follows the OS (prefers-color-scheme) or [data-theme="dark"]. */
 
 :root,
@@ -21,20 +20,20 @@
   /* Window */
   --window: #fafafa;            /* window background (web bg); the colour-mix() base */
   --layer: #fafafa;             /* content area */
-  --layer-stroke: #f2f2f4;      /* hairlines of the shell: sidebar edge, toolbar bottom, account rule; softer than a card's */
+  --layer-stroke: #f2f2f3;      /* hairlines of the shell: sidebar edge, toolbar bottom, account rule; softer than a card's */
   --sidebar: #fafafa;           /* sidebar fill */
   --toolbar: #ffffff;           /* the 48px toolbar right of the sidebar: one white plane with the page */
   --surface: #ffffff;           /* cards */
   --canvas-black: #ffffff;      /* data walls (pit wall): white in light, true black in dark for contrast */
-  --card-stroke: #ececee;       /* the card's hairline edge (web separator) */
-  --divider: #ececee;           /* rules between rows and under column heads */
-  --track: #e9e9ec;             /* meter track, segmented trough (web fill-strong) */
+  --card-stroke: #ececed;       /* the card's hairline edge (web separator) */
+  --divider: #ececed;           /* rules between rows and under column heads */
+  --track: #e9e9ea;             /* meter track, segmented trough (web fill-strong) */
 
   /* Text */
-  --label: #18181b;
-  --label-secondary: #66666e;
-  --label-tertiary: #8a8a92;    /* glyphs and neutral dots only, never body text */
-  --label-disabled: #a1a1aa;
+  --label: #181819;
+  --label-secondary: #666667;
+  --label-tertiary: #8a8a8b;    /* glyphs and neutral dots only, never body text */
+  --label-disabled: #a1a1a2;
   --on-brand: #1d1d1f;          /* text on brand-500 – never white */
   --link: #b34a00;
   --link-hover: #8a3900;
@@ -45,18 +44,18 @@
 
   /* Subtle fills (sidebar items, list rows, ghost buttons) */
   --subtle-hover: #f4f4f5;
-  --subtle-selected: #e9e9ec;
-  --subtle-pressed: #e9e9ec;
+  --subtle-selected: #e9e9ea;
+  --subtle-pressed: #e9e9ea;
 
   /* Controls */
   --control-fill: #f4f4f5;      /* buttons and toolbar fields (web fill) */
-  --control-fill-hover: #e9e9ec;
+  --control-fill-hover: #e9e9ea;
   --control-fill-disabled: #f4f4f5;
   --segmented-selected: #ffffff;
-  --control-stroke: #dcdce0;    /* quiet outlines (web border) */
-  --slot-stroke: #dcdce0;     /* dashed outline of an empty slot: a filter not set, a setup not picked */
-  --input-fill: #e9e9ec;        /* text boxes and selects: flat, a step stronger than a button (web fill-strong) */
-  --input-stroke: #dcdce0;      /* a hairline at rest, as every control (web border); focus draws --focus-ring */
+  --control-stroke: #dcdcdd;    /* quiet outlines (web border) */
+  --slot-stroke: #dcdcdd;     /* dashed outline of an empty slot: a filter not set, a setup not picked */
+  --input-fill: #e9e9ea;        /* text boxes and selects: flat, a step stronger than a button (web fill-strong) */
+  --input-stroke: #dcdcdd;      /* a hairline at rest, as every control (web border); focus draws --focus-ring */
 
   /* Depth: a hard 1px edge straight down, never a blur. Only controls wear it: buttons, the picked
      segment, and a field's or trough's top inside. */
@@ -97,40 +96,40 @@
 }
 
 [data-theme="dark"] {
-  --window: #09090b;
-  --layer: #09090b;
-  --layer-stroke: #151518;
-  --sidebar: #09090b;
-  --toolbar: #0f0f11;
-  --surface: #0f0f11;
+  --window: #09090a;
+  --layer: #09090a;
+  --layer-stroke: #1b1b1d;
+  --sidebar: #09090a;
+  --toolbar: #121213;
+  --surface: #121213;
   --canvas-black: #000000;
-  --card-stroke: #1f1f23;
-  --divider: #1f1f23;
-  --track: #232327;
-  --label: #ededef;
-  --label-secondary: #8b8b93;
-  --label-tertiary: #737378;
-  --label-disabled: #5f5f67;
+  --card-stroke: #222325;
+  --divider: #1b1b1d;
+  --track: #222325;
+  --label: #ededee;
+  --label-secondary: #8a8a8c;
+  --label-tertiary: #747577;
+  --label-disabled: #616163;
   --on-brand: #1d1d1f;
   --link: #ff9a4d;
   --link-hover: #ffb27f;
   --success-text: #00d64f;
   --danger-text: #ff1e1e;
   --yellow-text: var(--yellow-500);
-  --subtle-hover: #1b1b1e;
-  --subtle-selected: #232327;
-  --subtle-pressed: #232327;
-  --control-fill: #1b1b1e;
-  --control-fill-hover: #232327;
-  --control-fill-disabled: #1b1b1e;
-  --segmented-selected: #333338;
-  --control-stroke: #2c2c31;
-  --slot-stroke: #2c2c31;
-  --input-fill: #232327;
-  --input-stroke: #2c2c31;
+  --subtle-hover: #1a1a1b;
+  --subtle-selected: #222325;
+  --subtle-pressed: #222325;
+  --control-fill: #1a1a1b;
+  --control-fill-hover: #222325;
+  --control-fill-disabled: #1a1a1b;
+  --segmented-selected: #2e2e30;
+  --control-stroke: #2a2a2c;
+  --slot-stroke: #2a2a2c;
+  --input-fill: #1c1c1d;
+  --input-stroke: #242426;
   --control-edge: var(--window);
   --primary-edge: var(--brand-700);
-  --acrylic: rgba(24, 24, 27, 0.85);
+  --acrylic: rgba(24, 24, 25, 0.85);
   --acrylic-stroke: rgba(255, 255, 255, 0.08);
   --shadow-flyout: 0 12px 32px rgba(0, 0, 0, 0.5);
   --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.6);
@@ -156,15 +155,15 @@
 /* The same dark values for "System" on a dark OS. Keep in step with the block above. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --window: #09090b; --layer: #09090b; --layer-stroke: #151518; --sidebar: #09090b; --toolbar: #0f0f11;
-    --surface: #0f0f11; --card-stroke: #1f1f23; --divider: #1f1f23; --track: #232327; --canvas-black: #000000;
-    --label: #ededef; --label-secondary: #8b8b93; --label-tertiary: #737378; --label-disabled: #5f5f67;
+    --window: #09090a; --layer: #09090a; --layer-stroke: #1b1b1d; --sidebar: #09090a; --toolbar: #121213;
+    --surface: #121213; --card-stroke: #222325; --divider: #1b1b1d; --track: #222325; --canvas-black: #000000;
+    --label: #ededee; --label-secondary: #8a8a8c; --label-tertiary: #747577; --label-disabled: #616163;
     --on-brand: #1d1d1f; --link: #ff9a4d; --link-hover: #ffb27f; --success-text: #00d64f; --danger-text: #ff1e1e; --yellow-text: var(--yellow-500);
-    --subtle-hover: #1b1b1e; --subtle-selected: #232327; --subtle-pressed: #232327;
-    --control-fill: #1b1b1e; --control-fill-hover: #232327; --control-fill-disabled: #1b1b1e; --segmented-selected: #333338;
-    --control-stroke: #2c2c31; --slot-stroke: #2c2c31; --input-fill: #232327; --input-stroke: #2c2c31;
+    --subtle-hover: #1a1a1b; --subtle-selected: #222325; --subtle-pressed: #222325;
+    --control-fill: #1a1a1b; --control-fill-hover: #222325; --control-fill-disabled: #1a1a1b; --segmented-selected: #2e2e30;
+    --control-stroke: #2a2a2c; --slot-stroke: #2a2a2c; --input-fill: #1c1c1d; --input-stroke: #242426;
     --control-edge: var(--window); --primary-edge: var(--brand-700);
-    --acrylic: rgba(24, 24, 27, 0.85); --acrylic-stroke: rgba(255, 255, 255, 0.08);
+    --acrylic: rgba(24, 24, 25, 0.85); --acrylic-stroke: rgba(255, 255, 255, 0.08);
     --shadow-flyout: 0 12px 32px rgba(0, 0, 0, 0.5); --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.6); --smoke: rgba(0, 0, 0, 0.5);
     --glass: rgba(44, 44, 46, 0.55); --glass-stroke: rgba(0, 0, 0, 0.6);
     --shadow-glass: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 48px rgba(0, 0, 0, 0.5);

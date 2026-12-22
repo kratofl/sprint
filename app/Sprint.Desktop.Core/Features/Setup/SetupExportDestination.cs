@@ -1,16 +1,16 @@
 namespace Sprint.Desktop.Features.Setup;
 
 /// <summary>
-/// Where an exported setup may be saved (#190). Sprint never writes into the game's folder: a
-/// setup file there is one the game loads, and changing what it loads is the driver's call, made
-/// by copying the file in. The host asks this before a chosen file is written.
+/// Where an exported setup may be saved (#190). Never into the game's folders: a setup goes in there
+/// through Setups (save, import, new variant), which keeps it as a version, and an export over a
+/// file there would slip past that. The host asks this before a chosen file is written.
 /// Paths are compared as the disk resolves them, since the write follows links: Electron sends the
 /// destination with its folder resolved, and the game's folders are resolved here the same way.
 /// </summary>
 public static class SetupExportDestination
 {
     /// <summary>Why a path inside the game's folder is turned away.</summary>
-    public const string InGameFolder = "Sprint never saves into the game's folder. Save the setup somewhere else, then copy it in yourself.";
+    public const string InGameFolder = "Export saves a copy outside the game. To put a setup in the game, add it on the Setups page.";
 
     /// <summary>How many links a game folder may lead through before it is taken for a loop and every destination refused.</summary>
     public const int MaxLinkHops = 40;
@@ -52,7 +52,7 @@ public static class SetupExportDestination
 
             if (Resolved(folder, linkTarget) is not { } root)
             {
-                return "The game's folder leads through too many links to tell where it is. Save the setup somewhere else, then copy it in yourself.";
+                return "The game's folder leads through too many links to tell where it is, so Sprint cannot export there safely.";
             }
 
             // Ignoring case refuses more than a case-sensitive disk would need, never less.

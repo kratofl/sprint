@@ -7,7 +7,7 @@
 // has not finished after 60s (process-tree.mjs) -- never by name.
 //
 //   node scripts/preview/screenshot.mjs --out /abs/path/shot.png [--view Devices] [--theme dark]
-//        [--size 1440,900] [--query collapsed=1&palette=1] [--dist dist-views-a]
+//        [--size 1440,900] [--query palette=1] [--dist dist-views-a]
 //        [--clip x,y,w,h --clip-out /abs/path/detail.png]   also writes that part of the picture
 //   node scripts/preview/screenshot.mjs --url http://localhost:3107/mockups/x --out ... [--theme] [--size]
 //        any page instead of the preview (the web's mockups, web/scripts/mockup.mjs); --theme then

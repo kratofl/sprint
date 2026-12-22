@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import type { DashLayout, DashPage, DashWidget } from '@sprint/dashboard'
 import {
   ALL_DASHES,
+  arrangeDashGroups,
+  dashLine,
   SCREEN_PROFILES,
   addWidget,
   addWidgetAt,
@@ -13,7 +15,9 @@ import {
   buildDashCreate,
   dashCategoryNameProblem,
   dashSummary,
-  dashesFilterOptions,
+  dashCategoryRows,
+  dashPageNames,
+  searchDashGroups,
   dropRect,
   fitScreenSize,
   groupDashes,
@@ -232,18 +236,38 @@ test('groupDashes orders built-ins, then custom, then Other, and leaves empty ca
   )
 })
 
-test('the filter bar counts each group, keeps an emptied filter, and is left out when everything is in one group', () => {
-  const groups = groupDashes([filed('a', 'Race'), filed('b', 'Race'), filed('c')], CATEGORIES)
+test('the sidebar counts each category and keeps the one looked at after it has emptied', () => {
+  const groups = groupDashes([filed('a', 'Race'), filed('b', 'Race'), filed('c'), filed('d', 'League')], CATEGORIES)
   assert.deepEqual(
-    dashesFilterOptions(groups, ALL_DASHES)?.map((option) => [option.label, option.count]),
+    dashCategoryRows(groups, ALL_DASHES, CATEGORIES).map((row) => [row.title, row.custom, row.count]),
     [
-      ['All', 3],
-      ['Race', 2],
-      ['Other', 1],
+      ['Race', false, 2],
+      ['League', true, 1],
+      ['Other', false, 1],
     ],
   )
-  assert.deepEqual(dashesFilterOptions(groups, { kind: 'category', name: 'Endurance' })?.at(-1), { filter: { kind: 'category', name: 'Endurance' }, label: 'Endurance', count: 0 })
-  assert.equal(dashesFilterOptions(groupDashes([filed('a', 'Race')], CATEGORIES), ALL_DASHES), null)
+  const emptied = groupDashes([filed('a', 'Race')], CATEGORIES)
+  assert.deepEqual(dashCategoryRows(emptied, { kind: 'category', name: 'League' }, CATEGORIES).at(-1), { filter: { kind: 'category', name: 'League' }, title: 'League', custom: true, count: 0 })
+  assert.deepEqual(dashCategoryRows(emptied, { kind: 'other' }, CATEGORIES).at(-1), { filter: { kind: 'other' }, title: 'Other', custom: false, count: 0 })
+})
+
+test('the search keeps the dashes whose name holds it and drops the groups it empties', () => {
+  const named = (id: string, name: string, category: string): DashLayout => ({ ...filed(id, category), name })
+  const groups = groupDashes([named('a', 'Driver Focus', 'Race'), named('b', 'Hotlap', 'Qualifying'), named('c', 'Focus night', 'Endurance')], CATEGORIES)
+  assert.deepEqual(
+    searchDashGroups(groups, ' focus ').map((group) => [group.title, group.dashes.map((dash) => dash.id)]),
+    [
+      ['Race', ['a']],
+      ['Endurance', ['c']],
+    ],
+  )
+  assert.equal(searchDashGroups(groups, '').length, 3)
+})
+
+test('a dash lists its pages by name, the idle page last', () => {
+  const dash = layout(pageWithWidgets(), { id: 'd' })
+  assert.deepEqual(dashPageNames(dash), dash.pages.map((page) => page.name))
+  assert.deepEqual(dashPageNames({ ...dash, idlePage: { ...dash.pages[0], id: 'idle', name: 'Idle' } }).at(-1), 'Idle')
 })
 
 test('a filter on a deleted category falls back to All; a new dash starts in the category being looked at', () => {
@@ -409,4 +433,23 @@ test('the gear’s swap switch waits for its RPM and speed', () => {
   const flip = fields.find((candidate) => candidate.key === 'flip') ?? assert.fail('flip')
   assert.equal(blockedBy({}, flip, fields), null, 'RPM and speed are on by default')
   assert.equal(blockedBy({ readouts: 'off' }, flip, fields)?.key, 'readouts')
+})
+
+test('Display orders each group by name, or runs every dash together without heads', () => {
+  const named = (id: string, name: string, category: string): DashLayout => ({ ...filed(id, category), name })
+  const groups = groupDashes([named('a', 'Stint 10', 'Race'), named('b', 'Stint 2', 'Race'), named('c', 'Hotlap', 'Qualifying')], CATEGORIES)
+  const grouped = arrangeDashGroups(groups, { group: 'category', order: 'name' })
+  assert.equal(grouped.headed, true)
+  assert.deepEqual(grouped.groups.map((group) => group.dashes.map((dash) => dash.name)), [['Stint 2', 'Stint 10'], ['Hotlap']])
+  const flat = arrangeDashGroups(groups, { group: 'none', order: 'name' })
+  assert.equal(flat.headed, false)
+  assert.deepEqual(flat.groups.map((group) => group.dashes.map((dash) => dash.name)), [['Hotlap', 'Stint 2', 'Stint 10']])
+  assert.deepEqual(arrangeDashGroups([], { group: 'none', order: 'name' }).groups, [])
+})
+
+test('a dash’s line says what Display shows', () => {
+  const dash = filed('a', 'Race')
+  assert.match(dashLine(dash, ['screen', 'pages']), /^\d+ × \d+ · \d+ pages?$/)
+  assert.match(dashLine(dash, ['pages']), /^\d+ pages?$/)
+  assert.equal(dashLine(dash, []), '')
 })

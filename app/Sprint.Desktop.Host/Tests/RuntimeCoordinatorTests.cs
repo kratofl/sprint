@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Sprint.Desktop;
+using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Core;
 using Sprint.Desktop.Features.Analysis;
 using Sprint.Desktop.Features.Dashes;
@@ -1506,7 +1507,7 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
-    public void PlanCreate_KeepsTheRaceKindAndItsRulesAndAnUpdateCanLiftThem()
+    public void PlanCreate_KeepsTheRaceKindAndItsRulesAndAnUpdateCanChangeThem()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
         try
@@ -1521,6 +1522,12 @@ public sealed class RuntimeCoordinatorTests
             Assert.True(coordinator.Execute(Command($$"""{"type":"plan.update","planId":"{{plan.Id}}","tankLimitLiters":null}"""), out error), error);
             SessionPlan updated = Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll());
             Assert.Equal(((double?)null, 75), (updated.TankLimitLiters, updated.VirtualEnergyPercent));
+
+            // The race kind changes like any rule; a kind that is not one is refused.
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.update","planId":"{{plan.Id}}","kind":"Weekly"}"""), out error), error);
+            Assert.Equal(PlanKind.Weekly, Assert.Single(SessionPlanningProbe.For(runtime.DataRoot).Store.LoadAll()).Kind);
+            Assert.False(coordinator.Execute(Command($$"""{"type":"plan.update","planId":"{{plan.Id}}","kind":"Monthly"}"""), out error));
+            Assert.Equal("kind must be Daily, Weekly, Special or Custom", error);
         }
         finally
         {
@@ -1816,6 +1823,64 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Fact]
+    public void PlanDisarm_DeclinesTheArmedPlan_SoTheNextFrameDoesNotArmItAgain()
+    {
+        string dataRoot = NewTempDataRoot();
+        try
+        {
+            DesktopRuntime runtime = new(dataRoot, PresetRoot);
+            SessionPlannerService planner = new(new LocalSessionPlanStore(Path.Combine(dataRoot, "session-plans")));
+            RuntimeCoordinator coordinator = new(runtime, planner: planner);
+            SessionPlan plan = planner.CreatePlan(new CreatePlanRequest { Car = "Hypercar Porsche", Track = "Spa" });
+            TelemetryFrame atSpa = new()
+            {
+                Session = new SessionInfo { Track = "Spa", Car = "Porsche 963 #6", CarClass = "Hypercar", CarType = "Porsche 963" },
+            };
+            planner.Ingest(atSpa);
+            Assert.Equal(PlanStatus.Armed, plan.Status);
+
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.disarm","planId":"{{plan.Id}}"}"""), out string error), error);
+            planner.Ingest(atSpa);
+
+            Assert.Equal(PlanStatus.Draft, plan.Status);
+            Assert.Null(planner.ActivePlan);
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
+    public void PlanArm_FollowsADeclinedDraft_AndTheGameKeepsIt()
+    {
+        string dataRoot = NewTempDataRoot();
+        try
+        {
+            DesktopRuntime runtime = new(dataRoot, PresetRoot);
+            SessionPlannerService planner = new(new LocalSessionPlanStore(Path.Combine(dataRoot, "session-plans")));
+            RuntimeCoordinator coordinator = new(runtime, planner: planner);
+            SessionPlan plan = planner.CreatePlan(new CreatePlanRequest { Car = "Hypercar Porsche", Track = "Spa" });
+            TelemetryFrame atSpa = new()
+            {
+                Session = new SessionInfo { Track = "Spa", Car = "Porsche 963 #6", CarClass = "Hypercar", CarType = "Porsche 963" },
+            };
+            planner.Ingest(atSpa);
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.disarm","planId":"{{plan.Id}}"}"""), out string declineError), declineError);
+
+            Assert.True(coordinator.Execute(Command($$"""{"type":"plan.arm","planId":"{{plan.Id}}"}"""), out string error), error);
+            planner.Ingest(atSpa);
+
+            Assert.Equal(PlanStatus.Armed, plan.Status);
+            Assert.Same(plan, planner.ActivePlan);
+        }
+        finally
+        {
+            Cleanup(dataRoot);
+        }
+    }
+
+    [Fact]
     public void PlanStart_UnknownKind_ReturnsError()
     {
         RuntimeCoordinator coordinator = NewCoordinator(out DesktopRuntime runtime, out string dataRoot);
@@ -1886,11 +1951,21 @@ public sealed class RuntimeCoordinatorTests
     }
 
     [Theory]
-    [InlineData("""{"type":"setups.tag","session":"Race","style":null}""", "setupId is required")]
-    [InlineData("""{"type":"setups.tag","setupId":"file-a","style":null}""", "session must be Quali, Race or null")]
-    [InlineData("""{"type":"setups.tag","setupId":"file-a","session":"race","style":null}""", "session must be Quali, Race or null")]
-    [InlineData("""{"type":"setups.tag","setupId":"file-a","session":"Race","style":"Dry"}""", "style must be Esport, Safe, Wet or null")]
+    [InlineData("""{"type":"setups.tag","category":"Race","conditions":null,"style":null}""", "setupId is required")]
+    [InlineData("""{"type":"setups.tag","setupId":"file-a","conditions":null,"style":null}""", "category must be Race, Quali or null")]
+    [InlineData("""{"type":"setups.tag","setupId":"file-a","category":"race","conditions":null,"style":null}""", "category must be Race, Quali or null")]
+    [InlineData("""{"type":"setups.tag","setupId":"file-a","category":"Race","conditions":"Damp","style":null}""", "conditions must be Dry, Wet or null")]
+    [InlineData("""{"type":"setups.tag","setupId":"file-a","category":"Race","conditions":null,"style":"Wet"}""", "style must be Esport, Safe or null")]
     [InlineData("""{"type":"setups.untag"}""", "setupId is required")]
+    [InlineData("""{"type":"setups.save","setupId":"file-a","basedOn":"setup-1","values":[]}""", "values must be a list of changed values")]
+    [InlineData("""{"type":"setups.save","setupId":"file-a","basedOn":"setup-1","values":[{"section":"FRONTLEFT","key":"CamberSetting","step":-1,"display":"P1"}]}""", "each value needs a section, a key, a step of 0 or more and a display")]
+    [InlineData("""{"type":"setups.save","setupId":"file-a","basedOn":"setup-1","values":[{"section":"FRONTLEFT","key":"CamberSetting","step":3}]}""", "each value needs a section, a key, a step of 0 or more and a display")]
+    [InlineData("""{"type":"setups.save","setupId":"file-a","values":[{"section":"FRONTLEFT","key":"CamberSetting","step":3,"display":"P3"}]}""", "basedOn is required")]
+    [InlineData("""{"type":"setups.newVariant","setupId":"file-a","conditions":"Wet","style":null}""", "style must be Esport or Safe")]
+    [InlineData("""{"type":"setups.newVariant","setupId":"file-a","style":"Safe"}""", "conditions must be Dry or Wet")]
+    [InlineData("""{"type":"setups.restore"}""", "setupId is required")]
+    [InlineData("""{"type":"setups.import","reviewId":"r1","files":[{"key":"0"}]}""", "each file needs its key and a track")]
+    [InlineData("""{"type":"setups.import","files":[{"key":"0","track":"Spa"}]}""", "reviewId is required")]
     public void SetupsTag_RefusesWhatThePageCouldNeverSend(string command, string expected)
     {
         string dataRoot = NewTempDataRoot();
@@ -2081,8 +2156,7 @@ public sealed class RuntimeCoordinatorTests
         string dataRoot = NewTempDataRoot();
         DesktopRuntime runtime = new DesktopRuntime(dataRoot, PresetRoot);
         LiveCompareService liveCompare = new LiveCompareService(
-            new LapCorpusBrowser(new LocalLapHistoryStore(Path.Combine(dataRoot, "lap-history")), new LocalLapTraceStore(Path.Combine(dataRoot, "lap-traces"))),
-            () => null);
+            new LapCorpusBrowser(new LocalLapHistoryStore(Path.Combine(dataRoot, "lap-history")), new LocalLapTraceStore(Path.Combine(dataRoot, "lap-traces"))));
         RuntimeCoordinator coordinator = new RuntimeCoordinator(runtime, liveCompare: liveCompare);
         try
         {
@@ -2110,8 +2184,7 @@ public sealed class RuntimeCoordinatorTests
         string dataRoot = NewTempDataRoot();
         DesktopRuntime runtime = new DesktopRuntime(dataRoot, PresetRoot);
         LiveCompareService liveCompare = new LiveCompareService(
-            new LapCorpusBrowser(new LocalLapHistoryStore(Path.Combine(dataRoot, "lap-history")), new LocalLapTraceStore(Path.Combine(dataRoot, "lap-traces"))),
-            () => null);
+            new LapCorpusBrowser(new LocalLapHistoryStore(Path.Combine(dataRoot, "lap-history")), new LocalLapTraceStore(Path.Combine(dataRoot, "lap-traces"))));
         RuntimeCoordinator coordinator = new RuntimeCoordinator(runtime, liveCompare: liveCompare);
         try
         {

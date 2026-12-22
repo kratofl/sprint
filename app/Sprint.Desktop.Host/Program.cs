@@ -164,8 +164,9 @@ TrackMarkers trackMarkers = new(lapNotes, () =>
     }
 });
 // Records every lap into the stores above; built here because Live Compare follows its open
-// session to know which course is being driven. Fed by the telemetry loop further down.
-LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log, markers: trackMarkers);
+// session to know which course is being driven. Fed by the telemetry loop further down. Each lap
+// carries the id of the plan active as it crossed the line, which is how Sessions groups a weekend.
+LapHistoryRecorder lapHistoryRecorder = new(lapHistoryStore, lapTraceStore, log: log, markers: trackMarkers, activePlanId: () => plannerService.ActivePlan?.Id);
 // Leaving the garage fixes the setup for the run: keep the version the game just read, off the
 // telemetry thread, before the game can overwrite the file.
 lapHistoryRecorder.OutingStarted += () => ThreadPool.QueueUserWorkItem(_ =>
@@ -181,7 +182,7 @@ lapHistoryRecorder.OutingStarted += () => ThreadPool.QueueUserWorkItem(_ =>
 });
 // Training against an older lap: the commands pick the target and open the HUD, the telemetry
 // loop feeds the live line, and /api/compare/frame is what the HUD windows draw.
-LiveCompareService liveCompare = new(new LapCorpusBrowser(lapHistoryStore, lapTraceStore), () => lapHistoryRecorder.OpenSession?.Context);
+LiveCompareService liveCompare = new(new LapCorpusBrowser(lapHistoryStore, lapTraceStore));
 lock (runtime.SettingsGate)
 {
     if (runtime.Settings.LiveCompare.Migrate())
@@ -587,7 +588,6 @@ app.MapGet("/api/state", () =>
         // Never the corpus itself: it runs to megabytes and this is polled several times a second.
         // Views get what they show; pages that need laps fetch them on their own endpoints.
         sessionCount = lapHistoryStore.LoadAll().Count,
-        recentSessions = RecentSessions.From(lapHistoryStore.LoadAll()),
         analysis = new
         {
             filter = new
@@ -613,6 +613,8 @@ app.MapGet("/api/state", () =>
             primary = analysis.Primary,
             comparison = analysis.Comparison,
             notice = analysis.Notice,
+            // The session being recorded right now (its page fills as laps complete); null out of the game.
+            recording = lapHistoryRecorder.OpenSession?.Id,
         },
         // Moves whenever a look found the game's setups changed: the open Setups page fetches again.
         setupsRevision = setupLibrary.Revision,
@@ -759,6 +761,8 @@ app.MapGet("/api/setups", () =>
         available = setupLibrary.Available,
         folder = setupLibrary.Folder,
         setups = setupLibrary.List(),
+        // How each setup drove over all its versions, by setup id: the list's figures.
+        driven = SetupDriving.BySetup(lapHistoryStore.LoadAll(), runSetups.All()),
     }, json);
 });
 app.MapGet("/api/setups/sheet", (string id, string? version) =>
@@ -769,12 +773,26 @@ app.MapGet("/api/setups/driven", (string id) =>
         ? Results.Json(SetupDriving.Summarize([.. sheet.Versions.Select(version => version.Id)], lapHistoryStore.LoadAll(), runSetups.All()), json)
         : Results.NotFound());
 
+// Adding setups: the files the driver dropped or picked (paths, from Electron) read for the import
+// dialog to review; setups.import then writes the ones given a track.
+app.MapPost("/api/setups/import-review", (SetupImportRequest body) =>
+    setupLibrary.ReviewImport([.. (body.Paths ?? []).Where(path => !string.IsNullOrWhiteSpace(path)).Take(200)], out string error) is { } review
+        ? Results.Json(review, json)
+        : Results.NotFound(new { error }));
+// Deleting a setup: the file for Electron to put in the recycle bin (shell.trashItem). Sprint keeps
+// its versions and remembers the file, so setups.restore (Undo) can write it back.
+app.MapPost("/api/setups/recycle", (SetupRecycleRequest body) =>
+    setupLibrary.ForRecycling(body.Id ?? "", out string error) is { } path
+        ? Results.Json(new { path }, json)
+        : Results.NotFound(new { error }));
+
 // Setup export (#190), split like dash files: these turn a setup version into the game's file and
 // say whether a chosen place may take it; Electron owns the save dialog and the disk. The game's
 // folder is never a place: not the install in use, not one Steam has, not the folder setups are read from.
 app.MapGet("/api/setups/file", (string id, string? version, HttpContext context) =>
 {
-    if (setupLibrary.ExportFile(id, version, out string error) is not { } file)
+    // No version (the list's Export…) is the one the game holds now.
+    if (setupLibrary.ExportFile(id, string.IsNullOrEmpty(version) ? null : version, out string error) is not { } file)
     {
         return Results.NotFound(new { error });
     }
@@ -1160,17 +1178,13 @@ async Task StopWithDesktopAppAsync(int pid)
 
 // The remembered game/car/track (TelemetryIngestionPipeline keeps it current from every frame),
 // as the planner controller's prefill and its "live" context option.
-// Training against an older lap, for the On track page. `fullscreen` warns that a game in
+// Training against an older lap: the target and the HUD. `fullscreen` warns that a game in
 // exclusive fullscreen hides every HUD window -- said, rather than left as an empty screen.
 object CompareState()
 {
     LiveCompareState compare = liveCompare.State();
     return new
     {
-        courses = compare.Courses,
-        course = compare.Course,
-        laps = compare.Laps,
-        lapCount = compare.LapCount,
         target = compare.Target,
         hudOpen = compare.HudOpen,
         arranging = compare.Arranging,

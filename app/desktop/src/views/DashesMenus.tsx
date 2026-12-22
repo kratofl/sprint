@@ -7,10 +7,13 @@ import { MenuLayer, enabledItems, moveFocus, type MenuAnchor } from '../shell/Me
 const MENU_WIDTH = 228
 const SUBMENU_WIDTH = 200
 
+/** The category picker's width, for placing it under its button. */
+export const CATEGORY_PICKER_WIDTH = SUBMENU_WIDTH
+
 /**
- * One dash's menu (its ⋯, a right-click, Shift+F10): Edit, Duplicate, the Category submenu, and
- * Delete last. In the submenu the dash's own category carries a check; picking it again takes
- * the dash out of it, back to Other.
+ * One dash's menu (its ⋯, a right-click, Shift+F10): Edit, Duplicate, the Category submenu, Export,
+ * and Delete last. In the submenu (the built-in categories, then yours under their head) the dash's
+ * own category carries a check; picking it again takes the dash out of it, back to Other.
  */
 export function DashMenu({
   anchor,
@@ -104,13 +107,10 @@ export function DashMenu({
       onKeyDown={onSubmenuKeyDown}
     >
       {categories.builtIn.map(categoryOption)}
-      <div className="menu-separator" role="separator" />
-      {categories.custom.length > 0 && (
-        <>
-          {categories.custom.map(categoryOption)}
-          <div className="menu-separator" role="separator" />
-        </>
-      )}
+      <span className="menu-head" role="presentation">
+        Yours
+      </span>
+      {categories.custom.map(categoryOption)}
       <button type="button" role="menuitem" className="menu-item" onClick={run(onNewCategory)}>
         <Plus />
         <span className="menu-item-label">New category…</span>
@@ -129,7 +129,7 @@ export function DashMenu({
       <button type="button" role="menuitem" className="menu-item" onClick={run(onEdit)} onPointerEnter={() => setSubmenuAt(null)}>
         <Pencil />
         <span className="menu-item-label">Edit</span>
-        <span className="menu-item-shortcut">Enter</span>
+        <kbd className="kbd">Enter</kbd>
       </button>
       <button type="button" role="menuitem" className="menu-item" onClick={run(onDuplicate)} onPointerEnter={() => setSubmenuAt(null)}>
         <Copy />
@@ -159,11 +159,10 @@ export function DashMenu({
         <FileUp />
         <span className="menu-item-label">Export…</span>
       </button>
-      <div className="menu-separator" role="separator" />
       <button type="button" role="menuitem" className="menu-item destructive" onClick={run(onDelete)} onPointerEnter={() => setSubmenuAt(null)}>
         <Trash2 />
-        <span className="menu-item-label">Delete</span>
-        <span className="menu-item-shortcut">Del</span>
+        <span className="menu-item-label">Delete…</span>
+        <kbd className="kbd">Del</kbd>
       </button>
     </MenuLayer>
   )
@@ -181,10 +180,55 @@ export function CategoryMenu({ anchor, name, onClose, onRename, onDelete }: { an
         <Pencil />
         <span className="menu-item-label">Rename…</span>
       </button>
-      <div className="menu-separator" role="separator" />
       <button type="button" role="menuitem" className="menu-item destructive" onClick={run(onDelete)}>
         <Trash2 />
         <span className="menu-item-label">Delete…</span>
+      </button>
+    </MenuLayer>
+  )
+}
+
+/**
+ * The property panel's category picker: the built-in categories and Other, then your own under
+ * their head, the dash's own checked; New category… last. A pick applies at once.
+ */
+export function CategoryPicker({
+  anchor,
+  category,
+  categories,
+  onClose,
+  onSetCategory,
+  onNewCategory,
+}: {
+  anchor: MenuAnchor
+  /** The dash's category, or null for Other. */
+  category: string | null
+  categories: DashCategoryLists
+  onClose: () => void
+  onSetCategory: (category: string | null) => void
+  onNewCategory: () => void
+}) {
+  const run = (action: () => void) => () => {
+    onClose()
+    action()
+  }
+  const option = (name: string, value: string | null) => (
+    <button key={name} type="button" role="menuitemradio" aria-checked={category === value} className="menu-item" onClick={run(() => onSetCategory(value))}>
+      <span className="menu-item-label">{name}</span>
+      {category === value && <Check className="menu-item-check" />}
+    </button>
+  )
+  return (
+    <MenuLayer anchor={anchor} label="Category" width={SUBMENU_WIDTH} onClose={onClose}>
+      {categories.builtIn.map((name) => option(name, name))}
+      {option('Other', null)}
+      <span className="menu-head" role="presentation">
+        Yours
+      </span>
+      {categories.custom.map((name) => option(name, name))}
+      <button type="button" role="menuitem" className="menu-item" onClick={run(onNewCategory)}>
+        <Plus />
+        <span className="menu-item-label">New category…</span>
       </button>
     </MenuLayer>
   )

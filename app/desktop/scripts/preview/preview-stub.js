@@ -6,7 +6,6 @@
 // Query parameters (all optional):
 //   view=Devices          open that page (any AppView name) once the shell is up
 //   theme=dark|light      force a theme; omitted = follow the OS
-//   collapsed=1           start with the sidebar folded (to a rail of icons; hidden on macOS)
 //   palette=1             open the command palette
 //   update=available|downloading|ready|failed|unsupported
 //                         the self-update status (Settings row, the rail's Settings dot, notification);
@@ -48,6 +47,8 @@
 //                         `selector@0.46` points that far across it, e.g. a place along the lap charts
 //   clear=<css selector>  after the clicks, empty that text box as the driver deleting what it holds;
 //                         blur=1 then leaves it, as tabbing away does
+//   type=<css selector>=<text>  after the clicks, type that text into the text box as the driver would
+//                         (Settings' search: type=.explorer-search%20input=delta)
 //   key=<key>             after the focus, press that key on the focused element (KeyboardEvent.key,
 //                         URL-encoded: %2B for +); repeat it to press several, e.g. zooming the lap charts
 //   lapFile=duplicate|damaged  the lap file a friend sent, opened from Import…: already in your laps
@@ -58,9 +59,9 @@
 //   detect=partial|none   Quick plan: the game names the car and track but not the race length and
 //                         there are no laps here (partial), or nothing is detected (none); default:
 //                         everything, so Quick plan is a summary and Create
-//   training=on|arrange|none  On track: training (on), the HUD up to arrange (arrange), or no lap has
-//                         ever been recorded (none); default: laps listed, Ada's shared lap picked, HUD
-//                         off. chase=none picks no lap. fullscreen=1 adds the warning
+//   training=on|arrange|none  the HUD: driving against Ada's lap (on), up to arrange (arrange), or no lap
+//                         picked (none); default: Ada's lap picked, HUD off. fullscreen=1 has a game in
+//                         exclusive fullscreen (the HUD settings' warning, and a toast while it is on)
 //   hud=<windowId>        mount one training HUD window instead of the app: delta, throttle, brake, speed,
 //                         steering, gear, or arrange (the palette); hudArranging=1 shows a window being
 //                         arranged (edge, ×, grip). Screenshot it at its window size
@@ -337,7 +338,6 @@
     }
   }
 
-  if (params.get('collapsed') === '1') state.settings = { ...state.settings, sidebarCollapsed: true }
   if (params.get('units') === 'Imperial') state.settings = { ...state.settings, units: 'Imperial' }
   // Settings › Appearance › Logo: Stable, Beta or Dev (default: none picked, the build's own).
   if (params.has('logo')) state.settings = { ...state.settings, logo: params.get('logo') }
@@ -347,6 +347,9 @@
   const screenState = params.get('screenState')
   if (screenState) for (const screen of state.screens ?? []) if (screen.hardware) screen.hardware.status = { state: screenState, detail: null, isConnected: screenState === 'Connected' }
   state.foundDevices = (params.get('found') ?? '').split(',').filter((id) => id !== '')
+  // devices=off: the wheel is turned off (Devices offers Turn on); devices=none: nothing added yet (Devices' empty state).
+  if (params.get('devices') === 'off') state.devices = state.devices.map((device, index) => (index === 0 ? { ...device, disabled: true } : device))
+  if (params.get('devices') === 'none') state.devices = []
   // listening=<deviceId>:<function>: that function waits for its wheel button (devices.buttonListen).
   const listening = params.get('listening')
   if (listening && state.buttons) {
@@ -354,7 +357,7 @@
     state.buttons = { ...state.buttons, listening: { deviceId, command } }
   }
   if (params.get('frame') === 'none' && state.telemetry) state.telemetry = { ...state.telemetry, frame: null }
-  // telemetry=unsupported: what a Mac reports: the LMU source is Windows-only. The Overview's game card, the status bar's game link and Help's Checks say so.
+  // telemetry=unsupported: what a Mac reports: the LMU source is Windows-only. The status bar's game link and Help's Checks say so.
   if (params.get('telemetry') === 'unsupported' && state.telemetry) {
     state.telemetry = {
       ...state.telemetry,
@@ -364,20 +367,18 @@
   }
   // Payloads captured before the results import existed carry no `resultsImport`; preview as LMU does.
   state.resultsImport ??= { available: true, sourceName: 'the Le Mans Ultimate results folder' }
-  // The first-run setup: off unless asked for. No game on the Mac look, as the host reports there.
+  // The first-run setup: off (done) unless asked for. The host reports the game folder either way; no game
+  // on a Mac (platform=mac), as the host reports there.
   const firstRun = params.get('firstRun')
-  state.firstRun =
-    firstRun === null
-      ? { done: true, game: null }
-      : {
-          done: false,
-          game:
-            params.get('platform') === 'mac'
-              ? null
-              : firstRun === 'missing'
-                ? { folder: '', chosen: false, found: false, setupCount: 0, resultsCount: 0 }
-                : { folder: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Le Mans Ultimate', chosen: false, found: true, setupCount: 214, resultsCount: 752 },
-        }
+  state.firstRun = {
+    done: firstRun === null,
+    game:
+      params.get('platform') === 'mac'
+        ? null
+        : firstRun === 'missing'
+          ? { folder: '', chosen: false, found: false, setupCount: 0, resultsCount: 0 }
+          : { folder: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Le Mans Ultimate', chosen: false, found: true, setupCount: 214, resultsCount: 752 },
+  }
   state.account =
     params.get('account') === 'signed-in'
       ? { signedIn: true, serverUrl: 'http://localhost:8080', email: 'alex@sprint.local', displayName: 'Alex Morgan' }
@@ -407,14 +408,93 @@
     ? previewLink('Connected', 'Engineer')
     : previewLink(params.get('link'), params.get('linkRole') === 'Engineer' ? 'Engineer' : 'Driver')
   state.pitWallLayout = samplePitWallLayout()
+  // Plans (not in a capture): a daily at Spa, where the game is (in its practice, a car with
+  // virtual energy), the 6 hours there coming up, a weekly at Monza in a car without virtual
+  // energy, and the Le Mans test done.
+  if (!capture && state.plans?.length) {
+    const sixHours = state.plans.find((plan) => plan.id === 'plan-spa-6h')
+    const monza = state.plans.find((plan) => plan.id === 'plan-monza-sprint')
+    const leMans = state.plans.find((plan) => plan.id === 'plan-lemans-test')
+    const daily = {
+      ...structuredClone(sixHours),
+      id: 'plan-daily-spa',
+      name: 'Daily · Spa',
+      kind: 'Daily',
+      status: 'Armed',
+      raceLengthValue: 30,
+      setupReferences: ['Fixed'],
+      notes: 'Short-fill is fine, the daily runs one stint. Watch Eau Rouge on cold tyres.',
+      createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
+    }
+    // `planState=tracking`: the daily's race is on (its Finish shows instead of Not this one).
+    if (params.get('planState') === 'tracking') {
+      const started = new Date(Date.now() - 20 * 60_000).toISOString()
+      Object.assign(daily, {
+        status: 'Tracking',
+        startedAt: started,
+        segments: [{ id: 'seg-daily-race', kind: 'Race', source: 'Detected', sourceConfidence: 'Medium', liveSessionType: 'Race', actualStart: started, actualEnd: null, laps: [125.9, 125.4, 125.6].map((lapTimeSeconds, index) => ({ lapNumber: index + 1, lapTimeSeconds, isValid: true, fuelRemainingLiters: null })) }],
+      })
+    }
+    // `planState=declined`: the daily was put back (Not this one) with the game still at its car and
+    // track, which the host remembers as the plan names them, so Follow this plan shows.
+    if (params.get('planState') === 'declined') {
+      daily.status = 'Draft'
+      state.settings.lastSeenContext = { game: daily.game, car: daily.car, track: daily.track }
+    }
+    // `planState=finished`: the daily was finished after qualifying, its race never driven.
+    if (params.get('planState') === 'finished') {
+      const started = new Date(Date.now() - 50 * 60_000).toISOString()
+      const ended = new Date(Date.now() - 30 * 60_000).toISOString()
+      Object.assign(daily, {
+        status: 'Completed',
+        startedAt: started,
+        endedAt: ended,
+        segments: [{ id: 'seg-daily-quali', kind: 'Qualifying', source: 'Detected', sourceConfidence: 'Medium', liveSessionType: 'Qualify', actualStart: started, actualEnd: ended, laps: [124.9, 124.6].map((lapTimeSeconds, index) => ({ lapNumber: index + 1, lapTimeSeconds, isValid: true, fuelRemainingLiters: null })) }],
+      })
+    }
+    Object.assign(sixHours, { kind: 'Special', status: 'Draft' })
+    Object.assign(monza, { car: 'Oreca 07', kind: 'Weekly', mode: 'Planned' })
+    Object.assign(leMans, { kind: 'Custom' })
+    leMans.segments[0].laps = [215.9, 214.6, 216.2].map((lapTimeSeconds, index) => ({ lapNumber: index + 1, lapTimeSeconds, isValid: true, fuelRemainingLiters: null }))
+    // The Spa weekend done: practice, qualifying and the race on Sep 28, in Sessions as one entry.
+    // The host names a plan's car as it names the session's (CarNames), the sample's model-named
+    // sessions get that name further down.
+    const weekend = {
+      ...structuredClone(leMans),
+      id: 'plan-spa-weekend',
+      name: 'Spa 6 Hours prep',
+      car: 'Hypercar Porsche',
+      track: 'Circuit de Spa-Francorchamps',
+      kind: 'Special',
+      qualifyingIncluded: true,
+      createdAt: '2026-09-28T17:30:00+00:00',
+      startedAt: '2026-09-28T19:10:00+00:00',
+      endedAt: '2026-09-28T21:30:00+00:00',
+    }
+    weekend.segments = [{ ...weekend.segments[0], id: 'seg-spa-weekend-race', actualStart: '2026-09-28T20:00:00+00:00', actualEnd: '2026-09-28T20:32:00+00:00', laps: [] }]
+    state.plans = [daily, ...state.plans, weekend]
+    state.planFuel = {
+      ...state.planFuel,
+      // ≈14 laps + 1 spare at 6.4 % a lap: 96 % of a full charge.
+      'plan-daily-spa': {
+        laps: 14,
+        lapTime: { value: 125, source: 'History', laps: 14 },
+        fuelPerLap: { value: 5.1, source: 'History', laps: 14 },
+        reserveLaps: 1,
+        totalLiters: 76.5,
+        tankLiters: 90,
+        stints: { lapsPerStint: 15, liters: [76.5], limitedBy: 'Energy' },
+        energyPerLap: { value: 0.064, source: 'History', laps: 14 },
+      },
+    }
+  }
   // How each car and track is shown (CarMarks), as the host adds them from its class and track catalogs.
   const sampleCars = { 'Porsche 963': ['HYP', 'Porsche'], 'Ferrari 499P': ['HYP', 'Ferrari'], 'Oreca 07': ['LMP2 ELMS', 'Oreca'], 'BMW M4 LMGT3': ['LMGT3', 'BMW'] }
   const sampleCountries = { 'Circuit de Spa-Francorchamps': 'BE', 'Autodromo Nazionale Monza': 'IT', 'Circuit de la Sarthe': 'FR' }
   const marksOf = (car, track) => ({ car, classTag: sampleCars[car]?.[0] ?? null, make: sampleCars[car]?.[1] ?? null, country: sampleCountries[track] ?? null })
   // A capture carries the host's own marks.
   if (!capture) {
-    for (const session of state.recentSessions ? [state.recentSessions.last, ...state.recentSessions.earlier] : []) session.marks ??= marksOf(session.car, session.track)
-    state.planMarks = Object.fromEntries((state.plans ?? []).map((plan) => [plan.id, marksOf(plan.car, plan.track)]))
+    state.planMarks = Object.fromEntries((state.plans ?? []).map((plan) => [plan.id, marksOf(plan.car === 'Hypercar Porsche' ? 'Porsche 963' : plan.car, plan.track)]))
   }
   const linkSession = state.link.session
   state.linkMarks = linkSession ? marksOf(linkSession.car, linkSession.track) : null
@@ -425,40 +505,17 @@
   let pendingDiscord = null
   const syncReport = (uploaded, downloaded) => ({ uploaded, downloaded, conflicts: 0, removedLocally: 0 })
 
-  // On track (training against an older lap): laps on the sample's course, the fastest picked.
+  // The training HUD (state.compare): Ada's shared lap is the one it drives against, the HUD off.
   const training = params.get('training')
-  const spa = { game: 'LeMansUltimate', trackCourse: 'Circuit de Spa-Francorchamps', carModel: 'Porsche 963', marks: marksOf('Porsche 963', 'Circuit de Spa-Francorchamps') }
-  const lapOn = (sessionId, lapNumber, seconds, startedAt, tier, sharedFrom = null) => ({
-    sessionId, lapNumber, label: `Lap ${lapNumber}`, detail: '', lapTimeSeconds: seconds, tier,
-    context: { ...spa, trackLengthMeters: 6981.6, carClass: 'Hypercar' }, sessionStartedAt: startedAt, sharedFrom,
-    traceId: `${sessionId}/${lapNumber}`, hasChannels: tier === 'FullTrace',
-    unavailableReason: tier === 'FullTrace' ? null : 'Lap time only — imported, or only part of the lap was seen.',
-  })
-  const trainingLaps = [
-    lapOn('shared-ada', 3, 124.88, '2026-10-02T19:10:00+00:00', 'FullTrace', 'Ada Brandt'),
-    lapOn('shared-jonas', 7, 125.102, '2026-10-30T20:15:00+00:00', 'FullTrace', 'Jonas K.'),
-    lapOn('spa-0928', 5, 125.263, '2026-09-28T18:02:00+00:00', 'FullTrace'),
-    lapOn('spa-0928', 1, 125.4, '2026-09-28T18:02:00+00:00', 'FullTrace'),
-    lapOn('spa-0928', 4, 125.912, '2026-09-28T18:02:00+00:00', 'FullTrace'),
-    lapOn('spa-0920', 3, 126.031, '2026-09-20T17:40:00+00:00', 'TimeOnly'),
-    lapOn('spa-0920', 2, 126.4, '2026-09-20T17:40:00+00:00', 'FullTrace'),
-  ]
   if (!capture) {
-    state.compare =
-      training === 'none'
-        ? { courses: [], course: null, laps: [], lapCount: 0, target: null, hudOpen: false, arranging: false, fullscreen: false }
-        : {
-            courses: [spa, { game: 'LeMansUltimate', trackCourse: 'Autodromo Nazionale Monza', carModel: 'Porsche 963', marks: marksOf('Porsche 963', 'Autodromo Nazionale Monza') }],
-            course: spa,
-            laps: trainingLaps,
-            lapCount: 42,
-            target: params.get('chase') === 'none' ? null : { sessionId: 'shared-ada', lapNumber: 3, label: '2:04.880 · Ada Brandt', lapTimeSeconds: 124.88 },
-            hudOpen: training === 'on',
-            arranging: training === 'arrange',
-            fullscreen: params.get('fullscreen') === '1',
-            metersBehind: 200,
-            metersAhead: 600,
-          }
+    state.compare = {
+      target: training === 'none' ? null : { sessionId: 'sample-ada', lapNumber: 1, label: '2:04.380 · Ada Brandt', lapTimeSeconds: 124.38 },
+      hudOpen: training === 'on',
+      arranging: training === 'arrange',
+      fullscreen: params.get('fullscreen') === '1',
+      metersBehind: 200,
+      metersAhead: 600,
+    }
     state.settings = { ...state.settings, liveCompare: { version: 3, panelIds: ['throttle', 'brake', 'speed'], showDelta: true, layouts: [] } }
   }
 
@@ -492,12 +549,12 @@
     }]
   }
 
-  // A made-up line for each On track lap with one: speed dips at five corners, each lap a little
+  // A made-up line for each lap with one: speed dips at five corners, each lap a little
   // faster or slower in each, and elapsed time integrated from it to the lap's own time. Pedals
   // follow the speed (with what the car got: ABS easing the brake, TC the throttle out of the
   // slow corners), steering and gear follow the corners, and the car drives a lumpy loop.
   const sampleTrace = (sessionId, lapNumber) => {
-    const lap = [...trainingLaps, ...(state.analysis?.courseLaps ?? [])].find((candidate) => candidate.sessionId === sessionId && candidate.lapNumber === lapNumber)
+    const lap = (state.analysis?.courseLaps ?? []).find((candidate) => candidate.sessionId === sessionId && candidate.lapNumber === lapNumber)
     if (!lap || !lap.hasChannels) return null
     let seed = [...`${sessionId}/${lapNumber}`].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7)
     const random = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32)
@@ -595,7 +652,7 @@
   const setupsMode = params.get('setups')
   // classTag, make, the circuit, its layout and country are what the host adds from its class and
   // track catalogs. Only bA… names carry their own tags; the rest are the driver's (taggedByDriver)
-  // or none yet ("Low drag" shows "+ Tag").
+  // or none yet ("Low drag" sits under Not sorted).
   const setupTags = { Hypercar: 'HYP', GT3: 'LMGT3', LMP2: 'LMP2', 'LMP2 ELMS': 'LMP2 ELMS' }
   const setupTracks = {
     Spa: ['spa', 'Spa-Francorchamps', 'Grand Prix', 'BE'],
@@ -604,34 +661,58 @@
     Silverstone: ['silverstone', 'Silverstone', 'Grand Prix', 'GB'],
     'Silverstone National': ['silverstone', 'Silverstone', 'National', 'GB'],
   }
-  const setup = (id, name, car, carClass, trackName, savedAt, session, style, version, versions = 1) => {
+  const setup = (id, name, car, carClass, trackName, savedAt, category, conditions, style, version, versions = 1) => {
     const [circuitId, circuitName, layout, country] = setupTracks[trackName]
     return {
       // carName is the car as laps are filed (the host's CarNames.Name): class and make, the LMP2s by series.
       id, name, track: trackName, trackName, circuitId, circuitName, layout, car, carClass,
       carName: carClass === 'LMP2 ELMS' ? 'LMP2 ELMS' : carClass === 'LMP2' ? 'LMP2 WEC' : `${carClass === 'GT3' ? 'LMGT3' : carClass} ${car.split(' ')[0]}`,
-      season: carClass === 'LMP2 ELMS' ? 'ELMS 2025' : 'WEC 2025', savedAt, versions, session, style, version,
-      taggedByDriver: !name.startsWith('bA') && (session !== null || style !== null),
+      season: carClass === 'LMP2 ELMS' ? 'ELMS 2025' : 'WEC 2025', savedAt, versions, category, conditions, style, version,
+      taggedByDriver: !name.startsWith('bA') && (category !== null || conditions !== null || style !== null),
       classTag: setupTags[carClass] ?? carClass, make: car.split(' ')[0], country,
     }
   }
   const sampleSetups = setupsMode === 'none' ? [] : [
-    setup('race-v3', 'Race v3', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-30T19:12:00Z', 'Race', null, '3', 3),
-    setup('race-wet', 'Race wet', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-29T18:40:00Z', 'Race', 'Wet', null),
-    setup('quali', 'Quali', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-28T20:05:00Z', 'Quali', null, null),
-    setup('ba-963-spa-eq', 'bA2_963_SPA_E_Q_V2_0_0', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-18T12:21:00Z', 'Quali', 'Esport', '2.0.0'),
-    setup('ba-963-spa-sr', 'bA2_963_SPA_S_R_V2_0_0', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-18T12:21:00Z', 'Race', 'Safe', '2.0.0'),
-    setup('low-drag', 'Low drag', 'Porsche 963', 'Hypercar', 'Monza', '2026-10-12T17:30:00Z', null, null, null, 2),
-    setup('quali-low-drag', 'Quali low drag', 'Porsche 963', 'Hypercar', 'Monza', '2026-10-12T17:10:00Z', 'Quali', null, null),
-    setup('ba-499-lm-eq', 'bA2_499P_LM_E_Q_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Quali', 'Esport', '1.1.0'),
-    setup('ba-499-lm-er', 'bA2_499P_LM_E_R_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Race', 'Esport', '1.1.0'),
-    setup('ba-499-lm-wr', 'bA2_499P_LM_W_R_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Race', 'Wet', '1.1.0'),
-    setup('m4-spa-race', 'Sprint race', 'BMW M4 LMGT3', 'GT3', 'Spa', '2026-09-21T16:00:00Z', 'Race', null, null),
-    setup('m4-spa-safe', 'bA_M4_SPA_S_R06', 'BMW M4 LMGT3', 'GT3', 'Spa', '2026-09-14T11:00:00Z', 'Race', 'Safe', '6'),
-    setup('oreca-elms-gp', 'bA2_O07_SIL_E_R_V1_0_0', 'Oreca 07', 'LMP2 ELMS', 'Silverstone', '2026-09-10T10:00:00Z', 'Race', 'Esport', '1.0.0'),
-    setup('oreca-elms-nat', 'National test', 'Oreca 07', 'LMP2 ELMS', 'Silverstone National', '2026-09-09T10:00:00Z', null, null, null),
-    setup('oreca-wec-spa', 'bA2_O07_SPA_S_R_V1_0_0', 'Oreca 07', 'LMP2', 'Spa', '2026-09-08T10:00:00Z', 'Race', 'Safe', '1.0.0'),
+    setup('race-v3', 'Race v3', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-30T19:12:00Z', 'Race', 'Dry', 'Esport', null, 3),
+    setup('ba-963-spa-sr', 'bA2_963_SPA_S_R_V2_0_0', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-29T12:21:00Z', 'Race', 'Dry', 'Safe', '2.0.0'),
+    setup('race-wet', 'Race wet', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-20T18:40:00Z', 'Race', 'Wet', 'Safe', null),
+    setup('le-mans-low-drag', 'Le Mans low drag', 'Porsche 963', 'Hypercar', 'Le Mans', '2026-10-25T18:40:00Z', 'Race', 'Dry', 'Esport', null),
+    setup('quali', 'Quali', 'Porsche 963', 'Hypercar', 'Spa', '2026-10-28T20:05:00Z', 'Quali', 'Dry', 'Esport', null),
+    setup('ba-963-lm-eq', 'bA2_963_LM_E_Q_V2_0_0', 'Porsche 963', 'Hypercar', 'Le Mans', '2026-10-18T12:21:00Z', 'Quali', 'Dry', 'Esport', '2.0.0'),
+    setup('low-drag', 'Low drag', 'Porsche 963', 'Hypercar', 'Monza', '2026-10-12T17:30:00Z', null, null, null, null, 2),
+    setup('ba-499-lm-eq', 'bA2_499P_LM_E_Q_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Quali', 'Dry', 'Esport', '1.1.0'),
+    setup('ba-499-lm-er', 'bA2_499P_LM_E_R_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Race', 'Dry', 'Esport', '1.1.0'),
+    setup('ba-499-lm-wr', 'bA2_499P_LM_W_R_V1_1_0', 'Ferrari 499P', 'Hypercar', 'Le Mans', '2026-10-05T09:00:00Z', 'Race', 'Wet', null, '1.1.0'),
+    setup('m4-spa-race', 'Sprint race', 'BMW M4 LMGT3', 'GT3', 'Spa', '2026-09-21T16:00:00Z', 'Race', 'Dry', null, null),
+    setup('m4-spa-safe', 'bA_M4_SPA_S_R06', 'BMW M4 LMGT3', 'GT3', 'Spa', '2026-09-14T11:00:00Z', 'Race', 'Dry', 'Safe', '6'),
+    setup('oreca-elms-gp', 'bA2_O07_SIL_E_R_V1_0_0', 'Oreca 07', 'LMP2 ELMS', 'Silverstone', '2026-09-10T10:00:00Z', 'Race', 'Dry', 'Esport', '1.0.0'),
+    setup('oreca-elms-nat', 'National test', 'Oreca 07', 'LMP2 ELMS', 'Silverstone National', '2026-09-09T10:00:00Z', null, null, null, null),
+    setup('oreca-wec-spa', 'bA2_O07_SPA_S_R_V1_0_0', 'Oreca 07', 'LMP2', 'Spa', '2026-09-08T10:00:00Z', 'Race', 'Dry', 'Safe', '1.0.0'),
   ]
+  // How each setup drove over all its versions (the host's SetupDriving.BySetup): the list's figures.
+  const setupLaps = {
+    'race-v3': { laps: 13, sessions: 2, bestLapSeconds: 125.263, medianLapSeconds: 125.7 },
+    'ba-963-spa-sr': { laps: 9, sessions: 1, bestLapSeconds: 125.553, medianLapSeconds: 125.91 },
+    quali: { laps: 2, sessions: 1, bestLapSeconds: 126.204, medianLapSeconds: 126.204 },
+    'le-mans-low-drag': { laps: 7, sessions: 1, bestLapSeconds: 207.904, medianLapSeconds: 208.6 },
+  }
+  // What setups.save wrote per setup, oldest first: each a version Sprint saved, its values on top of the one before.
+  const setupSaves = {}
+  // setupSaved=since: a second after a setup page opens the game saves that setup (a new version on
+  // top, setupsRevision moves), so a change made there meanwhile shows "Saved in the game since".
+  let stateListener = null
+  let gameSaved = params.get('setupSaved') !== 'since'
+  const gameSavesSoon = (id) => {
+    if (gameSaved) return
+    gameSaved = true
+    setTimeout(() => {
+      ;(setupSaves[id] ??= []).push({ id: `${id}@game`, at: new Date().toISOString(), values: [], byGame: true })
+      state.setupsRevision = (state.setupsRevision ?? 0) + 1
+      stateListener?.(structuredClone(state))
+    }, 1200)
+  }
+  // Setups put in the recycle bin, for setups.restore (Undo).
+  const recycled = {}
   // A start time as the host words it in labels and details (LapCorpusFilter.Label): this machine's
   // local time, not the time zone the sample was captured in.
   const localClock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -717,59 +798,106 @@
     })
   }
 
-  // The sessions list: the sample's sessions with their runs, plus a GT3 one, an imported race
-  // with times only and a friend's shared lap, so the list has groups, tags and a faster friend.
-  // `analysis=list` shows it instead of the open session. The open session's course laps add
-  // the quali (your best here) and Ada's lap, for "your best here" and compare's pickers.
+  // The sessions list: the sample's sessions with their runs, plus the race that closed the Spa
+  // weekend (its plan, "Spa 6 Hours prep", is added with the plans above), a GT3 session and a
+  // friend's shared lap, so the list has a weekend, lone sessions and a faster friend.
+  // `analysis=list` shows the list instead of the open session; `analysis=lone` opens the GT3
+  // session, a lone session's page. The practice's course laps add the rest of its weekend (the
+  // quali and the race, out, in and pit laps among them) and Ada's lap, the chart's reference.
+  // `recording=<sessionId>` is the session being recorded ("Still running").
   if (!capture && state.analysis) {
     const base = state.analysis.filter?.sessions ?? []
-    const runsOf = { 'sample-spa-practice': 3, 'sample-spa-quali': 1, 'sample-monza-race': 1, 'sample-lemans-practice': 2 }
+    const runsOf = { 'sample-spa-practice': 3, 'sample-spa-quali': 1, 'sample-spa-race': 2, 'sample-monza-race': 1, 'sample-lemans-practice': 2, 'sample-m4-spa': 1 }
     const spaContext = base.find((entry) => entry.id === 'sample-spa-practice')?.context
+    // The race: a standing start, a stop after lap 7, the tyres fading through each stint.
+    const raceTimes = [131.42, 126.02, 125.84, 125.91, 126.05, 126.18, 133.6, 139.2, 125.76, 125.69, 125.83, 125.97, 126.08, 126.24]
     const extra = spaContext
       ? [
-          { ...base[0], id: 'sample-spa-race', kind: 'Race', origin: 'Imported', startedAt: '2026-09-27T19:30:00+00:00', lapCount: 28, tracedLapCount: 0, bestLapSeconds: 126.112, day: '2026-09-27', label: 'Race · 19:30' },
+          { ...base[0], id: 'sample-spa-race', kind: 'Race', origin: 'Recorded', startedAt: '2026-09-28T20:00:00+00:00', lapCount: raceTimes.length, tracedLapCount: raceTimes.length, bestLapSeconds: Math.min(...raceTimes), day: '2026-09-28', label: 'Race · 20:00' },
           { ...base[0], id: 'sample-ada', kind: 'Practice', origin: 'Shared', startedAt: '2026-09-25T12:00:00+00:00', lapCount: 1, tracedLapCount: 1, bestLapSeconds: 124.38, sharedFrom: 'Ada Brandt', day: '2026-09-25', label: 'Shared by Ada Brandt' },
-          { ...base[0], id: 'sample-m4-spa', context: { ...spaContext, carModel: 'BMW M4 LMGT3', carClass: 'GT3' }, startedAt: '2026-09-26T20:15:00+00:00', lapCount: 12, tracedLapCount: 12, bestLapSeconds: 138.402, day: '2026-09-26', label: 'Practice · 20:15' },
+          { ...base[0], id: 'sample-m4-spa', context: { ...spaContext, carModel: 'BMW M4 LMGT3', carClass: 'GT3' }, classTag: 'LMGT3', make: 'BMW', startedAt: '2026-09-26T20:15:00+00:00', lapCount: 12, tracedLapCount: 12, bestLapSeconds: 138.402, day: '2026-09-26', label: 'Practice · 20:15' },
         ]
       : []
+    // The Spa weekend was driven dry, under its plan (the id the host stamps on its laps); the rest
+    // say nothing of their conditions and had no plan running.
+    const spaWeekend = (entry) => entry.id.startsWith('sample-spa-')
     state.analysis.sessions = [...base, ...extra]
-      .map((entry) => ({ ...entry, runs: entry.sharedFrom || entry.origin === 'Imported' ? 0 : (runsOf[entry.id] ?? 2) }))
+      .map((entry) => ({
+        ...entry,
+        runs: entry.sharedFrom || entry.origin === 'Imported' ? 0 : (runsOf[entry.id] ?? 2),
+        wetness: spaWeekend(entry) ? 0 : (entry.wetness ?? null),
+        planId: spaWeekend(entry) ? 'plan-spa-weekend' : (entry.planId ?? null),
+      }))
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    state.analysis.recording = params.get('recording')
     // Each session's CarMarks, as the host adds them (CorpusSession.Marks).
     const sessionMarks = (entry) => ({ car: entry.context?.carType ?? entry.context?.carModel ?? '', classTag: entry.classTag ?? null, make: entry.make ?? null, country: entry.country ?? null })
     for (const entry of state.analysis.sessions) entry.marks ??= sessionMarks(entry)
     if (state.analysis.session) state.analysis.session.marks ??= sessionMarks(state.analysis.session)
+    // A lap's three sectors, as the host splits them (CorpusLap.Sectors): Spa's are about 32 %, 45 % and 23 %.
+    const sectorsOf = (seconds) => [0.318, 0.452].map((share) => Math.round(seconds * share * 1000) / 1000)
+    const withSectors = (lap) => {
+      const [first, second] = sectorsOf(lap.lapTimeSeconds)
+      return { ...lap, sectors: lap.sectors ?? [first, second, Math.round((lap.lapTimeSeconds - first - second) * 1000) / 1000] }
+    }
     const session = state.analysis.session
+    const lapOf = (sessionId, lapNumber, lapTimeSeconds, { sharedFrom = null, outing = 1, pitLane = false, startedAt = '2026-09-28T19:10:00+00:00', kind = 'Qualify' } = {}) => ({
+      ...state.analysis.laps[0], sessionId, lapNumber, label: `Lap ${lapNumber}`, lapTimeSeconds, tier: 'FullTrace', hasChannels: true,
+      detail: sharedFrom ? `Shared by ${sharedFrom} · ${localClock('2026-09-25T12:00:00+00:00')}` : `${kind} · ${localClock(startedAt)}`,
+      unavailableReason: null, sharedFrom, traceId: `${sessionId}/${lapNumber}`, outing, pitLane, sessionStartedAt: sharedFrom ? '2026-09-25T12:00:00+00:00' : startedAt,
+      // Ada's lap came with her notes, read-only here.
+      notes: sharedFrom
+        ? [
+            { id: 'ada-c1', distanceMeters: 480, text: 'Brake at the 100 board, not before', author: sharedFrom, createdAt: '2026-09-25T12:10:00Z', mine: false },
+            { id: 'ada-c3', distanceMeters: 3180, text: 'TC 5 from here: the rear steps out on exit', author: sharedFrom, createdAt: '2026-09-25T12:11:00Z', mine: false },
+          ]
+        : [],
+    })
+    const runOf = (sessionId, outing, number, laps, setup = null) => ({
+      sessionId, outing, number, laps: laps.length, bestLapSeconds: Math.min(...laps.map((lap) => lap.lapTimeSeconds)), startedAt: null, setup, guess: null, pace: runPace(laps, true), startSettings: null,
+    })
     if (params.get('analysis') === 'list' || params.get('analysis') === 'many') {
       state.analysis.session = null
       state.analysis.laps = []
       state.analysis.runs = []
       state.analysis.courseLaps = []
       state.analysis.courseRuns = []
+    } else if (params.get('analysis') === 'lone') {
+      // The GT3 practice at Spa: one run of twelve laps, out of the garage and back in.
+      const m4 = state.analysis.sessions.find((entry) => entry.id === 'sample-m4-spa')
+      const times = [146.2, 139.31, 138.402, 138.77, 138.95, 139.4, 138.61, 138.88, 139.12, 139.35, 139.6, 144.9]
+      const laps = times.map((seconds, index) =>
+        withSectors({
+          ...lapOf('sample-m4-spa', index + 1, seconds, { pitLane: index === 0 || index === times.length - 1, startedAt: m4.startedAt, kind: 'Practice' }),
+          context: { ...m4.context },
+          frontCompound: 'Medium',
+          rearCompound: 'Medium',
+          notes: [],
+        }),
+      )
+      state.analysis.session = m4
+      state.analysis.laps = laps
+      state.analysis.runs = [runOf('sample-m4-spa', 1, 1, laps, { snapshotId: 'gt3-quali@0', name: 'GT3 quali', setupId: 'gt3-quali' })]
+      state.analysis.courseLaps = [...laps].sort((a, b) => a.lapTimeSeconds - b.lapTimeSeconds)
+      state.analysis.courseRuns = state.analysis.runs
     } else if (session?.id === 'sample-spa-practice') {
-      const lapOf = (sessionId, lapNumber, lapTimeSeconds, sharedFrom = null) => ({
-        ...state.analysis.laps[0], sessionId, lapNumber, label: `Lap ${lapNumber}`, lapTimeSeconds, tier: 'FullTrace', hasChannels: true,
-        detail: sharedFrom ? `Shared by ${sharedFrom} · ${localClock('2026-09-25T12:00:00+00:00')}` : `Qualify · ${localClock('2026-09-28T19:10:00+00:00')}`,
-        unavailableReason: null, sharedFrom, traceId: `${sessionId}/${lapNumber}`, outing: 1, sessionStartedAt: sharedFrom ? '2026-09-25T12:00:00+00:00' : '2026-09-28T19:10:00+00:00',
-        // Ada's lap came with her notes, read-only here.
-        notes: sharedFrom
-          ? [
-              { id: 'ada-c1', distanceMeters: 480, text: 'Brake at the 100 board, not before', author: sharedFrom, createdAt: '2026-09-25T12:10:00Z', mine: false },
-              { id: 'ada-c3', distanceMeters: 3180, text: 'TC 5 from here: the rear steps out on exit', author: sharedFrom, createdAt: '2026-09-25T12:11:00Z', mine: false },
-            ]
-          : [],
-      })
+      state.analysis.laps = state.analysis.laps.map(withSectors)
+      const quali = [131.2, 124.877, 124.501, 133.04].map((seconds, index) => withSectors(lapOf('sample-spa-quali', index + 1, seconds, { pitLane: index === 0 || index === 3 })))
+      const race = raceTimes.map((seconds, index) =>
+        withSectors(lapOf('sample-spa-race', index + 1, seconds, { outing: index < 7 ? 1 : 2, pitLane: index === 6 || index === 7, startedAt: '2026-09-28T20:00:00+00:00', kind: 'Race' })),
+      )
       state.analysis.courseLaps = [
         ...state.analysis.laps,
-        lapOf('sample-spa-quali', 3, 124.501),
-        lapOf('sample-spa-quali', 2, 124.877),
-        lapOf('sample-ada', 1, 124.38, 'Ada Brandt'),
+        ...quali,
+        ...race,
+        withSectors(lapOf('sample-ada', 1, 124.38, { sharedFrom: 'Ada Brandt' })),
       ].sort((a, b) => a.lapTimeSeconds - b.lapTimeSeconds)
-      // Compare runs' choice: this session's runs, then the quali's one run (shared laps have none).
-      const qualiLaps = state.analysis.courseLaps.filter((lap) => lap.sessionId === 'sample-spa-quali')
+      // Compare runs' choice: this session's runs, then the quali's one and the race's two (shared laps have none).
       state.analysis.courseRuns = [
         ...state.analysis.runs,
-        { sessionId: 'sample-spa-quali', outing: 1, number: 1, laps: qualiLaps.length, bestLapSeconds: Math.min(...qualiLaps.map((lap) => lap.lapTimeSeconds)), startedAt: null, setup: null, guess: null, pace: runPace(qualiLaps, true), startSettings: null },
+        runOf('sample-spa-quali', 1, 1, quali),
+        runOf('sample-spa-race', 1, 1, race.filter((lap) => lap.outing === 1), { snapshotId: 'race-v3@0', name: 'Race v3', setupId: 'race-v3' }),
+        runOf('sample-spa-race', 2, 2, race.filter((lap) => lap.outing === 2), { snapshotId: 'race-v3@0', name: 'Race v3', setupId: 'race-v3' }),
       ]
     }
   }
@@ -816,7 +944,7 @@
       const kind = kinds[index % kinds.length]
       const startedAt = new Date(Date.parse('2026-11-15T20:00:00Z') - index * 2.3 * 86_400_000).toISOString()
       many.push({
-        ...template, id: `many-${index}`, kind, origin: 'Recorded', sharedFrom: null, startedAt, day: startedAt.slice(0, 10), runs: kind === 'Practice' ? 3 : 1,
+        ...template, id: `many-${index}`, kind, origin: 'Recorded', sharedFrom: null, planId: null, startedAt, day: startedAt.slice(0, 10), runs: kind === 'Practice' ? 3 : 1,
         lapCount: kind === 'Race' ? 26 : 9, tracedLapCount: kind === 'Race' ? 26 : 9,
         bestLapSeconds: lap * (car[0] === 'GT3' || car[0] === 'GTE' ? 1.11 : 1) + ((index * 37) % 1000) / 600,
         label: `${kind} · 20:00`,
@@ -825,6 +953,58 @@
     }
     state.analysis.sessions = [...many, ...state.analysis.sessions.filter((entry) => entry.sharedFrom)]
     state.analysis.session = null
+  }
+
+  // The Overview (`view=Home`): twelve weeks of racing up to today, so every chart has something to
+  // draw — the Porsche at Spa most (getting faster), the Oreca at Le Mans, Monza, Imola in the BMW
+  // and Bahrain — and friends' laps there (Ada at Spa and Monza, Jonas at Le Mans and Imola). Session
+  // `ov-0` is today's: `recording=ov-0` makes it the running one. `overview=new` is a new driver:
+  // no sessions and no plans (with `training=none&devices=none`, nothing picked or added either).
+  if (!capture && state.analysis && params.get('view') === 'Home') {
+    const template = state.analysis.sessions.find((entry) => !entry.sharedFrom) ?? state.analysis.sessions[0]
+    const cars = {
+      porsche: ['Hyper', 'Hypercar Porsche', 'Porsche 963'],
+      oreca: ['LMP2_ELMS', 'LMP2 ELMS', 'Oreca 07'],
+      bmw: ['GT3', 'LMGT3 BMW', 'BMW M4 LMGT3'],
+    }
+    const tracks = { spa: 'Circuit de Spa-Francorchamps', lemans: 'Circuit de la Sarthe', monza: 'Autodromo Nazionale Monza', imola: 'Autodromo Enzo e Dino Ferrari', bahrain: 'Bahrain International Circuit' }
+    const countries = { spa: 'BE', lemans: 'FR', monza: 'IT', imola: 'IT', bahrain: 'BH' }
+    const tags = { porsche: 'HYP', oreca: 'LMP2 ELMS', bmw: 'LMGT3' }
+    const marksOf = (car, track) => ({ car: cars[car][2], classTag: tags[car], make: cars[car][2].split(' ')[0], country: countries[track] })
+    const today = new Date()
+    const at = (daysAgo, hour) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo, hour, 0).toISOString()
+    // [days ago, hour, kind, car, track, best lap, laps]
+    const driven = [
+      [0, 19, 'Practice', 'porsche', 'spa', 125.263, 14], [2, 20, 'Qualifying', 'porsche', 'spa', 125.44, 6], [3, 19, 'Practice', 'porsche', 'spa', 125.81, 22],
+      [5, 21, 'Race', 'oreca', 'lemans', 207.904, 18], [6, 20, 'Practice', 'oreca', 'lemans', 208.6, 12], [9, 19, 'Practice', 'porsche', 'spa', 125.97, 26],
+      [11, 20, 'Practice', 'porsche', 'monza', 97.86, 30], [13, 18, 'Race', 'porsche', 'spa', 126.52, 24], [16, 19, 'Practice', 'porsche', 'spa', 126.4, 18],
+      [17, 21, 'Practice', 'bmw', 'imola', 91.884, 20], [20, 20, 'Practice', 'porsche', 'spa', 126.84, 16], [23, 19, 'Practice', 'porsche', 'bahrain', 111.2, 15],
+      [26, 20, 'Practice', 'porsche', 'spa', 127.12, 20], [29, 19, 'Practice', 'porsche', 'spa', 127.91, 12], [33, 20, 'Practice', 'oreca', 'lemans', 209.2, 10],
+      [38, 19, 'Practice', 'porsche', 'monza', 98.4, 25], [44, 20, 'Race', 'porsche', 'spa', 128.2, 22], [51, 21, 'Practice', 'bmw', 'imola', 92.6, 18],
+      [58, 19, 'Practice', 'porsche', 'spa', 128.6, 28], [64, 20, 'Practice', 'oreca', 'lemans', 210.1, 14], [71, 19, 'Practice', 'porsche', 'bahrain', 112.4, 16],
+      [78, 20, 'Practice', 'porsche', 'spa', 129.3, 20],
+    ]
+    const sessionOf = ([daysAgo, hour, kind, car, track, best, laps], index) => ({
+      ...template, id: `ov-${index}`, kind, origin: 'Recorded', sharedFrom: null, planId: null, startedAt: at(daysAgo, hour), day: at(daysAgo, hour).slice(0, 10),
+      runs: kind === 'Practice' ? 2 : 1, lapCount: laps, tracedLapCount: laps, bestLapSeconds: best, wetness: 0,
+      drivenSeconds: Math.round(laps * best * 1.03), cleanLaps: Math.round(laps * (0.78 + (index % 4) * 0.04)), marks: marksOf(car, track),
+      context: { ...template.context, carClass: cars[car][0], carModel: cars[car][1], carType: cars[car][2], trackCourse: tracks[track] },
+    })
+    const friendOf = (who, car, track, best, index) => ({
+      ...template, id: `ov-friend-${index}`, kind: 'Practice', origin: 'Shared', sharedFrom: who, planId: null, startedAt: at(40 + index, 12), day: at(40 + index, 12).slice(0, 10),
+      runs: 0, lapCount: 1, tracedLapCount: 1, bestLapSeconds: best, drivenSeconds: best, cleanLaps: 1, marks: marksOf(car, track),
+      context: { ...template.context, carClass: cars[car][0], carModel: cars[car][1], carType: cars[car][2], trackCourse: tracks[track] },
+    })
+    const friends = [friendOf('Ada Brandt', 'porsche', 'spa', 124.88, 0), friendOf('Jonas Weber', 'oreca', 'lemans', 206.992, 1), friendOf('Ada Brandt', 'porsche', 'monza', 97.98, 2), friendOf('Jonas Weber', 'bmw', 'imola', 91.64, 3)]
+    state.analysis.sessions = params.get('overview') === 'new' ? [] : [...driven.map(sessionOf), ...friends, ...state.analysis.sessions]
+    if (params.get('overview') === 'new') state.plans = []
+  }
+  // Every sample session's time on track and clean laps, as the host adds them (CorpusSession).
+  if (!capture && state.analysis) {
+    for (const entry of state.analysis.sessions) {
+      entry.drivenSeconds ??= Math.round(entry.lapCount * (entry.bestLapSeconds ?? 0) * 1.03)
+      entry.cleanLaps ??= Math.round(entry.lapCount * 0.8)
+    }
   }
 
   // Each session's label as the host words it (LapCorpusFilter.Label): the kind and the start in
@@ -902,33 +1082,93 @@
       ['Dampers', corner, 'Fast rebound', 3, (step) => `${step + 1}`],
     ]),
   ]
-  const sampleSheet = (id, version) => {
-    const item = sampleSetups.find((candidate) => candidate.id === id)
-    if (!item) return null
-    const versions = Array.from({ length: item.versions }, (_, index) => ({
-      id: `${id}@${index}`,
-      savedAt: new Date(Date.parse(item.savedAt) - index * 86_400_000).toISOString(),
-      isCurrent: index === 0,
-    }))
-    const shown = version ? versions.find((candidate) => candidate.id === version) : versions[0]
-    if (!shown) return null
-    let seed = [...shown.id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7)
+  // One version's values: each setup moves about a third of its values a step or two off the base;
+  // the right-hand corner usually follows the left one, so most axles read as one value. A version
+  // Sprint saved (setups.save) is the one before it with the saved values on top.
+  const sheetReadings = (id, versionId) => {
+    const saves = setupSaves[id] ?? []
+    const saved = saves.findIndex((save) => save.id === versionId)
+    if (saved >= 0) {
+      const before = sheetReadings(id, saved > 0 ? saves[saved - 1].id : `${id}@0`)
+      const values = new Map(saves[saved].values.map((value) => [`${value.section}/${value.key}`, value]))
+      return before.map((reading) => {
+        const value = values.get(`${reading.section}/${reading.key}`)
+        return value ? { ...reading, step: value.step, display: value.display } : reading
+      })
+    }
+    let seed = [...versionId].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7)
     const random = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32)
-    // Each setup moves about a third of its values a step or two off the base; the right-hand
-    // corner usually follows the left one, so most axles read as one value.
     const offsets = new Map()
-    const readings = SHEET.map(([tab, group, label, base, display]) => {
+    return SHEET.map(([tab, group, label, base, display]) => {
       const pair = `${tab}/${group.replace(/ (left|right)$/, '')}/${label}`
       const offset = group.endsWith('right') && offsets.has(pair) && random() < 0.9 ? offsets.get(pair) : random() < 0.35 ? Math.round(random() * 4 - 2) : 0
       offsets.set(pair, offset)
       const step = Math.max(0, base + offset)
       return { section: group.toUpperCase(), key: label, tab, group, label, display: display(step), step }
     })
-    // The oldest version of a setup with several was kept before Sprint kept files (SetupLibrary.NoOriginal).
-    const noOriginal = item.versions > 1 && shown.id === versions[versions.length - 1].id
-    const exportUnavailable = noOriginal ? "Sprint kept this version's values but not its file, so it can't be exported." : null
-    return { setup: item, versionId: shown.id, readings, versions, exportUnavailable }
   }
+  // A setup's versions, newest first: Sprint's saves, then the game's (`<id>@<n>`, @0 the newest).
+  const setupVersions = (item) => [
+    ...(setupSaves[item.id] ?? []).map((save) => ({ id: save.id, savedAt: save.at, bySprint: save.byGame !== true })).reverse(),
+    ...Array.from({ length: item.versions }, (_, index) => ({ id: `${item.id}@${index}`, savedAt: new Date(Date.parse(item.savedAt) - index * 86_400_000).toISOString(), bySprint: false })),
+  ]
+  // What a version changed from the one before it, as the host lists it (SetupLibrary.VersionsWithChanges).
+  const versionChanges = (id, newer, older) => {
+    if (!older) return { changes: [], changeCount: null }
+    const before = new Map(sheetReadings(id, older.id).map((reading) => [`${reading.section}/${reading.key}`, reading]))
+    const changes = sheetReadings(id, newer.id).flatMap((reading) => {
+      const was = before.get(`${reading.section}/${reading.key}`)
+      return was && was.step !== reading.step && was.display !== reading.display ? [{ label: reading.label, group: reading.group, from: was.display, to: reading.display }] : []
+    })
+    return { changes: changes.slice(0, 3), changeCount: changes.length }
+  }
+  const sampleSheet = (id, version) => {
+    const item = sampleSetups.find((candidate) => candidate.id === id)
+    if (!item) return null
+    const listed = setupVersions(item)
+    const versions = listed.map((each, index) => ({ ...each, isCurrent: index === 0, ...versionChanges(id, each, listed[index + 1]) }))
+    const shown = version ? versions.find((candidate) => candidate.id === version) : versions[0]
+    if (!shown) return null
+    const readings = sheetReadings(id, shown.id)
+    // The steps setups for this car have named (SetupLibrary.KnownSteps): this setup's versions, then the car's other setups.
+    const known = new Map()
+    for (const other of sampleSetups.filter((candidate) => candidate.car === item.car)) {
+      for (const each of setupVersions(other)) {
+        for (const reading of sheetReadings(other.id, each.id)) {
+          const key = `${reading.section}/${reading.key}`
+          if (!known.has(key)) known.set(key, { section: reading.section, key: reading.key, steps: new Map() })
+          if (!/ [+\u2212] \d+$/.test(reading.display)) known.get(key).steps.set(reading.step, reading.display)
+        }
+      }
+    }
+    // The oldest version of a setup with several was kept before Sprint kept files (SetupLibrary.NoOriginal).
+    const noOriginal = versions.length > 1 && shown.id === versions[versions.length - 1].id
+    const exportUnavailable = noOriginal ? "Sprint kept this version's values but not its file, so it can't be exported." : null
+    return {
+      setup: item,
+      versionId: shown.id,
+      file: `${item.name}.svm`,
+      readings,
+      known: [...known.values()].map((entry) => ({ section: entry.section, key: entry.key, steps: [...entry.steps].map(([step, display]) => ({ step, display })) })),
+      versions,
+      exportUnavailable,
+    }
+  }
+  // The files an import reviews (electron/main.ts sprint:setup-import-*): a setup shop's zip for the
+  // Porsche at Spa, one of them a new version of a setup there, a loose file no track names, and a
+  // readme the host skipped (SetupLibrary.ReviewImport: no setup).
+  const tracksOfSetups = Object.keys(setupTracks).map((track) => ({ track, name: setupTracks[track][2] === 'National' ? track : setupTracks[track][1] }))
+  const importReview = () => ({
+    id: 'preview-review',
+    files: [
+      { key: 'a', fileName: 'Race v3.svm', source: 'Bealien_963_Spa.zip', car: 'Porsche 963', track: 'Spa', category: 'Race', conditions: 'Dry', style: 'Esport', replacesAt: ['Spa'] },
+      { key: 'b', fileName: 'bA2_963_SPA_S_R_V3.svm', source: 'Bealien_963_Spa.zip', car: 'Porsche 963', track: 'Spa', category: 'Race', conditions: 'Dry', style: 'Safe', replacesAt: [] },
+      { key: 'c', fileName: 'bA2_963_SPA_W_R_V3.svm', source: 'Bealien_963_Spa.zip', car: 'Porsche 963', track: 'Spa', category: 'Race', conditions: 'Wet', style: null, replacesAt: [] },
+      { key: 'd', fileName: 'monza_low_df.svm', source: 'Bealien_963_Spa.zip', car: 'Porsche 963', track: null, category: null, conditions: null, style: null, replacesAt: [] },
+    ],
+    tracks: tracksOfSetups,
+    skipped: ['readme.svm is no setup'],
+  })
 
   const loading = params.get('loading') === '1'
   const never = () => new Promise(() => undefined)
@@ -941,15 +1181,40 @@
     },
     sendCommand: async (command) => {
       console.info('[preview] command', command)
-      // A setup's tag (setups.tag) lands on the sample list, so the next fetch shows it; setups.untag
-      // brings back what its name said.
-      const tagged = command?.type === 'setups.tag' || command?.type === 'setups.untag' ? sampleSetups.find((candidate) => candidate.id === command.setupId) : null
-      if (tagged && !tagged.taggedByDriver) tagged.named = { session: tagged.session, style: tagged.style }
-      if (tagged && command.type === 'setups.tag') Object.assign(tagged, { session: command.session, style: command.style, taggedByDriver: true })
-      if (tagged && command.type === 'setups.untag') Object.assign(tagged, tagged.named ?? { session: null, style: null }, { taggedByDriver: false })
+      // The setups commands land on the sample list, so the next fetch shows them.
+      const target = typeof command?.type === 'string' && command.type.startsWith('setups.') ? sampleSetups.find((candidate) => candidate.id === command.setupId) : null
+      if (target && command.type === 'setups.tag') Object.assign(target, { category: command.category, conditions: command.conditions, style: command.style, taggedByDriver: true })
+      if (target && command.type === 'setups.save') {
+        const saves = (setupSaves[target.id] ??= [])
+        saves.push({ id: `${target.id}@sprint${saves.length}`, at: new Date().toISOString(), values: command.values })
+        target.savedAt = new Date().toISOString()
+      }
+      if (target && command.type === 'setups.newVariant') {
+        const name = `${target.name} ${command.conditions} ${command.style}`
+        sampleSetups.push({ ...target, id: `${target.id}-${command.conditions}-${command.style}`.toLowerCase(), name, conditions: command.conditions, style: command.style, version: null, versions: 1, savedAt: new Date().toISOString(), taggedByDriver: true })
+      }
+      if (command?.type === 'setups.restore' && recycled[command.setupId]) {
+        sampleSetups.push(recycled[command.setupId])
+        delete recycled[command.setupId]
+      }
+      if (command?.type === 'setups.import') {
+        const review = importReview()
+        for (const pick of command.files) {
+          const file = review.files.find((candidate) => candidate.key === pick.key)
+          const [base] = sampleSetups
+          if (!file || !base || file.replacesAt.includes(pick.track)) continue
+          const [circuitId, circuitName, layout, country] = setupTracks[pick.track]
+          sampleSetups.push({ ...base, id: `imported-${file.key}`, name: file.fileName.replace(/\.svm$/, ''), track: pick.track, trackName: pick.track, circuitId, circuitName, layout, country, category: file.category, conditions: file.conditions, style: file.style, versions: 1, savedAt: new Date().toISOString(), taggedByDriver: false })
+        }
+      }
       return null
     },
-    subscribe: () => () => undefined,
+    subscribe: (listener) => {
+      stateListener = listener
+      return () => {
+        stateListener = null
+      }
+    },
     analysisTrace: async (sessionId, lapNumber) => (loading ? never() : capture ? (capture.traces?.[`${sessionId}/${lapNumber}`] ?? null) : sampleTrace(sessionId, lapNumber)),
     // A friend's lap file (electron/main.ts sprint:lap-open): read by the host, nothing filed yet.
     openLapFile: async () =>
@@ -962,15 +1227,29 @@
     importLapFile: async () => ({ outcome: 'Imported', sharedBy: 'Ada Brandt', track: 'Circuit de Spa-Francorchamps', car: 'Porsche 963', lapTimeSeconds: 124.88 }),
     discardLapFile: async () => null,
     // A capture holds no setups: the run's game folder was an empty stand-in (capture-run.mjs).
-    setups: async () => (loading ? never() : capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups }),
-    setupSheet: async (id, version) => (loading ? never() : sampleSheet(id, version)),
+    setups: async () => (loading ? never() : capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups, driven: setupLaps }),
+    setupSheet: async (id, version) => {
+      if (loading) return never()
+      if (!version) gameSavesSoon(id)
+      return sampleSheet(id, version)
+    },
     // electron/main.ts sprint:setup-export: the save dialog is skipped; the host's answers are not.
     exportSetup: async (id) => {
       const item = sampleSetups.find((candidate) => candidate.id === id)
       if (!item) return { outcome: 'failed', error: 'That setup is no longer here.' }
       return params.get('setupExport') === 'refused'
-        ? { outcome: 'failed', error: "Sprint never saves into the game's folder. Save the setup somewhere else, then copy it in yourself." }
+        ? { outcome: 'failed', error: "Export saves a copy outside the game. To put a setup in the game, add it on the Setups page." }
         : { outcome: 'saved', fileName: `${item.name}.svm` }
+    },
+    // electron/main.ts sprint:setup-import-review and -pick: the zip read for review, without a dialog.
+    reviewSetupImport: async () => ({ outcome: 'review', review: importReview() }),
+    pickSetupImport: async () => ({ outcome: 'review', review: importReview() }),
+    // electron/main.ts sprint:setup-delete: the file to the recycle bin; Undo (setups.restore) brings it back.
+    deleteSetup: async (id) => {
+      const index = sampleSetups.findIndex((candidate) => candidate.id === id)
+      if (index < 0) return { outcome: 'failed', error: 'That setup is no longer here.' }
+      recycled[id] = sampleSetups.splice(index, 1)[0]
+      return { outcome: 'deleted' }
     },
     // How each version drove: "Race v3" on runs in two sessions (its older version too), "Quali" on one.
     setupDriven: async (id) => {
@@ -984,7 +1263,21 @@
       const none = { laps: 0, sessions: 0, bestLapSeconds: null, medianLapSeconds: null, fuelPerLapLiters: null, tyres: [] }
       return Array.from({ length: item.versions }, (_, index) => ({ versionId: `${id}@${index}`, ...(driven[`${id}@${index}`] ?? none) }))
     },
-    diagnosticsLogs: async () => null,
+    // A few made-up lines, oldest first as the host sends them, so Help's Logs have rows; the level
+    // and text filters apply as the host's do.
+    diagnosticsLogs: async (level, text) => {
+      const order = ['Debug', 'Info', 'Warn', 'Error', 'Fatal']
+      const at = (time) => `2026-09-28T${time}Z`
+      const lines = [
+        { timestamp: at('11:16:01'), level: 'Info', message: 'Sprint 1.0.0 started (Stable).', exception: null },
+        { timestamp: at('11:16:02'), level: 'Info', message: 'LMU shared memory opened.', exception: null },
+        { timestamp: at('11:16:03'), level: 'Info', message: 'BavarianSimTec Omega PRO V2 connected, sending at 30 fps.', exception: null },
+        { timestamp: at('11:16:03'), level: 'Warn', message: 'USBD480 NX50: no USB interface matched VID=0x16C0 PID=0x08A6.', exception: null },
+        { timestamp: at('11:18:40'), level: 'Info', message: 'Session started: Circuit de Spa-Francorchamps, Race.', exception: null },
+        { timestamp: at('11:24:55'), level: 'Error', message: "Couldn't reach the update server (timed out after 10 s).", exception: null },
+      ]
+      return lines.filter((line) => order.indexOf(line.level) >= order.indexOf(level) && line.message.toLowerCase().includes((text ?? '').toLowerCase()))
+    },
     // A plan's target choices, resolved over the payload's own lap history the way the host's
     // PlanTargetResolver does: per session kind, the fastest/median/slowest valid lap and every lap.
     // `forKind` 'Qualifying' offers only laps with their line, as the host does.
@@ -1223,8 +1516,8 @@
   // Pages are reached through the app's own input paths, so the preview adds
   // nothing to production code: Alt+1..8 (⌘1..8 with platform=mac) for the
   // primary pages (shell/nav.ts order) and a click on the rail's area for the footer pages.
-  const primaryOrder = ['Home', 'SessionPlanner', 'OnTrack', 'Analysis', 'Setups', 'Dashes', 'Devices', 'RaceEngineer']
-  const footerLabels = { Settings: 'Settings', Help: 'Help & diagnostics' }
+  // The rail's order (shell/nav.ts primaryNav), which is the Alt+1..7 / ⌘1..7 order.
+  const primaryOrder = ['Home', 'Analysis', 'SessionPlanner', 'Setups', 'Dashes', 'Devices', 'RaceEngineer']
   // The modifier the shell listens for (shell/shortcuts.ts): Command on mac, Alt/Ctrl elsewhere.
   const mac = params.get('platform') === 'mac'
 
@@ -1234,8 +1527,8 @@
       window.dispatchEvent(new KeyboardEvent('keydown', { [mac ? 'metaKey' : 'altKey']: true, code: `Digit${index + 1}`, key: String(index + 1), bubbles: true }))
       return
     }
-    const label = footerLabels[view]
-    const item = [...document.querySelectorAll('.sidebar-item')].find((element) => element.querySelector('.sidebar-item-label')?.textContent?.trim() === label)
+    // By its view, not its name: Settings' name says when an update is out.
+    const item = document.querySelector(`.app-rail-item[data-view="${view}"]`)
     if (item instanceof HTMLElement) item.click()
     else console.warn(`[preview] unknown view "${view}"`)
   }
@@ -1316,6 +1609,29 @@
     }, 20)
   }
 
+  // Types each `type=<css selector>=<text>` into its text box once the clicks are done, through
+  // React's own input path, as clearLater empties one.
+  const typeLater = (steps) => {
+    steps.forEach((step) => {
+      const split = step.lastIndexOf('=')
+      const selector = step.slice(0, split)
+      const text = step.slice(split + 1)
+      const started = Date.now()
+      const timer = setInterval(() => {
+        const element = document.querySelector(selector)
+        if (!(element instanceof HTMLInputElement) && Date.now() - started < 2500) return
+        clearInterval(timer)
+        if (!(element instanceof HTMLInputElement)) {
+          console.warn(`[preview] nothing matches type selector "${selector}"`)
+          return
+        }
+        element.focus()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, text)
+        element.dispatchEvent(new Event('input', { bubbles: true }))
+      }, 20)
+    })
+  }
+
   // Right-clicks the `context=` selector once the clicks are done (`selector@0.3`: that far across),
   // for what only a context menu shows.
   const contextLater = (step) => {
@@ -1374,8 +1690,8 @@
   }
 
   // Picks an option in each `select=<css selector>=<value>` native select, through React's own
-  // change handling (the native value setter, then a bubbling change), e.g. the dash designer's
-  // scope: `select=select[aria-label="Class"]=Hypercar` (URL-encoded).
+  // change handling (the native value setter, then a bubbling change), e.g. what the dash
+  // designer's canvas shows: `select=select[aria-label="Dash shows"]=pit` (URL-encoded).
   const selectLater = (steps) => {
     steps.forEach((step) => {
       const split = step.lastIndexOf('=')
@@ -1406,6 +1722,7 @@
     clickInOrder(params.getAll('click'))
     const focusAt = 50 * (params.getAll('click').length + 1)
     setTimeout(() => clearLater(params.get('clear'), params.get('blur') === '1'), focusAt)
+    setTimeout(() => typeLater(params.getAll('type')), focusAt)
     setTimeout(() => focusLater(params.get('focus')), focusAt)
     setTimeout(() => contextLater(params.get('context')), focusAt)
     setTimeout(() => pointerLater(params.get('press'), false), focusAt)

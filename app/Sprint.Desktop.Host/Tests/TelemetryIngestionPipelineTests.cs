@@ -68,11 +68,12 @@ public sealed class TelemetryIngestionPipelineTests
             Assert.Equal(PlanStatus.Armed, planner.Find(plan.Id)!.Status);
 
             // The reported session type has to hold for the auto-start hold (1s) before a
-            // segment opens, so this needs two frames spaced across that hold, not just one.
+            // segment opens, so this needs two frames spaced across that hold, not just one
+            // (and no further apart than a second, or the hold starts over).
             pipeline.Poll(Frame(sessionType: SessionType.Race));
             Assert.Equal(PlanStatus.Armed, planner.Find(plan.Id)!.Status);
 
-            clock.Now = clock.Now.AddSeconds(1.5);
+            clock.Now = clock.Now.AddSeconds(1);
             pipeline.Poll(Frame(sessionType: SessionType.Race));
 
             Assert.Equal(PlanStatus.Tracking, planner.Find(plan.Id)!.Status);
@@ -135,7 +136,7 @@ public sealed class TelemetryIngestionPipelineTests
             SessionPlan plan = planner.CreatePlan(new CreatePlanRequest { Name = "Race", Game = "LMU", Car = "GT3", Track = "Spa" });
             planner.Arm(plan.Id);
             pipeline.Poll(Frame(sessionType: SessionType.Race, currentLap: 1));
-            clock.Now = clock.Now.AddSeconds(1.5);
+            clock.Now = clock.Now.AddSeconds(1);
             pipeline.Poll(Frame(sessionType: SessionType.Race, currentLap: 1));
             Assert.Equal(PlanStatus.Tracking, planner.Find(plan.Id)!.Status);
 

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Sprint.Desktop.Api.Games;
 using Sprint.Desktop.Api.Telemetry;
 using Sprint.Desktop.Features.Setup;
@@ -95,12 +96,12 @@ public sealed class SetupLibraryTests : IDisposable
     }
 
     [Theory]
-    [InlineData("bA2_963_BAHE_E_Q_V2_0_0", SetupSession.Quali, SetupStyle.Esport, "2.0.0")]
-    [InlineData("bA2_911_GT3_R_SPA_W_R_V1_1_0", SetupSession.Race, SetupStyle.Wet, "1.1.0")]
-    [InlineData("bA_963_SPA_S_R06", SetupSession.Race, SetupStyle.Safe, "6")]
-    public void A_bealien_name_says_its_session_style_and_version(string name, SetupSession session, SetupStyle? style, string? version)
+    [InlineData("bA2_963_BAHE_E_Q_V2_0_0", SetupCategory.Quali, SetupConditions.Dry, SetupStyle.Esport, "2.0.0")]
+    [InlineData("bA2_911_GT3_R_SPA_W_R_V1_1_0", SetupCategory.Race, SetupConditions.Wet, null, "1.1.0")]
+    [InlineData("bA_963_SPA_S_R06", SetupCategory.Race, SetupConditions.Dry, SetupStyle.Safe, "6")]
+    public void A_bealien_name_says_its_category_conditions_style_and_version(string name, SetupCategory category, SetupConditions conditions, SetupStyle? style, string? version)
     {
-        Assert.Equal(new SetupNameParts(session, style, version), SetupNaming.Read(name));
+        Assert.Equal(new SetupNameParts(category, conditions, style, version), SetupNaming.Read(name));
     }
 
     [Theory]
@@ -109,7 +110,7 @@ public sealed class SetupLibraryTests : IDisposable
     [InlineData("Quali v3")]
     public void A_name_of_the_drivers_own_says_nothing(string name)
     {
-        Assert.Equal(new SetupNameParts(null, null, null), SetupNaming.Read(name));
+        Assert.Equal(new SetupNameParts(null, null, null, null), SetupNaming.Read(name));
     }
 
     [Fact]
@@ -252,23 +253,23 @@ public sealed class SetupLibraryTests : IDisposable
         SetupLibrary library = this.Library(withTags: true);
         string id = Assert.Single(library.List()).Id;
 
-        Assert.True(library.Tag(id, new SetupTag(SetupSession.Quali, null), out _));
+        Assert.True(library.Tag(id, new SetupTag(SetupCategory.Quali, null, null), out _));
 
-        // The tag replaces the name's as a whole: the name's "Safe" does not stay beside it.
+        // The tag replaces the name's as a whole: the name's "Dry" and "Safe" do not stay beside it.
         SetupListItem tagged = Assert.Single(this.Library(withTags: true).List());
-        Assert.Equal((SetupSession.Quali, (SetupStyle?)null, true), (tagged.Session, tagged.Style, tagged.TaggedByDriver));
+        Assert.Equal((SetupCategory.Quali, (SetupConditions?)null, (SetupStyle?)null, true), (tagged.Category, tagged.Conditions, tagged.Style, tagged.TaggedByDriver));
 
-        // Unticking both says "neither": the name's tags stay hidden.
-        Assert.True(library.Tag(id, new SetupTag(null, null), out _));
+        // Unticking all says "none": the name's tags stay hidden.
+        Assert.True(library.Tag(id, new SetupTag(null, null, null), out _));
         SetupListItem neither = Assert.Single(library.List());
-        Assert.Equal(((SetupSession?)null, (SetupStyle?)null, true), (neither.Session, neither.Style, neither.TaggedByDriver));
+        Assert.Equal(((SetupCategory?)null, (SetupStyle?)null, true), (neither.Category, neither.Style, neither.TaggedByDriver));
 
         // Taking the tag off lets the name speak again.
         Assert.True(library.Tag(id, null, out _));
         SetupListItem named = Assert.Single(library.List());
-        Assert.Equal((SetupSession.Race, SetupStyle.Safe, false), (named.Session, named.Style, named.TaggedByDriver));
+        Assert.Equal((SetupCategory.Race, SetupConditions.Dry, SetupStyle.Safe, false), (named.Category, named.Conditions, named.Style, named.TaggedByDriver));
 
-        Assert.False(library.Tag("file-missing", new SetupTag(SetupSession.Race, null), out string error));
+        Assert.False(library.Tag("file-missing", new SetupTag(SetupCategory.Race, null, null), out string error));
         Assert.Equal("setup not found", error);
     }
 
@@ -277,18 +278,18 @@ public sealed class SetupLibraryTests : IDisposable
     {
         this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
         string id = Assert.Single(this.Library().List()).Id;
-        Assert.True(this.Library(withTags: true).Tag(id, new SetupTag(SetupSession.Race, null), out _));
+        Assert.True(this.Library(withTags: true).Tag(id, new SetupTag(SetupCategory.Race, null, null), out _));
 
         SetupLibrary library = this.Library(withTags: true);
         using (new FileStream(Path.Combine(this._root, "setup-tags.json"), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.False(library.Tag(id, new SetupTag(null, SetupStyle.Wet), out string error));
+            Assert.False(library.Tag(id, new SetupTag(null, SetupConditions.Wet, null), out string error));
             Assert.Equal("the setup tags could not be saved", error);
         }
 
         // Once the file opens again, the earlier tag is still there.
         SetupListItem setup = Assert.Single(library.List());
-        Assert.Equal((SetupSession.Race, (SetupStyle?)null), (setup.Session, setup.Style));
+        Assert.Equal((SetupCategory.Race, (SetupConditions?)null), (setup.Category, setup.Conditions));
     }
 
     [Fact]
@@ -386,6 +387,256 @@ public sealed class SetupLibraryTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_change_saved_in_sprint_is_written_into_the_game_folder_and_kept_as_a_version()
+    {
+        string path = this.Write("Spa", "Race v3", Svm(30, "-1.0 deg").ReplaceLineEndings("\r\n"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+        string id = Assert.Single(library.List()).Id;
+        SetupSheet before = Assert.IsType<SetupSheet>(library.Sheet(id));
+        Assert.Equal("Race v3.svm", before.File);
+
+        Assert.True(library.Save(id, before.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 28, "-1.2 deg")], out string error), error);
+
+        // Only that line moved; every other line keeps the game's own bytes and line ending.
+        string text = File.ReadAllText(path);
+        Assert.Contains("CamberSetting=28//-1.2 deg\r\n", text, StringComparison.Ordinal);
+        Assert.Equal(Svm(30, "-1.0 deg").ReplaceLineEndings("\r\n").Replace("CamberSetting=30//-1.0 deg", "CamberSetting=28//-1.2 deg", StringComparison.Ordinal), text);
+
+        SetupSheet after = Assert.IsType<SetupSheet>(library.Sheet(id));
+        Assert.Equal("-1.2 deg", Camber(after));
+        Assert.Equal([true, false], after.Versions.Select(version => version.BySprint));
+        Assert.Equal(new SetupChange("Camber", "Front left", "-1.0 deg", "-1.2 deg"), Assert.Single(after.Versions[0].Changes));
+        Assert.Equal([1, null], after.Versions.Select(version => version.ChangeCount));
+
+        // A change made on a version the file no longer holds is refused, as is a value it does not hold.
+        Assert.False(library.Save(id, before.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 29, "-1.1 deg")], out error));
+        Assert.Contains("since", error, StringComparison.Ordinal);
+        Assert.False(library.Save(id, after.VersionId, [new GameSetupStep("FRONTLEFT", "WingSetting", 2, "P3")], out error));
+        Assert.Equal("-1.2 deg", Camber(Assert.IsType<SetupSheet>(library.Sheet(id))));
+    }
+
+    [Fact]
+    public void A_setting_knows_the_steps_every_setup_for_the_car_was_saved_at()
+    {
+        this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        this.Write("Monza", "Quali", Svm(26, "-1.4 deg"), new DateTime(2026, 10, 27, 9, 0, 0, DateTimeKind.Utc));
+        // Sprint's own words for a step nobody had named are no name for it.
+        this.Write("Monza", "Tried", Svm(27, "-1.4 deg + 1"), new DateTime(2026, 10, 26, 9, 0, 0, DateTimeKind.Utc));
+        this.Write("Spa", "Other car", Svm(10, "-3.0 deg").Replace("Hypercar Porsche_963 WEC2024", "Hypercar Ferrari_499P WEC2024", StringComparison.Ordinal), new DateTime(2026, 10, 25, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+
+        SetupSheet sheet = Assert.IsType<SetupSheet>(library.Sheet(library.List().Single(item => item.Name == "Race").Id));
+
+        SetupKnownSteps camber = sheet.Known.Single(known => known.Key == "CamberSetting");
+        Assert.Equal([new SetupStepName(26, "-1.4 deg"), new SetupStepName(30, "-1.0 deg")], camber.Steps);
+    }
+
+    [Fact]
+    public void A_new_variant_is_a_copy_beside_it_named_and_tagged_after_the_variant()
+    {
+        string path = this.Write("Spa", "bA2_963_SPA_E_R_V3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library(withTags: true);
+        string id = Assert.Single(library.List()).Id;
+
+        string copy = Assert.IsType<string>(library.NewVariant(id, SetupConditions.Wet, SetupStyle.Safe, out string error), exactMatch: true);
+
+        Assert.Equal("", error);
+        Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(Path.Combine(this._root, "game", "Spa", "bA2_963_SPA_E_R_V3 Wet Safe.svm")));
+        SetupListItem made = library.List().Single(item => item.Id == copy);
+        Assert.Equal((SetupCategory.Race, SetupConditions.Wet, SetupStyle.Safe), (made.Category, made.Conditions, made.Style));
+        Assert.True(Assert.IsType<SetupSheet>(library.Sheet(copy)).Versions.Single().BySprint);
+
+        // The same variant again takes the next free name.
+        string again = Assert.IsType<string>(library.NewVariant(id, SetupConditions.Wet, SetupStyle.Safe, out _), exactMatch: true);
+        Assert.Equal("bA2_963_SPA_E_R_V3 Wet Safe 2", library.List().Single(item => item.Id == again).Name);
+    }
+
+    [Fact]
+    public void A_deleted_setup_leaves_the_list_and_undo_writes_it_back_as_it_was()
+    {
+        string path = this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        byte[] contents = File.ReadAllBytes(path);
+        SetupLibrary library = this.Library();
+        string id = Assert.Single(library.List()).Id;
+
+        string file = Assert.IsType<string>(library.ForRecycling(id, out string error), exactMatch: true);
+        Assert.Equal(Path.GetFullPath(path), file, ignoreCase: true);
+        File.Delete(file); // What the desktop app's recycle bin does with it.
+        Assert.Empty(library.List());
+
+        Assert.True(library.Restore(id, out error), error);
+        Assert.Equal(contents, File.ReadAllBytes(path));
+        Assert.Equal(id, Assert.Single(library.List()).Id);
+        Assert.Equal(1, Assert.Single(library.List()).Versions);
+
+        Assert.False(library.Restore("file-missing", out error));
+        Assert.Null(library.ForRecycling("file-missing", out _));
+    }
+
+    [Fact]
+    public void An_import_files_each_setup_by_its_folders_or_name_and_a_same_name_becomes_a_version()
+    {
+        string spa = this.Write("Spa", "bA2_963_SPA_E_R_V3", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Lemans"));
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Monza"));
+        string downloads = Path.Combine(this._root, "downloads");
+        Directory.CreateDirectory(downloads);
+        string zip = Path.Combine(downloads, "Bealien_963.zip");
+        using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            Entry(archive, "Bealien_963/Spa/bA2_963_SPA_E_R_V3.svm", Svm(28, "-1.2 deg"));
+            Entry(archive, "Bealien_963/Le Mans/bA2_963_LM_S_Q_V1.svm", Svm(30, "-1.0 deg"));
+            Entry(archive, "Bealien_963/bA2_963_MONZA_W_R_V1.svm", Svm(30, "-1.0 deg"));
+            Entry(archive, "Bealien_963/readme.txt", "Thanks!");
+        }
+
+        string loose = Path.Combine(downloads, "low_df.svm");
+        File.WriteAllText(loose, Svm(30, "-1.0 deg"));
+        string notes = Path.Combine(downloads, "notes.txt");
+        File.WriteAllText(notes, "");
+        SetupLibrary library = this.Library();
+
+        SetupImportReview review = Assert.IsType<SetupImportReview>(library.ReviewImport([zip, loose, notes], out string error));
+
+        Assert.Equal(["Spa", "Lemans", "Monza", null], review.Files.Select(file => file.Track));
+        Assert.Equal(["Spa"], review.Files[0].ReplacesAt);
+        Assert.Equal((SetupCategory.Race, SetupConditions.Dry, SetupStyle.Esport), (review.Files[0].Category, review.Files[0].Conditions, review.Files[0].Style));
+        Assert.Equal(("Bealien_963.zip", "Porsche 963"), (review.Files[0].Source, review.Files[0].Car));
+        Assert.Equal(["notes.txt is no setup file"], review.Skipped);
+        Assert.Contains(new SetupImportTrack("Lemans", "Le Mans"), review.Tracks);
+
+        Assert.Equal(2, library.Import(review.Id, [("0", "Spa"), ("1", "Lemans")], out error));
+        Assert.Contains("CamberSetting=28//-1.2 deg", File.ReadAllText(spa), StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(this._root, "game", "Lemans", "bA2_963_LM_S_Q_V1.svm")));
+        SetupSheet replaced = Assert.IsType<SetupSheet>(library.Sheet(library.List().Single(item => item.Name == "bA2_963_SPA_E_R_V3").Id));
+        Assert.Equal([true, false], replaced.Versions.Select(version => version.BySprint));
+
+        // A review is used once.
+        Assert.Null(library.Import(review.Id, [("2", "Monza")], out error));
+        Assert.Contains("no longer under review", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_import_skips_what_is_no_setup_and_guesses_by_the_files_own_name_first()
+    {
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Spa"));
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Monza"));
+        string zip = Path.Combine(this._root, "Monza pack.zip");
+        using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            Entry(archive, "bA2_963_SPA_E_R_V3.svm", Svm(30, "-1.0 deg"));
+            Entry(archive, "__MACOSX/._bA2_963_SPA_E_R_V3.svm", "resource fork");
+            Entry(archive, "._stray.svm", "resource fork");
+            Entry(archive, "empty.svm", "// nothing here");
+        }
+
+        SetupImportReview review = Assert.IsType<SetupImportReview>(this.Library().ReviewImport([zip], out string error), exactMatch: true);
+
+        Assert.Equal("", error);
+        Assert.Equal("Spa", Assert.Single(review.Files).Track);
+        Assert.Equal(["empty.svm is no setup"], review.Skipped);
+    }
+
+    [Fact]
+    public void An_import_that_writes_only_some_says_so_and_can_be_tried_again()
+    {
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Spa"));
+        Directory.CreateDirectory(Path.Combine(this._root, "game", "Monza"));
+        string zip = Path.Combine(this._root, "pack.zip");
+        using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            Entry(archive, "Dry/Race.svm", Svm(30, "-1.0 deg"));
+            Entry(archive, "Wet/Race.svm", Svm(28, "-1.2 deg"));
+            Entry(archive, "Quali.svm", Svm(26, "-1.4 deg"));
+        }
+
+        SetupLibrary library = this.Library();
+        SetupImportReview review = Assert.IsType<SetupImportReview>(library.ReviewImport([zip], out _), exactMatch: true);
+
+        // Two files of one name at one track: the second is refused, not written over the first.
+        Assert.Null(library.Import(review.Id, [("0", "spa"), ("1", "Spa"), ("2", "Nowhere")], out string error));
+        Assert.StartsWith("1 of 3 setups added. Not added: Race.svm: another file of that name goes to Spa; Quali.svm: the game has no track Nowhere", error, StringComparison.Ordinal);
+        Assert.Contains("CamberSetting=30//", File.ReadAllText(Path.Combine(this._root, "game", "Spa", "Race.svm")), StringComparison.Ordinal);
+
+        // Filed under the folder as the game spells it.
+        Assert.Equal("Spa", Assert.Single(library.List()).Track);
+
+        // The review stays until every file of it is written.
+        Assert.Equal(1, library.Import(review.Id, [("2", "Monza")], out error));
+        Assert.Null(library.Import(review.Id, [("2", "Monza")], out error));
+    }
+
+    [Fact]
+    public void An_import_over_a_setup_keeps_the_file_it_replaces()
+    {
+        this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        Assert.Single(this.Library(indexed: true).List());
+
+        // As a Sprint from before #190 kept it: the values, but not the file.
+        LocalSetupSnapshotStore store = new(Path.Combine(this._root, "versions"));
+        SetupSnapshot kept = Assert.Single(store.LoadAll());
+        kept.Original = null;
+        store.Save(kept);
+
+        string loose = Path.Combine(this._root, "Race.svm");
+        File.WriteAllText(loose, Svm(28, "-1.2 deg"));
+        SetupLibrary library = this.Library(indexed: true);
+        SetupImportReview review = Assert.IsType<SetupImportReview>(library.ReviewImport([loose], out _), exactMatch: true);
+        Assert.Equal(1, library.Import(review.Id, [("0", "Spa")], out string error));
+
+        string id = Assert.Single(library.List()).Id;
+        Assert.NotNull(library.ExportFile(id, kept.Id, out error));
+    }
+
+    [Fact]
+    public void A_step_goes_at_most_one_past_the_highest_any_setup_for_the_car_was_saved_at()
+    {
+        this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SetupLibrary library = this.Library();
+        string id = Assert.Single(library.List()).Id;
+        SetupSheet sheet = Assert.IsType<SetupSheet>(library.Sheet(id));
+
+        Assert.False(library.Save(id, sheet.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 32, "-1.0 deg + 2")], out string error));
+        Assert.Contains("Camber", error, StringComparison.Ordinal);
+        Assert.True(library.Save(id, sheet.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 31, "-1.0 deg + 1")], out error), error);
+
+        // Sprint's own name for that step is no name, so the next one is still past what is known.
+        SetupSheet saved = Assert.IsType<SetupSheet>(library.Sheet(id));
+        Assert.False(library.Save(id, saved.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 32, "-1.0 deg + 2")], out _));
+
+        Assert.Equal(31, SetupLibrary.HighestStep(30, [new SetupStepName(26, "a"), new SetupStepName(30, "b")]));
+        Assert.Equal(40, SetupLibrary.HighestStep(40, [new SetupStepName(30, "b")]));
+        Assert.Equal(6, SetupLibrary.HighestStep(5, []));
+    }
+
+    [Fact]
+    public void A_change_is_refused_when_the_game_saves_between_the_look_and_the_write()
+    {
+        string path = this.Write("Spa", "Race", Svm(30, "-1.0 deg"), new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        SavingGameRepository repository = new(new LmuSetupRepository(Path.Combine(this._root, "game")));
+        SetupLibrary library = this.Library(repository: repository);
+        string id = Assert.Single(library.List()).Id;
+        SetupSheet sheet = Assert.IsType<SetupSheet>(library.Sheet(id));
+
+        // The game writes the file right before Sprint reads it to change it; the timestamp stays.
+        repository.BeforeRead = () =>
+        {
+            File.WriteAllText(path, Svm(20, "-2.0 deg"));
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 10, 28, 9, 0, 0, DateTimeKind.Utc));
+        };
+
+        Assert.False(library.Save(id, sheet.VersionId, [new GameSetupStep("FRONTLEFT", "CamberSetting", 28, "-1.2 deg")], out string error));
+        Assert.Equal(SetupLibrary.SavedSince, error);
+        Assert.Contains("CamberSetting=20//", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    private static void Entry(ZipArchive archive, string name, string content)
+    {
+        using StreamWriter writer = new(archive.CreateEntry(name).Open());
+        writer.Write(content);
+    }
+
     private static List<(string Section, string Key, int? Step)> ValuesOf(SetupSheet sheet) =>
         [.. sheet.Readings.Select(reading => (reading.Section, reading.Key, reading.Step))];
 
@@ -432,6 +683,51 @@ public sealed class SetupLibraryTests : IDisposable
         public GameSetupVehicle DescribeVehicle(string vehicleDescriptor) => inner.DescribeVehicle(vehicleDescriptor);
 
         public string TrackName(string track) => inner.TrackName(track);
+
+        public IReadOnlyList<string> Tracks() => inner.Tracks();
+
+        public GameSetupSnapshot Parse(GameSetupInfo setup, byte[] contents) => inner.Parse(setup, contents);
+
+        public byte[] Apply(byte[] contents, IReadOnlyList<GameSetupStep> steps) => inner.Apply(contents, steps);
+
+        public GameSetupInfo Write(string? track, string name, byte[] contents) => inner.Write(track, name, contents);
+
+        public string? FileOf(string setupId) => inner.FileOf(setupId);
+    }
+
+    /// <summary>A setup folder the game writes into right before Sprint reads a file, once armed.</summary>
+    private sealed class SavingGameRepository(ISetupRepository inner) : ISetupRepository
+    {
+        public Action? BeforeRead { get; set; }
+
+        public string? WatchRoot => inner.WatchRoot;
+
+        public string FileExtension => inner.FileExtension;
+
+        public IReadOnlyList<GameSetupInfo> ListSetups() => inner.ListSetups();
+
+        public GameSetupSnapshot? Read(GameSetupInfo setup)
+        {
+            this.BeforeRead?.Invoke();
+            this.BeforeRead = null;
+            return inner.Read(setup);
+        }
+
+        public GameSetupReading? Describe(GameSetupValue value) => inner.Describe(value);
+
+        public GameSetupVehicle DescribeVehicle(string vehicleDescriptor) => inner.DescribeVehicle(vehicleDescriptor);
+
+        public string TrackName(string track) => inner.TrackName(track);
+
+        public IReadOnlyList<string> Tracks() => inner.Tracks();
+
+        public GameSetupSnapshot Parse(GameSetupInfo setup, byte[] contents) => inner.Parse(setup, contents);
+
+        public byte[] Apply(byte[] contents, IReadOnlyList<GameSetupStep> steps) => inner.Apply(contents, steps);
+
+        public GameSetupInfo Write(string? track, string name, byte[] contents) => inner.Write(track, name, contents);
+
+        public string? FileOf(string setupId) => inner.FileOf(setupId);
     }
 
     /// <summary>A game that stores setups and nothing else.</summary>

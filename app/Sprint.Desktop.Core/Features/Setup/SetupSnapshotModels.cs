@@ -91,6 +91,13 @@ public sealed class SetupSnapshot
     [JsonPropertyName("original")]
     public byte[]? Original { get; set; }
 
+    /// <summary>
+    /// Whether Sprint wrote this version into the game's folder (a change saved in Sprint, a new
+    /// variant, an import) rather than the game saving it. Not part of <see cref="Id"/>.
+    /// </summary>
+    [JsonPropertyName("bySprint")]
+    public bool BySprint { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 

@@ -16,17 +16,20 @@ capture. Code: `app/Sprint.Desktop.Core/Features/SessionPlanning/` and `Features
 
 ## Plans
 
-- Lifecycle `Draft → Armed → Tracking → Completed` (or `Abandoned`). Only one plan may hold the
-  active slot (Armed/Tracking). A plan left `Tracking` by a crash is demoted to `Abandoned` on the next
-  start so the slot never wedges.
+- Lifecycle `Draft → Armed → Tracking → Completed` (or `Abandoned`), moved by the game, not by the
+  driver (below). Only one plan may hold the active slot (Armed/Tracking). A plan that ends by itself
+  is settled by one rule (`Settle`): `Completed` when its race recorded a lap, else `Abandoned` — the
+  game leaving it, and a plan left `Tracking` (a crash, or Sprint closed before the race was seen to
+  end) on the next start, so the slot never wedges. The driver's Finish is always `Completed`.
 - `PlanMode { Planned, Quick }` is persisted, not derived: a quick plan's inputs carry lower confidence
   and that must stay visible after creation. `Planned` is the first member so plan files written before
   modes existed keep their meaning.
 - One way in: **New plan** (the list's one primary) asks the kind of race first (`PlanKind`: LMU's
   daily race, its weekly race, a special event, or custom), then the car and track as tiles, the
   length as the kind's usual lengths, the race's rules and the fuel — quick enough for a daily race.
-  The full three-step sheet only edits a plan. **Fuel calculator** (neutral) is the same calculator
-  saving nothing. A daily race is a `Quick` plan; practice programs are not offered as its targets.
+  A plan is changed in place on its page, each property a picker that sends `plan.update`; car and
+  track stay what it was made for, since its laps and targets are keyed on them. **Fuel calculator**
+  (Tools menu) is the same calculator saving nothing. A daily race is a `Quick` plan; practice programs are not offered as its targets.
 - Detection (`SessionPlannerController.Detect`) and the tiles (`PlanPicker`) ride on
   `GET /api/planner/context`, taken once when the dialog opens so a tile never changes mid-edit; the
   detected (else last) car and track start picked.
@@ -50,11 +53,39 @@ capture. Code: `app/Sprint.Desktop.Core/Features/SessionPlanning/` and `Features
   splits the data; a closed list would make planning for an undriven car impossible.
   `ILapHistoryStore.LoadContexts()` reads only the context objects so listing options does not
   materialise every lap's curve.
-- The plan follows the game. Armed, it opens qualifying, then the race, once the game has reported
-  that session for a second (`SessionPlannerService.TryAutoStart`); a tracked qualifying moves on to
-  the race the same way, never back. So Arm plan is the page's one primary action; starting a session
-  by hand is the fallback, and starting the race while a planned qualifying has not run asks first.
-  Finishing stays a click: the game leaving the race can also be a disconnect.
+- The plan follows the game; there is no arm or start in the app (`SessionPlannerService.Ingest`).
+  With the slot free, the newest draft for the car and track the game is at is armed (`TryPickUp`;
+  a frame naming neither picks nothing, and a plan made without a car or track is never picked up).
+  Armed, it opens qualifying, then the race, once the game has reported that session for a second
+  (`TryAutoStart`); a tracked qualifying moves on to the race the same way, never back. An armed plan
+  goes back to draft, and a tracking one ends, once the game has been at another car or track,
+  or out of a tracked race in another session, for 5 s (`HasLeft`). Every hold is continuous
+  (`ContinuousHold`): a gap of more than a second between frames starts it over, so a frame, a
+  pause and another frame is not "for 5 s".
+- LMU can go back to its menu without a frame saying so, by no longer naming the session: a tracked
+  race that recorded a lap is also over when the game reports no session for 5 s. A race with no lap
+  yet does not end on that — it is the grid loading. Only frames end a plan, never their absence:
+  LMU sends no new frame while its shared memory is unchanged, which a pause likely causes, so a
+  silence rule would finish a paused race. A race whose frames simply stop stays tracking until the
+  next start settles it.
+- The driver has three controls, shown only while they apply. **Not this one** on an armed plan
+  (`plan.disarm`, `Decline`) puts it back to draft and keeps any draft at that car and track from
+  being picked up until the game has been at another known car or track for 5 s — otherwise the next
+  frame would arm it again. Held in memory only; following or making a plan lifts it; the planner's
+  own letting go never sets it. **Follow this plan** (`plan.arm`, `Arm`) on a draft at the game's car
+  and track while no plan is active is its inverse: it arms that plan. The app tells the game's place
+  from `settings.lastSeenContext` while telemetry is live; `Arm` refuses a plan that is not a draft.
+  **Finish** on a tracking plan is `plan.stop`. `plan.start` stays for tools and tests.
+- A plan that ends — Finish, or the game leaving it — keeps its car and track from picking up
+  another draft the same way, until the game has been elsewhere for 5 s: the game is usually still
+  there, and the next frame would otherwise arm the next plan at once. The driver follows one when
+  they want it. Startup recovery sets nothing: where the game is is unknown then.
+- Each recorded lap carries the id of the plan active (armed or tracking) when it crossed the line
+  (`LapHistoryRecord.PlanId`), and a corpus session the plan id of its newest lap that has one
+  (`CorpusSession.PlanId`). Sessions groups a plan's weekend by that id, never by matching car, track
+  and dates; laps recorded before it have none and stand alone. Only a plan that still exists and is
+  past draft owns its sessions: a declined (back to draft) or deleted plan owns none, and its
+  sessions stand alone though they keep the id. Deleting a plan never deletes a session.
 
 ## The lap-history corpus
 
@@ -103,8 +134,8 @@ Two writers (the live recorder, the results importer), one reader. One JSON file
   drops its cache on write, so every writer must go through it — a second store would let the corpus
   change behind it.
 - The corpus never goes into `/api/state`. At 470 sessions it was 2.5 MB of a 3.1 MB poll and made
-  each poll take ~200 ms. The state carries what views show (`sessionCount`, Home's
-  `RecentSessions`), built on the host; anything that needs laps gets its own endpoint.
+  each poll take ~200 ms. The state carries what views show (`sessionCount`, each session's
+  totals in `analysis.sessions`), built on the host; anything that needs laps gets its own endpoint.
 
 ### Reference curve and channel trace
 
@@ -239,12 +270,15 @@ setting changes on the next poll.
 ## Setups
 
 - An `.svm` value is `<index>//<readable value>` (`CamberSetting=30//-1.0 deg`), stored verbatim. The
-  Setups pages show the readable part (`ISetupRepository.Describe`); it is only there for the saved
-  index, so another index's value cannot be shown — one reason the pages are view-only.
+  readable part is only there for the saved index, so a step Sprint changes a value to reads as some
+  setup for the car named it (`SetupLibrary.KnownSteps`), else relative to the nearest named step
+  ("P2 + 1", `SetupsDomain.stepName`), and that is what Sprint writes after the `//`. Such names are
+  never learnt back as steps.
 - The readable part is in the game's UI language when it saved (`deg`/`Grad`, `N/A`/`N/V`), so two
   setups are compared by index, not by text.
-- `SetupLibrary` looks at the folder on each request (no watcher), reads only files whose timestamp
-  moved, and keeps every new content as a version. Capture dedupes by content digest.
+- `SetupLibrary` looks at the folder on each request and when `SetupWatcher` sees it change, reads
+  only files whose timestamp moved, and keeps every new content as a version. Capture dedupes by
+  content digest. A file gone from the folder leaves the list; its versions stay in the store.
 - Which setup was driven is never recorded as a guess: shared memory does not say (it does name the
   tyre compounds, which every lap records), so the driver puts a setup on a **run** in Analysis.
   Until they do, Analysis *shows* a guess beside the run (`SetupLibrary.TryGuess`: the version saved
@@ -268,9 +302,22 @@ setting changes on the next poll.
   overwrites the file before anyone opens Setups.
 - `LapHistorySession.SetupReference` (null / `"unknown"` / a snapshot id) and
   `SetupAssociationService.Propose` predate runs and are not wired.
-- The game directory is never written. Export (#190) saves a version's original file byte for byte
-  (`SetupSnapshot.Original`, kept beside the values and outside the content id) where the driver
-  picks; Sprint edits no values, so nothing in it is replaced. The host turns away a destination
+- Sprint writes into the game's setup folder, and only there: Save (`setups.save`, only the changed
+  lines, `LmuSetupFile.Apply`), New variant (a copy under the source's name plus the variant) and
+  Import. Each write goes in through a temporary file renamed over the target
+  (`LmuSetupRepository.Write`) and is kept at once as a version marked `BySprint`. Save carries the
+  version the changes were made on and is refused when the game saved the file since, so a garage
+  save is never overwritten unseen.
+- Import is two steps: Electron hands the host the dropped or picked paths (`/api/setups/import-review`),
+  the host reads them (loose `.svm` or the `.svm` entries of a zip; `SetupImportFiles`) and holds that
+  one review in memory, and `setups.import` writes the files given a track. A file named as one already
+  at that track replaces it; the old content stays a version.
+- Delete is not a command: the host names the file and remembers it (`/api/setups/recycle`,
+  `SetupLibrary.ForRecycling`), Electron moves it to the recycle bin (`shell.trashItem`). Undo
+  (`setups.restore`) writes the last version's original back from Sprint's store, not from the bin,
+  so it works after the bin was emptied and only while the host runs.
+- Export (#190) saves a version's original file byte for byte (`SetupSnapshot.Original`, kept beside
+  the values and outside the content id) where the driver picks. The host turns away a destination
   inside the install in use, a Steam install or the setups folder (`SetupExportDestination`) before
   Electron writes. A write follows links, so both sides are compared with links resolved and the
   file goes in by renaming a temporary one over it (`electron/exportFile.ts`). Versions captured before files were kept have none and cannot be exported; a
