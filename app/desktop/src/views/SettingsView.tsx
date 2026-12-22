@@ -1,16 +1,14 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, LogOut, Paintbrush, Palette, Pencil, RefreshCw, RotateCcw, SlidersHorizontal, User } from 'lucide-react'
 import { bridge } from '../bridge'
 import type { Account, CloudState, CloudStorageMode, LiveUplink, LiveUplinkStatus, SprintCommand, SyncDirection, SyncReport, UpdateStatus } from '../bridge'
 import { syncReportText } from '../onboarding/summary'
-import { accountName, accountWhere, initialsFor } from '../shell/account'
+import { accountName, accountWhere } from '../shell/account'
 import { ConfirmDialog } from '../shell/ContentDialog'
-import { InlineName } from '../shell/InlineName'
-import { Explorer, ExplorerGroup, ExplorerRow } from '../shell/Explorer'
+import { Explorer, ExplorerGroup, ExplorerRow, ExplorerSearch } from '../shell/Explorer'
 import { PageHeader } from '../shell/PageHeader'
-import { SearchField } from '../shell/SearchField'
-import { SkeletonBar, SkeletonBox, SkeletonPage } from '../shell/Skeleton'
-import { platform } from '../platform'
+import { SkeletonBar, SkeletonPage } from '../shell/Skeleton'
+import { useSheetIndex } from '../shell/sheetIndex'
 import { ProgressRing } from '../shell/ProgressRing'
 import { Status, type StatusTone } from '../shell/Status'
 import type { RuntimeState } from '../shell/runtime'
@@ -22,30 +20,27 @@ import '../pitwall/PitWall.css'
 import { COLOUR_LIMIT_ROWS, COLOUR_PREVIEW_FRAME, COLOUR_PREVIEW_LAYOUT, COLOUR_PREVIEW_TYRES, THEME_DETAIL, colourLimitText, stepColourLimit } from './ColoursDomain'
 import type { ColourMark } from './ColoursDomain'
 import { ScaledDash } from './ScaledDash'
-import { CHANNELS, DELTA_BASELINES, LOGOS, UNITS, parseSettings, sectionMatches } from './SettingsDomain'
+import { CHANNELS, DELTA_BASELINES, LOGOS, UNITS, matchesQuery, parseSettings } from './SettingsDomain'
 import type { AppSettings, UpdateChannel } from './SettingsDomain'
 import { TRACE_EXPIRY_DAYS, lapsText, parseStorageInfo, sizeText } from './SettingsStorage'
 import type { StorageInfo } from './SettingsStorage'
 import { parseUpdatesInfo } from './SettingsUpdates'
 import type { UpdatesInfo } from './SettingsUpdates'
 import { Switch } from '../shell/Switch'
-import { ListRow, SettingsList, type ControlLabels } from './SettingsLayout'
+import { ListRow, SettingsList, SettingsQuery, type ControlLabels } from './SettingsLayout'
 import { currentBuild } from '../shell/BuildMark'
-import iconStable from '../../resources/icon.png'
-import iconBeta from '../../resources/icon-beta.png'
-import iconDev from '../../resources/icon-dev.png'
-import { markFor, type RunningBuild, type SprintMark } from '../shell/build'
+import { markFor, type RunningBuild } from '../shell/build'
 
 type Send = (command: SprintCommand) => Promise<void>
 
 /**
- * Settings, a page per section, picked in the explorer's grouped list (`SettingsExplorer`; the
- * only page with an explorer, shell/nav.ts `hasExplorer`): Driver (name
- * and race number, renamed in place with the pen), General (units, the delta, and resetting
- * preferences), Colours, Updates, Storage and, with the feature on, Account & sync. Everything
- * saves on commit; risky changes (pre-release builds, web-only storage, deleting old laps'
- * telemetry, resetting preferences) confirm first. The page has no primary button until an
- * update is out.
+ * Settings, one sheet: every section (Driver, General, Colours, Appearance, Updates, Storage and,
+ * with the feature on, Account & sync) runs down a centred 720px column, each a heading over its
+ * grouped rows. The explorer is its index (shell/sheetIndex.ts): it marks the section in view and
+ * jumps to one on a click; its search filters the rows themselves (`SettingsQuery`), keeping their
+ * section headings, and says so when none are left. Everything saves on commit; risky changes
+ * (pre-release builds, web-only storage, deleting old laps' telemetry, resetting preferences)
+ * confirm first. The page has no primary button until an update is out.
  */
 export function SettingsView({
   runtime,
@@ -60,28 +55,26 @@ export function SettingsView({
   updateStatus: UpdateStatus
   onCheckUpdates: () => void
 }) {
-  const [section, setSection] = useState<SettingsSection>('driver')
+  const [query, setQuery] = useState('')
+  const index = useSheetIndex()
+  const trimmed = query.trim()
 
   if (runtime.kind === 'loading') {
+    // The sections are known before the state is: only where each stands now waits for it.
+    const known = SECTIONS.filter((candidate) => candidate.id !== 'storage' && candidate.id !== 'web')
     return (
-      <SkeletonPage className="settings">
+      <SkeletonPage className="sheet settings">
         <PageHeader title="Settings" />
-        <h2 className="settings-sub-title">Driver</h2>
-        <section className="card settings-driver">
-          <span className="settings-driver-avatar" />
-          <span className="skeleton-stack settings-driver-text">
-            <SkeletonBar width="180px" size="title" />
-            <SkeletonBar width="260px" />
-          </span>
-          <SkeletonBox width="56px" height="40px" />
-        </section>
-        {/* The sections are known before the state is: only where each stands now waits for it. */}
-        <SettingsExplorer
-          sections={SECTIONS.filter((candidate) => candidate.id !== 'storage' && candidate.id !== 'web')}
-          shown="driver"
-          value={NO_VALUES}
-          onOpen={setSection}
-        />
+        {known.slice(0, 3).map((entry) => (
+          <section key={entry.id} className="sheet-section">
+            <h2 className="sheet-section-title">{entry.label}</h2>
+            <div className="card settings-list-card settings-skeleton">
+              <SkeletonBar width="40%" />
+              <SkeletonBar width="60%" />
+            </div>
+          </section>
+        ))}
+        <SettingsExplorer sections={known} current={undefined} value={NO_VALUES} query={query} onQuery={setQuery} onJump={index.jump} />
       </SkeletonPage>
     )
   }
@@ -93,7 +86,6 @@ export function SettingsView({
   const sprintWeb = runtime.sprint.features.sprintWeb
   const account = runtime.sprint.account
   const sections = SECTIONS.filter((candidate) => (candidate.id !== 'storage' || storageInfo !== null) && (candidate.id !== 'web' || sprintWeb))
-  const shown = sections.find((candidate) => candidate.id === section) ?? sections[0]
   const value: Record<SettingsSection, string | undefined> = {
     driver: settings.driverName || undefined,
     general: UNITS.find((option) => option.id === settings.units)?.label,
@@ -103,23 +95,34 @@ export function SettingsView({
     storage: storageInfo ? sizeText(storageInfo.traceBytes) : undefined,
     web: account.signedIn ? 'Connected' : 'Off',
   }
+  const content: Record<SettingsSection, ReactNode> = {
+    driver: <DriverGroup settings={settings} send={send} />,
+    general: (
+      <>
+        <DashGroup settings={settings} send={send} />
+        <ResetGroup send={send} />
+      </>
+    ),
+    colours: <ColoursGroup colours={settings.colours} units={settings.units} send={send} />,
+    appearance: <AppearanceGroup settings={settings} build={build} send={send} />,
+    updates: <UpdatesGroup info={updatesInfo} channel={settings.updateChannel} status={updateStatus} send={send} onCheck={onCheckUpdates} />,
+    storage: storageInfo && <StorageGroup info={storageInfo} send={send} />,
+    web: <CloudGroup account={account} cloud={runtime.sprint.cloud} send={send} onSetUp={onSetUpCloud} />,
+  }
   return (
-    <div className="settings">
+    <div ref={index.sheetRef} className="sheet settings">
       <PageHeader title="Settings" />
-      <h2 className="settings-sub-title">{shown.label}</h2>
-      {shown.id === 'driver' && <DriverCard settings={settings} send={send} />}
-      {shown.id === 'general' && (
-        <>
-          <DashGroup settings={settings} send={send} />
-          <ResetGroup send={send} />
-        </>
-      )}
-      {shown.id === 'colours' && <ColoursGroup colours={settings.colours} units={settings.units} send={send} />}
-      {shown.id === 'appearance' && <AppearanceGroup settings={settings} build={build} send={send} />}
-      {shown.id === 'updates' && <UpdatesGroup info={updatesInfo} channel={settings.updateChannel} status={updateStatus} send={send} onCheck={onCheckUpdates} />}
-      {shown.id === 'storage' && storageInfo && <StorageGroup info={storageInfo} send={send} />}
-      {shown.id === 'web' && <CloudGroup account={account} cloud={runtime.sprint.cloud} send={send} onSetUp={onSetUpCloud} />}
-      <SettingsExplorer sections={sections} shown={shown.id} value={value} onOpen={setSection} />
+      {sections.map((entry) => (
+        <section key={entry.id} data-section={entry.id} className="sheet-section" aria-labelledby={`settings-section-${entry.id}`}>
+          <h2 id={`settings-section-${entry.id}`} className="sheet-section-title">
+            {entry.label}
+          </h2>
+          {/* A section whose own name or group answers the search keeps all its rows. */}
+          <SettingsQuery value={matchesQuery(`${entry.label} ${entry.group}`, trimmed) ? '' : trimmed}>{content[entry.id]}</SettingsQuery>
+        </section>
+      ))}
+      {trimmed && <p className="settings-none">No settings match “{trimmed}”.</p>}
+      <SettingsExplorer sections={sections} current={index.current} value={value} query={query} onQuery={setQuery} onJump={index.jump} />
     </div>
   )
 }
@@ -127,152 +130,122 @@ export function SettingsView({
 /** Where each section stands, before the state says. */
 const NO_VALUES: Record<SettingsSection, string | undefined> = { driver: undefined, general: undefined, colours: undefined, appearance: undefined, updates: undefined, storage: undefined, web: undefined }
 
-/** The sections, each a page; Storage only once the host reports it, Account & sync only with Sprint web on. */
+/** The sections, down the sheet; Storage only once the host reports it, Account & sync only with Sprint web on. */
 type SettingsSection = 'driver' | 'general' | 'colours' | 'appearance' | 'updates' | 'storage' | 'web'
 
-type SectionEntry = { id: SettingsSection; group: string; label: string; icon: typeof User; keywords: string }
+type SectionEntry = { id: SettingsSection; group: string; label: string; icon: typeof User }
 
-/** In the explorer's order, under their group headings; the keywords are what the search also finds a section by. */
+/** In the sheet's order, under their group headings in the explorer. */
 const SECTIONS: ReadonlyArray<SectionEntry> = [
-  { id: 'driver', group: 'You', label: 'Driver', icon: User, keywords: 'name race number' },
-  { id: 'general', group: 'Dash & wheel', label: 'General', icon: SlidersHorizontal, keywords: 'units metric imperial delta session best fastest reset preferences' },
-  { id: 'colours', group: 'Dash & wheel', label: 'Colours', icon: Palette, keywords: 'theme cold good warm hot tyres brakes temperatures' },
-  { id: 'appearance', group: 'App', label: 'Appearance', icon: Paintbrush, keywords: 'logo icon mark colour dev beta normal taskbar' },
-  { id: 'updates', group: 'App', label: 'Updates', icon: Download, keywords: 'version channel stable pre-release beta check install' },
-  { id: 'storage', group: 'App', label: 'Storage', icon: HardDrive, keywords: 'telemetry laps disk space delete old' },
-  { id: 'web', group: 'Sprint web', label: 'Account & sync', icon: Cloud, keywords: 'sprint web account sign in sync cloud server live' },
+  { id: 'driver', group: 'You', label: 'Driver', icon: User },
+  { id: 'general', group: 'Dash & wheel', label: 'General', icon: SlidersHorizontal },
+  { id: 'colours', group: 'Dash & wheel', label: 'Colours', icon: Palette },
+  { id: 'appearance', group: 'App', label: 'Appearance', icon: Paintbrush },
+  { id: 'updates', group: 'App', label: 'Updates', icon: Download },
+  { id: 'storage', group: 'App', label: 'Storage', icon: HardDrive },
+  { id: 'web', group: 'Sprint web', label: 'Account & sync', icon: Cloud },
 ]
 
-const SEARCH_SHORTCUT = platform === 'mac' ? '⌘F' : 'Ctrl+F'
-
 /**
- * The explorer's list: a search over the sections, in the band level with the toolbar (Ctrl+F, ⌘F on macOS), then the sections under
- * their group headings, each with where it stands now. Enter opens the first match; Escape clears.
+ * The explorer: a search over the rows (Ctrl+F, ⌘F on macOS; Escape clears), then the sections
+ * under their group headings, each with where it stands now, the one in view marked. A click
+ * jumps to it.
  */
 function SettingsExplorer({
   sections,
-  shown,
+  current,
   value,
-  onOpen,
+  query,
+  onQuery,
+  onJump,
 }: {
   sections: ReadonlyArray<SectionEntry>
-  shown: SettingsSection
+  current: string | undefined
   value: Record<SettingsSection, string | undefined>
-  onOpen: (section: SettingsSection) => void
+  query: string
+  onQuery: (query: string) => void
+  onJump: (section: SettingsSection) => void
 }) {
-  const [query, setQuery] = useState('')
-  const search = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((platform === 'mac' ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault()
-        search.current?.focus()
-        search.current?.select()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  const trimmed = query.trim()
-  const matching = trimmed ? sections.filter((entry) => sectionMatches(entry, trimmed)) : sections
-  const groups = [...new Set(matching.map((entry) => entry.group))]
+  const groups = [...new Set(sections.map((entry) => entry.group))]
   return (
     <Explorer label="Settings">
-      <div className="explorer-band">
-        <SearchField
-          className="settings-search"
-          inputRef={search}
-          placeholder="Search settings"
-          value={query}
-          onChange={setQuery}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && matching[0]) onOpen(matching[0].id)
-          }}
-          trailing={!query && <kbd>{SEARCH_SHORTCUT}</kbd>}
-        />
-      </div>
+      <ExplorerSearch placeholder="Search settings" value={query} onChange={onQuery} />
       {groups.map((group) => (
-        <Fragment key={group}>
-          <ExplorerGroup title={group} />
-          {matching
+        <ExplorerGroup key={group} title={group}>
+          {sections
             .filter((entry) => entry.group === group)
             .map((entry) => {
               const Icon = entry.icon
               return (
                 <ExplorerRow
                   key={entry.id}
-                  lead={<Icon className="settings-explorer-icon" aria-hidden="true" />}
+                  lead={<Icon aria-hidden="true" />}
                   title={entry.label}
                   meta={value[entry.id]}
-                  selected={entry.id === shown}
-                  onClick={() => onOpen(entry.id)}
+                  selected={entry.id === current}
+                  onClick={() => onJump(entry.id)}
                 />
               )
             })}
-        </Fragment>
+        </ExplorerGroup>
       ))}
-      {matching.length === 0 && <p className="settings-search-empty">No settings match “{trimmed}”.</p>}
     </Explorer>
   )
 }
 
 // ── Driver ───────────────────────────────────────────────────────────────
 
-/** The driver as a card: initials, the name as a 20px heading and the race number as a plate, each renamed in place. */
-function DriverCard({ settings, send }: { settings: AppSettings; send: Send }) {
+/** The driver's name and race number, each renamed in place. */
+function DriverGroup({ settings, send }: { settings: AppSettings; send: Send }) {
   const save = (field: 'driverName' | 'driverNumber', value: string) => void send({ type: 'settings.update', [field]: value })
-
   return (
-    <section className="card settings-driver" aria-label="Driver">
-      <span className="settings-driver-avatar" aria-hidden="true">
-        {initialsFor(settings.driverName)}
-      </span>
-      <div className="settings-driver-text">
-        <InlineName name={settings.driverName} label="Driver name" onRename={(name) => save('driverName', name)} />
-        <span className="settings-secondary">Shown on your dashes and on laps you share</span>
-      </div>
-      <NumberPlate number={settings.driverNumber} onChange={(number) => save('driverNumber', number)} />
-    </section>
+    <SettingsList>
+      <ListRow id="settings-driver-name" label="Name" detail="Shown on your dashes and on laps you share" keywords="driver">
+        {() => <InlineValue value={settings.driverName} label="Driver name" onSave={(name) => save('driverName', name)} />}
+      </ListRow>
+      <ListRow id="settings-driver-number" label="Race number" keywords="driver">
+        {() => <InlineValue value={settings.driverNumber} shown={`#${settings.driverNumber}`} label="Race number" onSave={(number) => save('driverNumber', number)} />}
+      </ListRow>
+    </SettingsList>
   )
 }
 
 /**
- * The race number as a plate, edited in place like `InlineName`: the pen swaps it for an input
- * with a tick. Enter or the tick saves; Escape, or saving it empty or unchanged, puts it back.
+ * A value edited in place: the pen swaps it for an input with a tick. Enter or the tick saves;
+ * Escape, or saving it empty or unchanged, puts it back. `shown` is how the value reads (the race
+ * number with its #).
  */
-function NumberPlate({ number, onChange }: { number: string; onChange: (number: string) => void }) {
+function InlineValue({ value, shown = value, label, onSave }: { value: string; shown?: string; label: string; onSave: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
 
   if (draft === null) {
     return (
-      <div className="settings-plate-field">
-        <span className="settings-plate tabular" aria-label={`Race number ${number}`}>
-          #{number}
-        </span>
-        <button type="button" className="icon-button inline-name-button" aria-label="Change race number" title="Change race number" onClick={() => setDraft(number)}>
-          <Pencil size={16} />
+      <>
+        <span className="tabular">{shown}</span>
+        <button type="button" className="icon-button inline-name-button" aria-label={`Change ${label.toLowerCase()}`} title={`Change ${label.toLowerCase()}`} onClick={() => setDraft(value)}>
+          <Pencil size={14} />
         </button>
-      </div>
+      </>
     )
   }
 
   const save = (): void => {
     const trimmed = draft.trim()
-    if (trimmed.length > 0 && trimmed !== number) onChange(trimmed)
+    if (trimmed.length > 0 && trimmed !== value) onSave(trimmed)
     setDraft(null)
   }
 
   return (
     <form
-      className="settings-plate-field"
+      className="settings-inline-form"
       onSubmit={(event) => {
         event.preventDefault()
         save()
       }}
     >
       <input
-        className="settings-plate-input tabular"
-        aria-label="Race number"
+        className="settings-inline-input"
+        aria-label={label}
         value={draft}
         autoFocus
         onFocus={(event) => event.target.select()}
@@ -284,8 +257,8 @@ function NumberPlate({ number, onChange }: { number: string; onChange: (number: 
           }
         }}
       />
-      <button type="submit" className="icon-button inline-name-button" aria-label="Save race number" title="Save">
-        <Check size={16} />
+      <button type="submit" className="icon-button inline-name-button" aria-label={`Save ${label.toLowerCase()}`} title="Save">
+        <Check size={14} />
       </button>
     </form>
   )
@@ -322,10 +295,10 @@ function Choice<T extends string>({ labels, value, options, onPick }: { labels: 
 function DashGroup({ settings, send }: { settings: AppSettings; send: Send }) {
   return (
     <SettingsList>
-      <ListRow id="settings-units" label="Units" detail={UNITS.find((option) => option.id === settings.units)?.detail}>
+      <ListRow id="settings-units" label="Units" detail={UNITS.find((option) => option.id === settings.units)?.detail} keywords="metric imperial">
         {(labels) => <Choice labels={labels} value={settings.units} options={UNITS} onPick={(units) => void send({ type: 'settings.update', units })} />}
       </ListRow>
-      <ListRow id="settings-delta" label="Delta against" detail={DELTA_BASELINES.find((option) => option.id === settings.deltaBaseline)?.detail}>
+      <ListRow id="settings-delta" label="Delta against" detail={DELTA_BASELINES.find((option) => option.id === settings.deltaBaseline)?.detail} keywords="session best fastest">
         {(labels) => (
           <Choice labels={labels} value={settings.deltaBaseline} options={DELTA_BASELINES} onPick={(deltaBaseline) => void send({ type: 'settings.update', deltaBaseline })} />
         )}
@@ -334,45 +307,30 @@ function DashGroup({ settings, send }: { settings: AppSettings; send: Send }) {
   )
 }
 
-/** Each mark as the app icon it puts on the window and taskbar. */
-const APP_ICONS: Record<SprintMark, string> = { stable: iconStable, beta: iconBeta, dev: iconDev }
-
 /**
- * How Sprint looks: which mark it wears in the sidebar, the designer and as the window's taskbar
- * icon, as the app icons themselves: the picked one ringed with a check on its corner. Until the
- * driver picks one, the running build's own is the one picked; picking the build's own again
+ * Which mark Sprint wears in the menu strip, the designer and as the window's taskbar icon. Until
+ * the driver picks one, the running build's own is the one picked; picking the build's own again
  * clears the pick (null), so it follows the build once more.
  */
 function AppearanceGroup({ settings, build, send }: { settings: AppSettings; build: RunningBuild | null; send: Send }) {
-  const shown = markFor(build, settings.logo)
   const own = markFor(build, null)
+  const shown = LOGOS.find((option) => option.mark === markFor(build, settings.logo)) ?? LOGOS[0]
   return (
-    <SettingsList title="Logo" footer="Your build's own is picked until you choose another.">
-      <div className="settings-logos" role="radiogroup" aria-label="Logo">
-        {LOGOS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={shown === option.mark}
-            className="settings-logo"
-            onClick={() => {
+    <SettingsList>
+      <ListRow id="settings-logo" label="Logo" detail="Your build’s own is picked until you choose another" keywords="icon mark taskbar normal beta dev">
+        {(labels) => (
+          <Choice
+            labels={labels}
+            value={shown.id}
+            options={LOGOS}
+            onPick={(id) => {
+              const option = LOGOS.find((candidate) => candidate.id === id) ?? shown
               const logo = option.mark === own ? null : option.id
               if (logo !== settings.logo) void send({ type: 'settings.update', logo })
             }}
-          >
-            <span className="settings-logo-icon">
-              <img src={APP_ICONS[option.mark]} alt="" />
-              {shown === option.mark && (
-                <span className="settings-logo-check" aria-hidden="true">
-                  <Check size={10} strokeWidth={3} />
-                </span>
-              )}
-            </span>
-            <span>{option.label}</span>
-          </button>
-        ))}
-      </div>
+          />
+        )}
+      </ListRow>
     </SettingsList>
   )
 }
@@ -398,17 +356,20 @@ function HeatDots() {
  * Each mark steps within its range and never past its neighbour.
  */
 function ColoursGroup({ colours, units, send }: { colours: DashColours; units: DashUnits; send: Send }) {
+  // The preview belongs to the theme row; a search narrows the section to its rows.
+  const searching = useContext(SettingsQuery) !== ''
   const setTheme = (theme: ColourTheme) => {
     if (theme !== colours.theme) void send({ type: 'settings.colours', theme })
   }
   return (
     <>
       <SettingsList
-        footer="Your dashes, the pit wall and Analysis colour every value this way. Fastest laps stay purple and each knob keeps its colour in every theme."
+        footer="Your dashes, the pit wall and Sessions colour every value this way. Fastest laps stay purple and each knob keeps its colour in every theme."
       >
         <ListRow
           id="settings-colour-theme"
           label="Theme"
+          keywords="colours cold good warm hot sprint calm strict"
           detail={
             <span className="settings-colours-theme-detail">
               <HeatDots />
@@ -426,31 +387,33 @@ function ColoursGroup({ colours, units, send }: { colours: DashColours; units: D
             </select>
           )}
         </ListRow>
-        <div className="settings-colours-preview">
-          <figure>
-            <ScaledDash layout={COLOUR_PREVIEW_LAYOUT} size={{ width: 800, height: 480 }} maxWidth={320} maxHeight={192} frame={COLOUR_PREVIEW_FRAME} />
-            <figcaption>Wheel</figcaption>
-          </figure>
-          <figure>
-            <div className="settings-colours-tyres">
-              {COLOUR_PREVIEW_TYRES.map((tyre) => (
-                <TyreDrawing key={tyre.position} tyre={tyre} />
-              ))}
-            </div>
-            <figcaption>Pit wall</figcaption>
-          </figure>
-        </div>
+        {!searching && (
+          <div className="settings-colours-preview">
+            <figure>
+              <ScaledDash layout={COLOUR_PREVIEW_LAYOUT} size={{ width: 800, height: 480 }} maxWidth={320} maxHeight={192} frame={COLOUR_PREVIEW_FRAME} />
+              <figcaption>Wheel</figcaption>
+            </figure>
+            <figure>
+              <div className="settings-colours-tyres">
+                {COLOUR_PREVIEW_TYRES.map((tyre) => (
+                  <TyreDrawing key={tyre.position} tyre={tyre} />
+                ))}
+              </div>
+              <figcaption>Pit wall</figcaption>
+            </figure>
+          </div>
+        )}
       </SettingsList>
 
       <SettingsList footer="Turn it off if your wheel’s own lights show the shift.">
-        <ListRow id="settings-colours-gear-redline" label="Redline on the gear" detail="The gear turns red at the shift point">
+        <ListRow id="settings-colours-gear-redline" label="Redline on the gear" detail="The gear turns red at the shift point" keywords="shift limiter lights">
           {(labels) => <Switch {...labels} checked={colours.gearRedline} onChange={(next) => void send({ type: 'settings.colours', gearRedline: next })} />}
         </ListRow>
       </SettingsList>
 
       <SettingsList title="When colours change" footer="Water, oil and fuel laps warn from their alert’s limits (Dashes › Settings).">
         {COLOUR_LIMIT_ROWS.map((row) => (
-          <ListRow key={row.id} id={`settings-colours-${row.id}`} label={row.label} detail={row.detail}>
+          <ListRow key={row.id} id={`settings-colours-${row.id}`} label={row.label} detail={row.detail} keywords="when colours change temperature cold hot">
             {() => row.marks.map((mark) => <ColourMarkBox key={mark.key} row={row.label} mark={mark} colours={colours} units={units} send={send} />)}
           </ListRow>
         ))}
@@ -552,6 +515,7 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
     <SettingsList footer={account.signedIn ? STORAGE_DESCRIPTIONS[cloud.storage] : undefined}>
       <ListRow
         id="settings-cloud-account"
+        keywords="sprint web account sign in server"
         label={account.signedIn ? accountName(account) : 'Not connected'}
         detail={account.signedIn ? accountWhere(account) : 'Keep sessions, setups and dashes on your Sprint web server too.'}
       >
@@ -575,7 +539,7 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
 
       {account.signedIn && (
         <>
-          <ListRow id="settings-cloud-storage" label="Keep data on">
+          <ListRow id="settings-cloud-storage" label="Keep data on" keywords="this pc both web only">
             {(labels) => (
               <div className="segmented" role="radiogroup" {...labels}>
                 {STORAGE_OPTIONS.map((option) => (
@@ -596,6 +560,7 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
 
           <ListRow
             id="settings-cloud-sync"
+            keywords="sync upload download"
             label={progress ? `${progress.direction === 'upload' ? 'Uploading' : 'Downloading'} ${progress.done} of ${progress.total}…` : 'Sync'}
             detail={shown ? syncReportText(shown.direction, shown.report) : 'Upload what changed here, or download what is only on the web.'}
             detailTone={shown && !shown.report.ok ? 'danger' : null}
@@ -628,7 +593,7 @@ function CloudGroup({ account, cloud, send, onSetUp }: { account: Account; cloud
             )}
           </ListRow>
 
-          <ListRow id="settings-cloud-live" label="Live telemetry" detail={liveDetail(cloud.live, cloud.storage)}>
+          <ListRow id="settings-cloud-live" label="Live telemetry" detail={liveDetail(cloud.live, cloud.storage)} keywords="stream uplink">
             {() => (
               <Status tone={live.tone} quiet role="status">
                 {live.label}
@@ -686,7 +651,7 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
     switch (status.kind) {
       case 'available':
         return (
-          <ListRow id="settings-update" label={`Sprint ${status.version} is out`} detail={`${you} · Sprint restarts to install it`}>
+          <ListRow id="settings-update" keywords="update version check install" label={`Sprint ${status.version} is out`} detail={`${you} · Sprint restarts to install it`}>
             {(labels) => (
               <button type="button" className="button primary" aria-describedby={labels['aria-describedby']} onClick={() => void bridge.installUpdate()}>
                 <Download />
@@ -697,7 +662,7 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
         )
       case 'downloading':
         return (
-          <ListRow id="settings-update" label={`Sprint ${status.version} is out`} detail={`${you} · Downloading… ${status.percent}%`}>
+          <ListRow id="settings-update" keywords="update version check install" label={`Sprint ${status.version} is out`} detail={`${you} · Downloading… ${status.percent}%`}>
             {() => (
               <ProgressRing percent={status.percent} label={`Downloading Sprint ${status.version}`} size={24}>
                 <Download size={12} aria-hidden="true" />
@@ -707,7 +672,7 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
         )
       case 'installing':
         return (
-          <ListRow id="settings-update" label={`Sprint ${status.version} is out`} detail={you}>
+          <ListRow id="settings-update" keywords="update version check install" label={`Sprint ${status.version} is out`} detail={you}>
             {() => (
               <Status tone="neutral" quiet role="status">
                 Installing…
@@ -717,7 +682,7 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
         )
       case 'unsupported':
         return (
-          <ListRow id="settings-update" label={info ? `Sprint ${info.version}` : 'Sprint'} detail="This build doesn’t update itself; the installed app does">
+          <ListRow id="settings-update" keywords="update version check install" label={info ? `Sprint ${info.version}` : 'Sprint'} detail="This build doesn’t update itself; the installed app does">
             {() => null}
           </ListRow>
         )
@@ -725,7 +690,7 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
         const shown = CHECK_STATUS[status.kind]
         const checkLabel = status.kind === 'failed' ? 'Try again' : 'Check for updates'
         return (
-          <ListRow id="settings-update" label={info ? `Sprint ${info.version}` : 'Sprint'} detail={channelLabel}>
+          <ListRow id="settings-update" keywords="update version check install" label={info ? `Sprint ${info.version}` : 'Sprint'} detail={channelLabel}>
             {(labels) => (
               <>
                 {shown && (
@@ -764,13 +729,13 @@ function UpdatesGroup({ info, channel, status, send, onCheck }: { info: UpdatesI
       <SettingsList footer="Pre-release builds get new features early and may contain bugs.">
         {updateRow}
 
-        <ListRow id="settings-auto-update" label="Install updates automatically" detail="A new version installs when Sprint starts">
+        <ListRow id="settings-auto-update" label="Install updates automatically" detail="A new version installs when Sprint starts" keywords="update">
           {(labels) => (
             <Switch {...labels} checked={info?.autoInstall ?? true} onChange={(next) => void send({ type: 'settings.update', autoInstallUpdates: next })} />
           )}
         </ListRow>
 
-        <ListRow id="settings-pre-release" label="Pre-release builds">
+        <ListRow id="settings-pre-release" label="Pre-release builds" keywords="beta channel update">
           {(labels) => <Switch {...labels} checked={channel === 'pre-release'} onChange={(next) => (next ? setConfirmPreRelease(true) : setChannel('stable'))} />}
         </ListRow>
       </SettingsList>
@@ -807,12 +772,13 @@ function StorageGroup({ info, send }: { info: StorageInfo; send: Send }) {
 
   return (
     <SettingsList footer="Every lap is saved with its telemetry: your inputs, the engine, tyres, brakes, suspension, fuel and damage.">
-      <ListRow id="settings-storage-laps" label="Lap telemetry" detail={lapsText(info.traceLaps)}>
+      <ListRow id="settings-storage-laps" label="Lap telemetry" detail={lapsText(info.traceLaps)} keywords="storage disk space size">
         {() => <span className="tabular">{sizeText(info.traceBytes)}</span>}
       </ListRow>
 
       <ListRow
         id="settings-storage-expiry"
+        keywords="storage delete old disk space"
         label={`Delete lap telemetry after ${TRACE_EXPIRY_DAYS} days`}
         detail="Lap times stay. Your five fastest laps per car and track keep their telemetry."
       >
@@ -843,7 +809,7 @@ function ResetGroup({ send }: { send: Send }) {
 
   return (
     <SettingsList footer="App and dash-editor preferences go back to their defaults. Dashes, devices and setups stay.">
-      <ListRow id="settings-reset" label="Reset preferences">
+      <ListRow id="settings-reset" label="Reset preferences" keywords="defaults">
         {() => (
           <button type="button" className="icon-button destructive" aria-label="Reset preferences…" title="Reset preferences…" onClick={() => setConfirming(true)}>
             <RotateCcw size={16} />

@@ -34,7 +34,7 @@ function trace(applied: boolean): LapChannelTrace {
 }
 
 test('a lap alone: its channels in their own colours, what the car got dotted beside throttle and brake', () => {
-  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(true), label: 'Lap 5' }, null)
+  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(true), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(charts.panels.map((panel) => panel.title), ['Speed', 'Throttle & brake', 'Steering', 'Gear'])
   const pedals = charts.panels[1]
   assert.deepEqual(pedals.series.map((line) => [line.name, line.tone, line.stroke]), [
@@ -54,37 +54,57 @@ test('a lap alone: its channels in their own colours, what the car got dotted be
 })
 
 test('an older lap says ABS & TC were not recorded instead of drawing nothing', () => {
-  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5' }, null)
+  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(charts.panels[1].series.map((line) => line.name), ['Throttle', 'Brake'])
   assert.equal(charts.notes[1], 'ABS & TC not recorded for this lap')
 })
 
-test('compared: time gained leads, the other lap is grey and dashed on a chart of one channel', () => {
-  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(true), label: 'Lap 5' }, { trace: trace(false), label: 'Quali lap 3' })
+test('compared: the gap leads, the shown lap solid in the label colour and the other dashed in its own', () => {
+  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(true), label: 'Lap 5', tone: 'neutral' }, [{ trace: trace(false), label: 'Quali lap 3', tone: 'lap1' }])
   assert.deepEqual(charts.panels.map((panel) => panel.title), ['Gap to Quali lap 3', 'Speed', 'Throttle & brake', 'Steering', 'Gear'])
   assert.deepEqual(charts.owners.map(owner), ['delta', 'speed', 'throttle+brake', 'steering', 'gear'])
   assert.deepEqual(charts.panels[1].series.map((line) => [line.name, line.tone, line.stroke]), [
-    ['Lap 5', 'speed', 'solid'],
-    ['Quali lap 3', 'other', 'dashed'],
+    ['Lap 5', 'neutral', 'solid'],
+    ['Quali lap 3', 'lap1', 'dashed'],
   ])
 })
 
-test('channels of two units share a chart on two scales; compared, the other lap is dashed in each colour', () => {
-  const charts = buildLapCharts(layoutOf(['speed', 'gear']), { trace: trace(false), label: 'Lap 5' }, { trace: trace(false), label: 'Ada' })
+test('a compare set of three: one gap per lap, every lap in every chart in its colour', () => {
+  const charts = buildLapCharts(layoutOf(['speed']), { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [
+    { trace: trace(false), label: 'Ada', tone: 'lap1' },
+    { trace: trace(false), label: 'Quali lap 3', tone: 'lap2' },
+  ])
+  assert.deepEqual(charts.panels.map((panel) => panel.title), ['Gap', 'Speed'])
+  assert.deepEqual(charts.panels[0].series.map((line) => [line.name, line.tone]), [
+    ['Ada', 'lap1'],
+    ['Quali lap 3', 'lap2'],
+  ])
+  assert.deepEqual(charts.panels[1].series.map((line) => [line.name, line.tone, line.stroke]), [
+    ['Lap 5', 'neutral', 'solid'],
+    ['Ada', 'lap1', 'dashed'],
+    ['Quali lap 3', 'lap2', 'dashed'],
+  ])
+})
+
+test('channels of two units share a chart on two scales; compared, each lap draws them in its own colour, each channel in its own stroke', () => {
+  const charts = buildLapCharts(layoutOf(['speed', 'gear']), { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [{ trace: trace(false), label: 'Ada', tone: 'lap1' }])
   const shared = charts.panels[1]
   assert.equal(shared.title, 'Speed & gear')
   assert.deepEqual([shared.unit, shared.second], ['km/h', { unit: null }])
   assert.deepEqual(shared.series.map((line) => [line.name, line.tone, line.stroke, line.axis ?? 'first']), [
-    ['Speed', 'speed', 'solid', 'first'],
-    ['Speed · Ada', 'speed', 'dashed', 'first'],
-    ['Gear', 'gear', 'solid', 'second'],
-    ['Gear · Ada', 'gear', 'dashed', 'second'],
+    ['Speed · Lap 5', 'neutral', 'solid', 'first'],
+    ['Speed · Ada', 'lap1', 'solid', 'first'],
+    ['Gear · Lap 5', 'neutral', 'dashed', 'second'],
+    ['Gear · Ada', 'lap1', 'dashed', 'second'],
   ])
-  assert.deepEqual(shared.legend?.map((entry) => entry.name), ['Speed', 'Gear', 'Ada'])
+  assert.deepEqual(shared.legend?.map((entry) => [entry.name, entry.stroke]), [
+    ['Speed', 'solid'],
+    ['Gear', 'dashed'],
+  ])
 })
 
 test('a shared chart whose first channel this lap did not record draws the rest on the left scale', () => {
-  const charts = buildLapCharts(layoutOf(['rpm', 'speed']), { trace: { ...trace(false), car: null }, label: 'Lap 5' }, null)
+  const charts = buildLapCharts(layoutOf(['rpm', 'speed']), { trace: { ...trace(false), car: null }, label: 'Lap 5', tone: 'neutral' }, [])
   const shared = charts.panels[0]
   assert.deepEqual([shared.unit, shared.second], ['km/h', undefined])
   assert.deepEqual(shared.series.map((line) => [line.name, line.axis ?? 'first']), [['Speed', 'first']])
@@ -98,19 +118,19 @@ test('a group draws its head before its charts, and folded draws only the head',
       { kind: 'group', id: 'g1', name: 'Inputs', folded: false, charts: [{ kind: 'chart', draws: ['steering'], height: null }, { kind: 'chart', draws: ['gear'], height: null }] },
     ],
   }
-  const open = buildLapCharts(grouped, { trace: trace(false), label: 'Lap 5' }, null)
+  const open = buildLapCharts(grouped, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(open.heads.map((head) => [head.at, head.group.name]), [[1, 'Inputs']])
   assert.deepEqual(open.owners.map((of) => (of.kind === 'chart' ? [of.group, of.groupEnd] : null)), [[null, false], ['g1', false], ['g1', true]])
   // A chart the driver sized keeps that height.
   assert.equal(open.heights[0], 200)
 
-  const folded = buildLapCharts({ ...grouped, items: grouped.items.map((item) => (item.kind === 'group' ? { ...item, folded: true } : item)) }, { trace: trace(false), label: 'Lap 5' }, null)
+  const folded = buildLapCharts({ ...grouped, items: grouped.items.map((item) => (item.kind === 'group' ? { ...item, folded: true } : item)) }, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(folded.panels.map((panel) => panel.title), ['Speed'])
   assert.deepEqual(folded.heads.map((head) => head.at), [1])
 })
 
 test('gear holds through the neutral blip of a shift', () => {
-  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5' }, null)
+  const charts = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [])
   const gear = charts.panels[3].series[0]
   assert.ok(gear.samples.every((sample) => sample.y === 5))
 })
@@ -166,17 +186,17 @@ test('the Car settings chart: a panel of lanes, the unchanged settings in its he
     return { ...lap, channels: { ...lap.channels, tc: Array.from({ length: count }, (_, index) => (index < count / 2 ? tc[0] : tc[tc.length - 1])), motorMap: Array.from({ length: count }, () => 3) } }
   }
 
-  const alone = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: withSettings([3, 5]), label: 'Lap 5' }, null)
+  const alone = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: withSettings([3, 5]), label: 'Lap 5', tone: 'neutral' }, [])
   const index = alone.owners.map(owner).indexOf('settings')
   assert.equal(alone.panels[index].title, 'Car settings')
   assert.equal(alone.notes[index], 'Same all lap: Motor map 3')
   assert.deepEqual(alone.settings?.lanes.map((lane) => lane.setting.channel), ['tc'])
 
-  const compared = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: withSettings([3, 5]), label: 'Lap 5' }, { trace: withSettings([5]), label: 'Ada' })
+  const compared = buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: withSettings([3, 5]), label: 'Lap 5', tone: 'neutral' }, [{ trace: withSettings([5]), label: 'Ada', tone: 'lap1' }])
   assert.equal(compared.notes[compared.owners.map(owner).indexOf('settings')], 'Same on both laps: Motor map 3')
   assert.ok(compared.heights[compared.owners.map(owner).indexOf('settings')] > alone.heights[index])
 
-  assert.equal(buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5' }, null).owners.map(owner).includes('settings'), false)
+  assert.equal(buildLapCharts(DEFAULT_LAP_LAYOUT, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, []).owners.map(owner).includes('settings'), false)
 })
 
 /** The lap with what the car reported: brakes per wheel (the fronts hotter), fuel, and no wheel loads. */
@@ -187,7 +207,7 @@ function withCar(lap: LapChannelTrace): LapChannelTrace {
 
 test('a chart of the four wheels: one line per corner in its colour, in the unit of the chart', () => {
   const layout = layoutOf(['brakeTemp'], ['rideHeight'], ['fuel'])
-  const charts = buildLapCharts(layout, { trace: withCar(trace(false)), label: 'Lap 5' }, null)
+  const charts = buildLapCharts(layout, { trace: withCar(trace(false)), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(charts.panels.map((panel) => [panel.title, panel.unit]), [
     ['Brake temperature', '°C'],
     ['Ride height', 'mm'],
@@ -203,9 +223,9 @@ test('a chart of the four wheels: one line per corner in its colour, in the unit
   assert.deepEqual(charts.panels[1].series.map((line) => [line.name, line.samples[0].y]), [['FL', 50]])
 })
 
-test('compared, a chart of the four wheels is a chart per wheel: this lap in the colour of its corner, the other grey and dashed', () => {
+test('compared, a chart of the four wheels is a chart per wheel, each lap in its colour', () => {
   const layout = layoutOf(['brakeTemp'])
-  const charts = buildLapCharts(layout, { trace: withCar(trace(false)), label: 'Lap 5' }, { trace: withCar(trace(false)), label: 'Ada' })
+  const charts = buildLapCharts(layout, { trace: withCar(trace(false)), label: 'Lap 5', tone: 'neutral' }, [{ trace: withCar(trace(false)), label: 'Ada', tone: 'lap1' }])
   assert.deepEqual(charts.panels.map((panel) => panel.title), [
     'Gap to Ada',
     'Brake temperature · front left',
@@ -217,14 +237,14 @@ test('compared, a chart of the four wheels is a chart per wheel: this lap in the
   // The grip and the ⋯ sit on the chart's first panel only.
   assert.deepEqual(charts.owners.slice(1).map((of) => of.kind === 'chart' && of.first), [true, false, false, false])
   assert.deepEqual(charts.panels[2].series.map((line) => [line.name, line.tone, line.stroke]), [
-    ['Lap 5', 'fr', 'solid'],
-    ['Ada', 'other', 'dashed'],
+    ['Lap 5', 'neutral', 'solid'],
+    ['Ada', 'lap1', 'dashed'],
   ])
 })
 
 test('what a lap did not record: its chart stays, empty, and the channel list can tell', () => {
   const layout = layoutOf(['wheelLoad'], ['tyreTemp'], ['energy'])
-  const older = buildLapCharts(layout, { trace: trace(false), label: 'Lap 5' }, null)
+  const older = buildLapCharts(layout, { trace: trace(false), label: 'Lap 5', tone: 'neutral' }, [])
   assert.deepEqual(older.panels.map((panel) => [panel.title, panel.series.length]), [
     ['Wheel load', 0],
     ['Tyre temperature · middle', 0],

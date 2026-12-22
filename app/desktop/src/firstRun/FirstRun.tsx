@@ -295,8 +295,8 @@ function LapsStep({ actions, onBack, onNext }: { actions: FirstRunActions; onBac
         }
       >
         <div className="onboarding-options first-run-options" role="radiogroup" aria-label="Your past laps">
-          <Choice icon={<Download size={18} />} title="Import them" description="Lap times only. They show in Analysis as “Imported”." chosen={choice === 'import'} disabled={importing} onChoose={() => setChoice('import')} />
-          <Choice icon={<Sparkles size={18} />} title="Start fresh" description="Only laps you drive from now on. You can import later from Analysis." chosen={choice === 'fresh'} disabled={importing} onChoose={() => setChoice('fresh')} />
+          <Choice icon={<Download size={18} />} title="Import them" description="Lap times only. They show in Sessions as “Imported”." chosen={choice === 'import'} disabled={importing} onChoose={() => setChoice('import')} />
+          <Choice icon={<Sparkles size={18} />} title="Start fresh" description="Only laps you drive from now on. You can import later from Sessions." chosen={choice === 'fresh'} disabled={importing} onChoose={() => setChoice('fresh')} />
         </div>
       </Step>
     )
@@ -306,8 +306,8 @@ function LapsStep({ actions, onBack, onNext }: { actions: FirstRunActions; onBac
     state.phase === 'searching'
       ? 'Looking through the game’s results…'
       : state.phase === 'failed'
-        ? 'The import didn’t finish. Try again, or start fresh and import later from Analysis.'
-        : 'No earlier sessions to bring in. Laps you drive from now on show in Analysis.'
+        ? 'The import didn’t finish. Try again, or start fresh and import later from Sessions.'
+        : 'No earlier sessions to bring in. Laps you drive from now on show in Sessions.'
   return (
     <Step
       title="Bring in your past laps?"

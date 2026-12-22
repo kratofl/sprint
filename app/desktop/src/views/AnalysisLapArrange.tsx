@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   Car,
   ChevronDown,
@@ -18,13 +20,14 @@ import {
   MoreHorizontal,
   MoveVertical,
   OctagonMinus,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   RotateCw,
   SlidersHorizontal,
   Spline,
   Thermometer,
+  Timer,
+  Trash2,
+  Ungroup,
   WavesVertical,
   Weight,
   Zap,
@@ -41,8 +44,8 @@ import type { Drop, Grab, LapChartId, LapLayout, PageGroup } from './AnalysisLap
  * a row of the channel list, a channel's name in a shared chart's legend) and dropped next to a
  * chart, on it (drawn there too), along its foot (grouped with it), into a group, or back on the
  * channel list (off the page). While a drag is on, every chart that cannot take what is dragged
- * is greyed; the one under the pointer says why. There is no edit mode: the handles are always
- * there, and every move has a keyboard way too (the grips' arrow keys, each ⋯ menu).
+ * is greyed; the one under the pointer says why. The handles show while Edit page is on; every
+ * move has a keyboard way too (the grips' arrow keys, and each ⋯ menu, which is always there).
  */
 
 /** A drag under way: what it carries, where the pointer is, where it would land and why it cannot. */
@@ -138,8 +141,10 @@ export function useArrange(layout: LapLayout, onLayout: (layout: LapLayout) => v
       setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
       if (landed.drop && landed.refused === null) latest.current.onLayout(applyDrop(latest.current.layout, grab, landed.drop))
     }
+    // Ahead of the shell's keys (capture): Escape drops the drag and does not also go up a level.
     const key = (pressed: KeyboardEvent) => {
       if (pressed.key !== 'Escape') return
+      pressed.preventDefault()
       cleanup()
       setDragging(null)
     }
@@ -147,7 +152,7 @@ export function useArrange(layout: LapLayout, onLayout: (layout: LapLayout) => v
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('keydown', key)
+      window.removeEventListener('keydown', key, { capture: true })
       stop.current = null
     }
     const cancel = () => {
@@ -157,7 +162,7 @@ export function useArrange(layout: LapLayout, onLayout: (layout: LapLayout) => v
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', key)
+    window.addEventListener('keydown', key, { capture: true })
     stop.current = cancel
   }
 
@@ -248,9 +253,9 @@ export function HeightHandle({ label, height, onSizing, onHeight }: { label: str
 }
 
 /**
- * The channel list beside the charts: every channel by part of the car, ticked while on the page.
- * A click puts one on the page as its own chart (or takes it off); a drag takes it onto a chart,
- * beside one, or into a group. The cards beside the charts close the list. Folded, it is a rail.
+ * What Edit page adds from, beside the page: every channel by part of the car, ticked while on the
+ * page. A click puts one on the page as its own chart (or takes it off); a drag takes it onto a
+ * chart, beside one, or into a group. The cards over the charts close the list.
  */
 export function ChannelList({
   trace,
@@ -265,15 +270,6 @@ export function ChannelList({
   onLayout: (layout: LapLayout) => void
   arrange: Arrange
 }) {
-  if (!layout.channels) {
-    return (
-      <aside className="analysis-channels folded" aria-label="Channels">
-        <button type="button" className="icon-button" aria-label="Show channels" title="Show channels" onClick={() => onLayout({ ...layout, channels: true })}>
-          <PanelLeftOpen size={16} />
-        </button>
-      </aside>
-    )
-  }
   const shown = new Set(onPage(layout))
   // A channel is a chip to pick up; one already on the page stays, muted, to drag again or click off.
   const row = (id: LapChartId, name: string) => {
@@ -304,7 +300,7 @@ export function ChannelList({
       className="analysis-channel beside"
       aria-pressed={on}
       disabled={!on && !available}
-      title={!available ? 'This lap has no positions to draw' : on ? 'Beside the charts: click to hide it' : 'Click to show it beside the charts'}
+      title={!available ? 'This lap has no positions to draw' : on ? 'Over the charts: click to take it off' : 'Click to show it over the charts'}
       onClick={toggle}
     >
       <Icon size={14} className="analysis-channel-icon" />
@@ -316,12 +312,9 @@ export function ChannelList({
     <aside className="analysis-channels" aria-label="Channels">
       <div className="analysis-channels-head">
         <span className="analysis-channels-title">
-          Channels
-          <span className="analysis-channels-sub">Drag onto a chart</span>
+          Add to the page
+          <span className="analysis-channels-sub">Drag onto a chart, or click</span>
         </span>
-        <button type="button" className="icon-button" aria-label="Hide channels" title="Hide channels" onClick={() => onLayout({ ...layout, channels: false })}>
-          <PanelLeftClose size={16} />
-        </button>
       </div>
       {LAP_CHART_GROUPS.map((group) => (
         <div key={group.title} role="group" aria-label={group.title} className="analysis-channel-group">
@@ -329,8 +322,9 @@ export function ChannelList({
           {group.charts.map((chart) => row(chart.id, chart.name))}
         </div>
       ))}
-      <div role="group" aria-label="Beside the charts" className="analysis-channel-group">
-        <div className="analysis-channel-group-head">Beside the charts</div>
+      <div role="group" aria-label="Cards" className="analysis-channel-group">
+        <div className="analysis-channel-group-head">Cards</div>
+        {card('Where the time goes', Timer, layout.corners, true, () => onLayout({ ...layout, corners: !layout.corners }))}
         {card('Track map', MapIcon, layout.map && hasMap, hasMap, () => onLayout({ ...layout, map: !layout.map }))}
         {card('Car', Car, layout.car, true, () => onLayout({ ...layout, car: !layout.car }))}
       </div>
@@ -460,19 +454,19 @@ export function GroupHead({ group, layout, onLayout, arrange }: { group: PageGro
               setRenaming(true)
             }}
           >
-            Rename
+            <Pencil /> Rename
           </button>
           <button type="button" role="menuitem" className="menu-item" disabled={at <= 0} onClick={() => act(moveGroup(layout, group.id, -1))}>
-            Move up
+            <ArrowUp /> Move up
           </button>
           <button type="button" role="menuitem" className="menu-item" disabled={at < 0 || at >= layout.items.length - 1} onClick={() => act(moveGroup(layout, group.id, 1))}>
-            Move down
+            <ArrowDown /> Move down
           </button>
-          <button type="button" role="menuitem" className="menu-item analysis-menu-split" onClick={() => act(ungroup(layout, group.id))}>
-            Ungroup
+          <button type="button" role="menuitem" className="menu-item" onClick={() => act(ungroup(layout, group.id))}>
+            <Ungroup /> Ungroup
           </button>
           <button type="button" role="menuitem" className="menu-item destructive" onClick={() => act(removeGroup(layout, group.id))}>
-            Remove group and its charts
+            <Trash2 /> Remove group and its charts
           </button>
         </MenuLayer>
       )}

@@ -3,6 +3,7 @@ import { dashboardWidgetTypes, groupParents, isDashPitLimiterStyle, isDashWidget
 import { DEFAULT_PIT_LIMITER_STYLE, formIndex, holdsSmallest, layoutRect, referenceSize, widgetForms, type WidgetForm } from '@sprint/dashboard'
 import type { DashAlert, DashLapReview, DashLayout, DashPitLimiter, DashPage, DashPageChanges, DashTheme, DashVariant, DashVariantChanges, DashVariantScope, DashWidget, DashWidgetGroup, DashWidgetStyle, DashWidgetType, LayoutGrid } from '@sprint/dashboard'
 import type { TelemetryFrame } from '@sprint/types'
+import type { FilterProperty } from '../shell/listView'
 
 /**
  * Dashes domain model, parsing, and layout mutators.
@@ -1046,21 +1047,34 @@ export function resolveDashesFilter(filter: DashesFilter, categories: DashCatego
 export const visibleDashGroups = (groups: readonly DashGroup[], filter: DashesFilter): DashGroup[] =>
   filter.kind === 'all' ? [...groups] : groups.filter((group) => sameDashesFilter(group.filter, filter))
 
-export type DashesFilterOption = { filter: DashesFilter; label: string; count: number }
+/** A category in the Dashes sidebar with its count; `custom` marks the user's own (it can be renamed or deleted). */
+export type DashCategoryRow = { filter: DashesFilter; title: string; custom: boolean; count: number }
 
 /**
- * The filter bar: "All" plus each non-empty group with its count, and the current filter even
- * after it has emptied. Null when it would offer nothing more than All: every dash in one group.
+ * The sidebar's categories, in page order: each group that has dashes with its count, and the
+ * one being looked at even after it has emptied, so the page does not jump away from it.
  */
-export function dashesFilterOptions(groups: readonly DashGroup[], filter: DashesFilter): DashesFilterOption[] | null {
-  const total = groups.reduce((sum, group) => sum + group.dashes.length, 0)
-  const options: DashesFilterOption[] = groups.map((group) => ({ filter: group.filter, label: group.title, count: group.dashes.length }))
+export function dashCategoryRows(groups: readonly DashGroup[], filter: DashesFilter, categories: DashCategoryLists): DashCategoryRow[] {
+  const rows: DashCategoryRow[] = groups.map((group) => ({ filter: group.filter, title: group.title, custom: group.custom, count: group.dashes.length }))
   if (filter.kind !== 'all' && !groups.some((group) => sameDashesFilter(group.filter, filter))) {
-    options.push({ filter, label: filter.kind === 'category' ? filter.name : 'Other', count: 0 })
+    rows.push(
+      filter.kind === 'category'
+        ? { filter, title: filter.name, custom: categories.custom.includes(filter.name), count: 0 }
+        : { filter, title: 'Other', custom: false, count: 0 },
+    )
   }
-  if (options.length < 2 && filter.kind === 'all') return null
-  return [{ filter: ALL_DASHES, label: 'All', count: total }, ...options]
+  return rows
 }
+
+/** The groups with only the dashes whose name holds `query` (any case); groups left empty are left out. */
+export function searchDashGroups(groups: readonly DashGroup[], query: string): DashGroup[] {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return [...groups]
+  return groups.map((group) => ({ ...group, dashes: group.dashes.filter((layout) => layout.name.toLowerCase().includes(needle)) })).filter((group) => group.dashes.length > 0)
+}
+
+/** A dash's pages by name, in order, its idle page last. */
+export const dashPageNames = (layout: DashLayout): string[] => [...layout.pages.map((page) => page.name), ...(layout.idlePage ? [layout.idlePage.name] : [])]
 
 /** The category a new dash starts in: the one being looked at, otherwise none ("Other"). */
 export const newDashCategory = (filter: DashesFilter): DashCategoryChoice => (filter.kind === 'category' ? filter.name : null)
@@ -1139,8 +1153,63 @@ export function dashCategoryNameProblem(name: string, categories: DashCategoryLi
 
 // ── Tiles / list (Settings.DashesUI.ViewMode) ───────────────────────────────
 //
-// Persisted through `settings.update`'s `dashesUiViewMode`, like the Devices overview's; the
-// wire name of tiles is "gallery".
+// Persisted through `settings.update`'s `dashesUiViewMode`; the wire name of tiles is "gallery".
+
+
+// ── Filter and Display (the Dashes toolbar) ─────────────────────────────────
+
+/** "800 × 480": a dash's screen as its Filter and its line under the name say it. */
+export const dashScreenSize = (layout: DashLayout): string => {
+  const screen = layoutScreenProfile(layout)
+  return `${screen.width} × ${screen.height}`
+}
+
+/** What the Dashes list can be filtered by: the screen a dash is made for, and its category. */
+export const dashFilterProperties = (categories: DashCategoryLists): FilterProperty<DashLayout>[] => [
+  { id: 'screen', label: 'Screen', valuesOf: (layout) => [dashScreenSize(layout)] },
+  { id: 'category', label: 'Category', valuesOf: (layout) => [knownDashCategory(layout, categories) ?? 'Other'] },
+]
+
+/** What a dash shows beside its name: its screen and its page count. */
+export type DashProperty = 'screen' | 'pages'
+
+export const DASH_PROPERTIES: ReadonlyArray<{ id: DashProperty; label: string }> = [
+  { id: 'screen', label: 'Screen' },
+  { id: 'pages', label: 'Pages' },
+]
+
+/**
+ * How the Dashes page shows its dashes (Display): tiles or rows (`layout`, kept in Settings as
+ * before), grouped by category or not, by name or by screen, and what each dash says beside its
+ * name. Only the layout is saved; the rest lasts while Sprint runs.
+ */
+export type DashesDisplay = { layout: DashesViewMode; group: 'category' | 'none'; order: 'name' | 'screen'; shown: readonly DashProperty[] }
+
+export const SPRINT_DASHES_DISPLAY: DashesDisplay = { layout: 'gallery', group: 'category', order: 'name', shown: ['screen', 'pages'] }
+
+/** The line beside a dash's name from what Display shows: "800 × 480 · 5 pages". */
+export const dashLine = (layout: DashLayout, shown: readonly DashProperty[]): string =>
+  [shown.includes('screen') ? dashScreenSize(layout) : null, shown.includes('pages') ? formatPageCount(dashPageCount(layout)) : null]
+    .filter((part): part is string => part !== null)
+    .join(' · ')
+
+const byScreen = (a: DashLayout, b: DashLayout): number => {
+  const first = layoutScreenProfile(a)
+  const second = layoutScreenProfile(b)
+  return first.width * first.height - second.width * second.height || first.width - second.width
+}
+
+/**
+ * The groups as Display arranges them: each group's dashes in its order, or every dash in one
+ * group with no head (`headed` false) when they are not grouped.
+ */
+export function arrangeDashGroups(groups: readonly DashGroup[], display: Pick<DashesDisplay, 'group' | 'order'>): { groups: DashGroup[]; headed: boolean } {
+  const order = (dashes: readonly DashLayout[]): DashLayout[] =>
+    [...dashes].sort((a, b) => (display.order === 'screen' ? byScreen(a, b) : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }))
+  if (display.group === 'category') return { groups: groups.map((group) => ({ ...group, dashes: order(group.dashes) })), headed: true }
+  const dashes = order(groups.flatMap((group) => group.dashes))
+  return { groups: dashes.length > 0 ? [{ filter: ALL_DASHES, title: 'Dashes', custom: false, dashes }] : [], headed: false }
+}
 
 export type DashesViewMode = 'gallery' | 'list'
 

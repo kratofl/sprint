@@ -9,8 +9,8 @@ namespace Sprint.Games.LeMansUltimate.Setups;
 /// <see cref="GameSetupSnapshot"/> only.
 /// </summary>
 /// <remarks>
-/// Read-only, by contract and by intent — Sprint never writes into the game directory. An
-/// exported setup is the file read here, saved where the driver picks.
+/// Writes only what Setups asks for (a setup changed, made or imported in Sprint, one brought back
+/// after a delete), each through a temporary file beside it so the game never reads half a file.
 /// </remarks>
 public sealed class LmuSetupRepository : ISetupRepository
 {
@@ -70,7 +70,16 @@ public sealed class LmuSetupRepository : ISetupRepository
         }
 
         // One read gives both the values and the bytes an export writes back, so the two always
-        // describe the same save. Decoded as File.ReadAllText would: UTF-8 unless a BOM says otherwise.
+        // describe the same save.
+        return this.Parse(setup, contents);
+    }
+
+    public GameSetupSnapshot Parse(GameSetupInfo setup, byte[] contents)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(contents);
+
+        // Decoded as File.ReadAllText would: UTF-8 unless a BOM says otherwise.
         using StreamReader reader = new(new MemoryStream(contents), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         LmuSetupFile file = LmuSetupFile.Parse(reader.ReadToEnd());
         return new GameSetupSnapshot(
@@ -80,11 +89,102 @@ public sealed class LmuSetupRepository : ISetupRepository
             contents);
     }
 
+    public byte[] Apply(byte[] contents, IReadOnlyList<GameSetupStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(contents);
+        ArgumentNullException.ThrowIfNull(steps);
+
+        // Edited as Latin-1, which maps every byte to one character and back, so each line not
+        // changed stays byte for byte whatever the game wrote it in. A new display is put in as
+        // the file's own encoding would hold it: UTF-8 when the file is valid UTF-8.
+        Encoding display = IsUtf8(contents) ? Encoding.UTF8 : Encoding.Latin1;
+        List<GameSetupStep> encoded = [.. steps.Select(step => step with { Display = Encoding.Latin1.GetString(display.GetBytes(step.Display)) })];
+        return Encoding.Latin1.GetBytes(LmuSetupFile.Apply(Encoding.Latin1.GetString(contents), encoded));
+    }
+
+    public GameSetupInfo Write(string? track, string name, byte[] contents)
+    {
+        ArgumentNullException.ThrowIfNull(contents);
+
+        string folder = track is null ? this._root : Path.Combine(this._root, FileName(track, nameof(track)));
+        string path = Path.Combine(folder, FileName(name, nameof(name)) + this.FileExtension);
+        Directory.CreateDirectory(folder);
+
+        // Not "*.svm": the listing must never see the temporary file.
+        string temporary = Path.Combine(folder, $"~sprint-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllBytes(temporary, contents);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                // Gone already after the move; after a failed write it is left over, and failing to
+                // clear it must not hide why the write failed.
+                File.Delete(temporary);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        FileInfo written = new(path);
+        return new GameSetupInfo(written.FullName, name, track, written.LastWriteTimeUtc);
+    }
+
+    public string? FileOf(string setupId)
+    {
+        string root = Path.GetFullPath(this._root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string path;
+        try
+        {
+            path = Path.GetFullPath(setupId);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(path) ? path : null;
+    }
+
+    public IReadOnlyList<string> Tracks() =>
+        Directory.Exists(this._root)
+            ? [.. new DirectoryInfo(this._root).EnumerateDirectories().Select(directory => directory.Name).Order(StringComparer.OrdinalIgnoreCase)]
+            : [];
+
     public GameSetupReading? Describe(GameSetupValue value) => LmuSetupSheet.Describe(value);
 
     public GameSetupVehicle DescribeVehicle(string vehicleDescriptor) => LmuSetupSheet.DescribeVehicle(vehicleDescriptor);
 
     public string TrackName(string track) => LmuSetupSheet.TrackName(track);
+
+    /// <summary>A file or folder name as given, or an <see cref="ArgumentException"/> for one that is none.</summary>
+    private static string FileName(string name, string parameter)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name is "." or ".." || name.Length > 120
+            || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+        {
+            throw new ArgumentException($"'{name}' is no file name.", parameter);
+        }
+
+        return name;
+    }
+
+    private static bool IsUtf8(byte[] contents)
+    {
+        try
+        {
+            _ = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(contents);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// The track a setup is filed under: the sim keeps one folder per track under the settings

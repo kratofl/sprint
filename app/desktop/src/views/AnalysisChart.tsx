@@ -63,7 +63,25 @@ export type ChartMark = { position: number; label: string }
 /** A thin line down every panel where a pin sits over the stack: solid for this lap, dashed for the lap compared with. */
 export type ChartLine = { key: string; position: number; other: boolean }
 
-const toneColor = (tone: SeriesTone): string => (tone === 'neutral' ? 'var(--label)' : tone === 'extra' ? 'var(--purple-500)' : `var(--channel-${tone})`)
+/** The compare set's colours after the shown lap's (docs/design/DESIGN.md → Color). */
+const LAP_COLOURS = { lap1: 'var(--blue-500)', lap2: 'var(--purple-500)', lap3: 'var(--green-500)', lap4: 'var(--yellow-500)' } as const
+
+const toneColor = (tone: SeriesTone): string => {
+  switch (tone) {
+    case 'neutral':
+      return 'var(--label)'
+    case 'extra':
+      return 'var(--purple-500)'
+    case 'lap1':
+    case 'lap2':
+    case 'lap3':
+    case 'lap4':
+      return LAP_COLOURS[tone]
+    default:
+      return `var(--channel-${tone})`
+  }
+}
+
 const dashFor = (stroke: SeriesStroke): string | undefined => (stroke === 'dashed' ? '5 4' : stroke === 'dotted' ? '1.5 3' : undefined)
 
 function buildLinePath(series: ChartSeries, scaleX: (x: number) => number, scaleY: (y: number) => number): string {

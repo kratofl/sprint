@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { ChevronLeft, Download, PanelLeft, Search } from 'lucide-react'
+import { ChevronLeft, Download, Search } from 'lucide-react'
 import type { UpdateStatus } from '../bridge'
 import { platform } from '../platform'
 import { ProgressRing } from './ProgressRing'
@@ -12,8 +12,6 @@ type TitleBarProps = {
   onOpenPalette: () => void
   /** The page's name (shell/nav.ts `viewLabel`). */
   title: string
-  /** macOS, while the sidebar is hidden: the toolbar offers it back. Null otherwise. */
-  onShowSidebar: (() => void) | null
   /** The page above this one (shell/pageUp.ts): the back button goes there. Null on a top-level page. */
   up: PageUp | null
   /** The element the current page's actions render into (PageHeader portals them). */
@@ -32,23 +30,18 @@ type TitleBarProps = {
 
 /**
  * The window's toolbar, right of the sidebar, in two zones (styles.css lays them out as one grid).
- * Leading: on macOS while the sidebar is hidden, the button that brings it back; below a page's
- * top level the back button, up one level as Alt+Left / ⌘[ goes (shell/pageUp.ts); then the page's
- * name, or while an item is open its path (shell/PageCrumbs.tsx). Trailing: the page's actions (PageHeader portals them
- * into the slot), the update button while there is an update (`UpdateIndicator`), then a search
- * field that opens the palette. The game link lives in the status bar (StatusBar.tsx), not here.
+ * Leading: below a page's top level the back button, up one level as Alt+Left / ⌘[ goes
+ * (shell/pageUp.ts); then the page's name, or while an item is open its path
+ * (shell/PageCrumbs.tsx). Trailing: the page's actions (PageHeader portals them into the slot),
+ * the update button while there is an update (`UpdateIndicator`), then a search field that opens
+ * the palette. The game link lives in the status bar (StatusBar.tsx), not here.
  *
- * Windows and Linux: 48px, and it is the window's title bar. The OS caption buttons are
- * Electron's native `titleBarOverlay` on the right; `.titlebar-trail` reserves their width
- * from the `titlebar-area-*` env() values.
- *
- * macOS: 52px (styles.mac.css). The traffic lights are the OS's, over the sidebar's top band (or
- * over the toolbar's left inset while the sidebar is hidden).
+ * 48px, under the menu strip (MenuStrip.tsx), which is the window's title bar and carries the OS
+ * caption buttons or traffic lights; the toolbar only drags the window too.
  */
 export function TitleBar({
   onOpenPalette,
   title,
-  onShowSidebar,
   up,
   onActionsSlot,
   onCrumbsSlot,
@@ -90,25 +83,20 @@ export function TitleBar({
   return (
     <header ref={toolbarRef} className="titlebar">
       <div ref={leadRef} className="titlebar-lead">
-        {onShowSidebar ? (
-          <button type="button" className="titlebar-sidebar-toggle" onClick={onShowSidebar} aria-label="Show sidebar" title="Show sidebar">
-            <PanelLeft size={16} strokeWidth={1.7} />
-          </button>
-        ) : null}
         {up ? (
           <button
             type="button"
             className="titlebar-sidebar-toggle titlebar-back"
             onClick={up.go}
             aria-label={`Back to ${up.label}`}
-            aria-keyshortcuts={shortcutAria(platform, { kind: 'back' })}
-            title={`Back to ${up.label} (${shortcutLabel(platform, { kind: 'back' })})`}
+            aria-keyshortcuts={`${shortcutAria(platform, { kind: 'back', key: 'escape' })} ${shortcutAria(platform, { kind: 'back', key: 'arrow' })}`}
+            title={`Back to ${up.label} (${shortcutLabel(platform, { kind: 'back', key: 'escape' })})`}
           >
             <ChevronLeft size={18} strokeWidth={1.8} />
           </button>
         ) : null}
         {/* The page's own <h1> (visually hidden) stays the accessible title. While an item is open
-            its path ("Analysis › Practice · 20:02") fills the slot and stands in for the name. */}
+            its path ("Sessions › Practice · 20:02") fills the slot and stands in for the name. */}
         <span className="titlebar-title titlebar-page" aria-hidden="true">
           {title}
         </span>

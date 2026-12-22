@@ -1,21 +1,25 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DashColoursContext } from '@sprint/dashboard'
-import { Ban, Check, ChevronDown, Crosshair, GitCompareArrows, Layers, Maximize2, MoreHorizontal, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ban, Check, Group, Layers, Maximize2, MoreHorizontal, Pencil, Plus, RotateCcw, Split, Trash2, Ungroup } from 'lucide-react'
 import type { SprintCommand } from '../bridge'
 import { tyreHeat } from '../colours'
 import { SCHEMATIC_WHEELS, SchematicCar, type Wheel } from '../pitwall/tiles/SchematicCar'
+import { DisplayButton } from '../shell/DisplayButton'
+import { PageCrumbs } from '../shell/PageCrumbs'
+import { PageHeader } from '../shell/PageHeader'
+import { usePageLayout, usePageTools } from '../shell/pageTools'
 import { CORNER_NAMES, carHere } from './AnalysisCar'
 import type { Corner, CornerHere } from './AnalysisCar'
-import { buildAddLapNote, buildDeleteLapNote, buildUpdateLapNote, formatGap, formatLapSeconds, fuelText, tyreText } from './AnalysisDomain'
-import { CarName, TrackName } from './CarBadges'
-import type { CorpusLap, CorpusRun, CorpusSession, LapChannelTrace, LapNote, TraceGrid } from './AnalysisDomain'
+import { buildAddLapNote, buildDeleteLapNote, buildUpdateLapNote, formatGap, formatLapSeconds } from './AnalysisDomain'
+import type { CorpusLap, CorpusSession, LapChannelTrace, LapNote, TraceGrid } from './AnalysisDomain'
 import { LapTraceChartStack, LineKey } from './AnalysisChart'
 import type { ChartMark, PanelExtras } from './AnalysisChart'
-import { buildLapCharts, chartRecorded, cornerGapLabel, lapCorners, lapMapComparison, shadeAt, verdict } from './AnalysisLapCharts'
-import type { GainShade, LapMapComparison, PanelOwner } from './AnalysisLapCharts'
+import { buildLapCharts, cornerGapLabel, lapCorners, lapMapComparison, shadeAt } from './AnalysisLapCharts'
+import type { ComparedLap, GainShade, LapMapComparison, PanelOwner } from './AnalysisLapCharts'
 import { ChannelList, DragGhost, Grip, GroupHead, HeightHandle, useArrange } from './AnalysisLapArrange'
 import type { Arrange } from './AnalysisLapArrange'
 import {
+  LAP_CHART_IDS,
   LAP_CHART_TITLES,
   TYRE_BANDS,
   applyDrop,
@@ -30,83 +34,232 @@ import {
   removeChart,
   setChartHeight,
   splitChannel,
-  storedLapLayout,
   toggleChannel,
 } from './AnalysisLapLayout'
 import type { LapChartId, LapLayout, MapView } from './AnalysisLapLayout'
 import { lapMeters, lapPins, placeLabel, settingChanges } from './AnalysisLapMarks'
 import { CarSettingsLanes, NoteBubble, NoteEditor, PinRows, pinLines, pinRowsHeight, popoverLeft } from './AnalysisLapPins'
 import type { PinRow } from './AnalysisLapPins'
+import { CompareStrip } from './AnalysisLapStrip'
+import { firstName } from './FriendBadge'
 import { LABEL_CHAR, WHOLE_LAP, isZoomed, mapFrame, uncrowded } from './AnalysisPlot'
 import type { LapWindow } from './AnalysisPlot'
+import { addPage, isSprintPage, pageChanged, pageOf, parseWorkbook, removePage, resetPage, setPageLayout, storedWorkbook } from './AnalysisWorkbook'
+import type { Workbook } from './AnalysisWorkbook'
 import { MenuLayer, type MenuAnchor } from '../shell/Menu'
-import { FriendBadge, shortDay } from './OnTrackPages'
-import { sameLap } from './OnTrackLaps'
-import { useLapTrace } from './useLapTrace'
+import { LAP_TONES, type AddLapRow, type LapStep, type LapTone } from './LapCompare'
+import { useLapTraces } from './useLapTrace'
 import { SkeletonChartCard } from '../shell/Skeleton'
 import { trackTurns } from './trackTurns'
 
 /**
- * Analysis's third page: one lap, on its own. Where it went on the track (the map) and the car
- * at the charts' cursor (tyres, brakes, fuel, damage) beside its channels, each chart arranged by
- * the driver (its ⋯ menu, "Add chart", a click on one of the car's values). Comparing is a choice:
- * "Compare with…" picks another lap with this car on this track — yours first, then shared ones —
- * and it joins every chart grey and dashed until "Stop comparing". Pins over the charts mark where
- * a car setting changed or a note was left (both laps' when comparing); a click on the charts
- * leaves a note there (`onNote` sends it and says whether the host took it). The charts zoom and
- * pan together over one stretch of the lap, which the map marks; it is local to the page.
+ * Sessions' third step, the lap detail (docs/design/DESIGN.md → Sessions): the workbook. Its pages
+ * are view tabs after the session's name in the toolbar (‹ Practice); the strip under it is the
+ * compare set, + Lap and the steps to the lap before, the fastest and the lap after. A page is its
+ * cards (where the time goes, the track map, the car at the cursor) over one full-width chart stack
+ * on a lap-distance axis with one cursor, every lap of the set in every chart. Display picks what
+ * the page shows; Edit page shows the grips, the height handles and what to add, and Reset page
+ * returns Sprint's layout. Pins over the charts mark where a car setting changed or a note was left
+ * (every lap's of the set); a click on the charts leaves a note there (`onNote` sends it and says
+ * whether the host took it). The charts zoom and pan together over one stretch of the lap, which the
+ * map marks; it is local to the page.
  */
 export function LapPage({
   lap,
   session,
-  runs,
-  sessionLaps,
-  courseLaps,
-  yourBest,
-  compareWith,
-  layout,
-  onLayout,
-  onCompare,
-  onTrain,
+  backLabel,
+  onBack,
+  compared,
+  toneOf,
+  full,
+  context,
+  nameOf,
+  lapsOf,
+  steps,
+  adding,
+  onAdding,
+  addRows,
+  book,
+  pageId,
+  editing,
+  onPageId,
+  onBook,
+  onEditing,
+  onShow,
+  onReplace,
+  onRemove,
+  onAdd,
+  onStep,
   onNote,
   notices,
 }: {
   lap: CorpusLap
   session: CorpusSession
-  runs: readonly CorpusRun[]
-  sessionLaps: readonly CorpusLap[]
-  /** Every lap with this car on this track that has a line, fastest first: what Compare with… offers. */
-  courseLaps: readonly CorpusLap[]
-  yourBest: CorpusLap | null
-  compareWith: CorpusLap | null
-  layout: LapLayout
-  onLayout: (layout: LapLayout) => void
-  onCompare: (lap: CorpusLap | null) => void
-  onTrain: (lap: CorpusLap) => void
+  /** The level above, the lap's session ("Practice"), and the way there. */
+  backLabel: string
+  onBack: () => void
+  /** The laps the shown one is compared with, in their colour order (`LapCompare.ts`). */
+  compared: readonly CorpusLap[]
+  /** A compared lap's line colour: its slot in the set, the colour the weekend's pace chart rings it in (`compareTone`). */
+  toneOf: (lap: CorpusLap) => LapTone
+  /** Whether the set holds all the laps it can: + Lap is greyed. */
+  full: boolean
+  context: string
+  nameOf: (lap: CorpusLap) => string
+  lapsOf: (lap: CorpusLap) => readonly CorpusLap[]
+  steps: Record<LapStep, CorpusLap | null>
+  adding: boolean
+  onAdding: (open: boolean) => void
+  addRows: (query: string) => AddLapRow[]
+  book: Workbook
+  pageId: string
+  editing: boolean
+  onPageId: (id: string) => void
+  onBook: (book: Workbook) => void
+  onEditing: (editing: boolean) => void
+  onShow: (lap: CorpusLap) => void
+  onReplace: (replaced: CorpusLap, lap: CorpusLap) => void
+  onRemove: (lap: CorpusLap) => void
+  onAdd: (lap: CorpusLap) => void
+  onStep: (step: LapStep) => void
   onNote: (command: SprintCommand) => Promise<boolean>
   /** The page's notices (a change not applied, a lap saved), shown under the strip. */
   notices: ReactNode
 }) {
-  const lapTrace = useLapTrace(lap)
-  const otherTrace = useLapTrace(compareWith)
-  const [cursor, setCursor] = useState<number | null>(null)
-  const others = courseLaps.filter((candidate) => !sameLap(candidate, lap))
+  const traceOf = useLapTraces([lap, ...compared])
+  const lapTrace = traceOf(lap)
+  // Each lap keeps its colour while another one's line is still on its way.
+  const set: SetLap[] = compared.flatMap((other) => {
+    const state = traceOf(other)
+    return state.kind === 'ready' ? [{ lap: other, trace: state.trace, label: lapName(other, session), tone: toneOf(other) }] : []
+  })
+  const page = pageOf(book, pageId)
+  const layout = page.layout
+  const onLayout = (next: LapLayout) => onBook(setPageLayout(book, page.id, next))
+  const tools = usePageTools({ filter: false, display: true })
+  usePageLayout(editing ? null : () => onEditing(true), pageChanged(page) ? () => onBook(resetPage(book, page.id)) : null)
+  const hasMap = lapTrace.kind === 'ready' && 'worldX' in lapTrace.trace.channels && 'worldZ' in lapTrace.trace.channels
+  const cards: readonly { id: 'corners' | 'map' | 'car'; label: string; on: boolean }[] = [
+    { id: 'corners', label: 'Where the time goes', on: layout.corners },
+    { id: 'map', label: 'Track map', on: layout.map },
+    { id: 'car', label: 'Car', on: layout.car },
+  ]
+  const shownCharts = new Set(onPage(layout))
 
   return (
     <>
-      <LapHead
-        lap={lap}
+      <PageHeader title="Sessions">
+        {editing ? (
+          <>
+            {!isSprintPage(page.id) && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  onBook(removePage(book, page.id))
+                  onPageId(book.pages[0]?.id ?? page.id)
+                  onEditing(false)
+                }}
+              >
+                <Trash2 /> Remove page
+              </button>
+            )}
+            <button type="button" className="button" disabled={!pageChanged(page)} title={pageChanged(page) ? `${page.name} as Sprint ships it` : 'This page is as Sprint ships it'} onClick={() => onBook(resetPage(book, page.id))}>
+              <RotateCcw /> Reset page
+            </button>
+            <button type="button" className="button primary" onClick={() => onEditing(false)}>
+              <Check /> Done
+            </button>
+          </>
+        ) : (
+          <>
+            <DisplayButton
+              open={tools.open === 'display'}
+              onOpenChange={(open) => tools.setOpen(open ? 'display' : null)}
+              rows={[
+                {
+                  label: 'Track map',
+                  value: layout.mapView,
+                  options: MAP_VIEWS.map(([id, name]) => ({ id, label: name })),
+                  onChange: (id) => onLayout({ ...layout, mapView: id === 'corner' ? 'corner' : 'track' }),
+                },
+              ]}
+              properties={{
+                items: [
+                  ...cards.map((card) => ({ id: card.id, label: card.label, on: card.on })),
+                  ...LAP_CHART_IDS.map((id) => ({ id, label: LAP_CHART_TITLES[id], on: shownCharts.has(id) })),
+                ],
+                onToggle: (id) => {
+                  if (id === 'corners' || id === 'map' || id === 'car') onLayout({ ...layout, [id]: !layout[id] })
+                  else if (isChartId(id)) onLayout(toggleChannel(layout, id))
+                },
+              }}
+              changed={pageChanged(page)}
+              onReset={() => onBook(resetPage(book, page.id))}
+            />
+            <button type="button" className="button subtle tool" onClick={() => onEditing(true)}>
+              <Pencil /> Edit page
+            </button>
+          </>
+        )}
+      </PageHeader>
+      <PageCrumbs
+        root={{ label: backLabel, go: onBack }}
+        trail={[]}
+        switcher={
+          <div className="tabs lap-page-tabs" role="tablist" aria-label="Pages">
+            {book.pages.map((candidate, index) => (
+              <button
+                key={candidate.id}
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={candidate.id === page.id}
+                aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
+                title={index < 9 ? `${candidate.name} (${index + 1})` : candidate.name}
+                onClick={() => onPageId(candidate.id)}
+              >
+                {candidate.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="icon-button lap-page-add"
+              aria-label="Add a page"
+              title="Add a page"
+              onClick={() => {
+                const added = addPage(book)
+                onBook(added.book)
+                onPageId(added.id)
+                onEditing(true)
+              }}
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+        }
+      />
+      <CompareStrip
+        shown={lap}
+        compared={compared}
+        toneOf={toneOf}
+        full={full}
+        context={context}
+        nameOf={nameOf}
+        lapsOf={lapsOf}
+        steps={steps}
+        adding={adding}
+        addRows={addRows}
         session={session}
-        runs={runs}
-        sessionLaps={sessionLaps}
-        yourBest={yourBest}
-        compareWith={compareWith}
-        others={others}
-        onCompare={onCompare}
-        onTrain={onTrain}
+        onAdding={onAdding}
+        onShow={onShow}
+        onReplace={onReplace}
+        onRemove={onRemove}
+        onAdd={onAdd}
+        onStep={onStep}
       />
       {notices}
-      {lapTrace.kind === 'loading' || lapTrace.kind === 'none' ? (
+      {lapTrace.kind === 'loading' ? (
         <SkeletonChartCard height="280px" />
       ) : lapTrace.kind === 'unavailable' ? (
         <div className="card">
@@ -115,21 +268,22 @@ export function LapPage({
       ) : (
         <LapBody
           lap={lap}
+          pageName={page.name}
           onNote={onNote}
-          lapLabel={lapName(lap, session)}
-          otherLabel={compareWith ? lapName(compareWith, session) : null}
-          trace={lapTrace.trace}
-          compareWith={compareWith}
-          otherTrace={otherTrace.kind === 'ready' ? otherTrace.trace : null}
+          shown={{ lap, trace: lapTrace.trace, label: lapName(lap, session), tone: LAP_TONES[0] }}
+          set={set}
+          hasMap={hasMap}
           layout={layout}
           onLayout={onLayout}
-          cursor={cursor}
-          onCursor={setCursor}
+          editing={editing}
         />
       )}
     </>
   )
 }
+
+/** A lap of the compare set with its line, as the page draws it. */
+type SetLap = ComparedLap & { lap: CorpusLap }
 
 /** What to call a lap beside another: a shared lap by its driver, one of this session by number, others by their session. */
 export function lapName(lap: CorpusLap, session: CorpusSession): string {
@@ -139,265 +293,153 @@ export function lapName(lap: CorpusLap, session: CorpusSession): string {
   return `${kind === 'Qualify' ? 'Quali' : kind} lap ${lap.lapNumber}`.trim()
 }
 
-/** The lap's name in the toolbar's path: "Lap 5 · 2:05.263", or a shared lap by its driver. */
+/** A lap's name in a title or tooltip: "Lap 5 · 2:05.263", or a shared lap by its driver. */
 export function lapTitle(lap: CorpusLap): string {
   return `${lap.sharedFrom ? `${lap.sharedFrom}’s lap` : `Lap ${lap.lapNumber}`} · ${formatLapSeconds(lap.lapTimeSeconds)}`
 }
 
 /**
- * The strip the lap's page opens with, under a hairline: its run, tyres, fuel and how it stands
- * on the left; training and comparing (and, while comparing, which lap is faster) on the right.
- * The lap's name and time are in the toolbar's path (`lapTitle`), so the sheet has no title.
- */
-function LapHead({
-  lap,
-  session,
-  runs,
-  sessionLaps,
-  yourBest,
-  compareWith,
-  others,
-  onCompare,
-  onTrain,
-}: {
-  lap: CorpusLap
-  session: CorpusSession
-  runs: readonly CorpusRun[]
-  sessionLaps: readonly CorpusLap[]
-  yourBest: CorpusLap | null
-  compareWith: CorpusLap | null
-  others: readonly CorpusLap[]
-  onCompare: (lap: CorpusLap | null) => void
-  onTrain: (lap: CorpusLap) => void
-}) {
-  const run = runs.find((candidate) => candidate.outing === lap.outing && lap.outing !== 0)
-  const fastest = sessionLaps.reduce<CorpusLap | null>((best, candidate) => (best === null || candidate.lapTimeSeconds < best.lapTimeSeconds ? candidate : best), null)
-  const isYourBest = yourBest !== null && sameLap(yourBest, lap)
-  const line = [
-    run ? `Run ${run.number}` : null,
-    tyreText(lap.frontCompound, lap.rearCompound),
-    lap.fuelUsedLiters !== null ? fuelText(lap.fuelUsedLiters) : null,
-    fastest !== null && sameLap(fastest, lap) && sessionLaps.length > 1 ? 'fastest of the session' : null,
-    isYourBest ? 'your best here' : yourBest && !lap.sharedFrom ? `${formatGap(lap.lapTimeSeconds - yourBest.lapTimeSeconds)} to your best here` : null,
-  ]
-    .filter((part): part is string => part !== null && part.length > 0)
-    .join(' · ')
-  const name = lapName(lap, session)
-  const result = compareWith ? verdict(name, lap.lapTimeSeconds, lapName(compareWith, session), compareWith.lapTimeSeconds) : null
-
-  return (
-    <div className="analysis-strip">
-      <span className="analysis-strip-context tabular">{line}</span>
-      <div className="analysis-lap-actions">
-        {compareWith ? (
-          <>
-            <ComparePicker lap={lap} session={session} others={others} chosen={compareWith} onPick={onCompare} />
-            <button type="button" className="button subtle" onClick={() => onCompare(null)}>
-              <X /> Stop comparing
-            </button>
-            {result && (
-              <span className="analysis-verdict">
-                <span className="analysis-secondary">{result.faster} is faster by</span>
-                <strong className="tabular">{result.gap.toFixed(3)} s</strong>
-              </span>
-            )}
-          </>
-        ) : (
-          <>
-            {lap.hasChannels && (
-              <button type="button" className="button subtle" onClick={() => onTrain(lap)}>
-                <Crosshair /> Train against it
-              </button>
-            )}
-            <ComparePicker lap={lap} session={session} others={others} chosen={null} onPick={onCompare} />
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-const PICKER_WIDTH = 440
-
-/**
- * "Compare with…", or once comparing the lap compared with: a menu of the other laps with this
- * car on this track — yours, then shared ones — each with its session and its gap to this lap.
- */
-function ComparePicker({
-  lap,
-  session,
-  others,
-  chosen,
-  onPick,
-}: {
-  lap: CorpusLap
-  session: CorpusSession
-  others: readonly CorpusLap[]
-  chosen: CorpusLap | null
-  onPick: (lap: CorpusLap) => void
-}) {
-  const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null)
-  const button = useRef<HTMLButtonElement | null>(null)
-  const close = () => {
-    setMenuAt(null)
-    button.current?.focus()
-  }
-  const mine = others.filter((other) => !other.sharedFrom)
-  const shared = others.filter((other) => other.sharedFrom)
-  const row = (other: CorpusLap) => {
-    const day = other.sessionStartedAt ? shortDay(other.sessionStartedAt) : null
-    const isChosen = chosen !== null && sameLap(chosen, other)
-    return (
-      <button
-        key={`${other.sessionId}-${other.lapNumber}`}
-        type="button"
-        role="menuitemradio"
-        aria-checked={isChosen}
-        className={`menu-item analysis-pick-row${isChosen ? ' selected' : ''}`}
-        onClick={() => {
-          close()
-          onPick(other)
-        }}
-      >
-        {other.sharedFrom && <FriendBadge name={other.sharedFrom} />}
-        <span className="analysis-pick-text">
-          <span className="analysis-strong">{lapName(other, session)}</span>
-          <span className="analysis-secondary">{[other.sharedFrom ? 'Shared' : other.detail, day].filter(Boolean).join(' · ')}</span>
-        </span>
-        <span className="analysis-secondary tabular">{formatGap(other.lapTimeSeconds - lap.lapTimeSeconds)}</span>
-        <span className="analysis-strong tabular">{formatLapSeconds(other.lapTimeSeconds)}</span>
-      </button>
-    )
-  }
-
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className={chosen ? 'button analysis-compared' : 'button'}
-        disabled={others.length === 0}
-        title={others.length === 0 ? 'No other lap with a recorded line on this car and track yet' : undefined}
-        aria-haspopup="menu"
-        aria-expanded={menuAt !== null}
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect()
-          setMenuAt({ x: Math.max(8, box.right - PICKER_WIDTH), y: box.bottom + 4 })
-        }}
-      >
-        {chosen ? (
-          <>
-            <span className="analysis-secondary">Compared with</span> {lapName(chosen, session)} <ChevronDown />
-          </>
-        ) : (
-          <>
-            <GitCompareArrows /> Compare with…
-          </>
-        )}
-      </button>
-      {menuAt && (
-        <MenuLayer anchor={menuAt} label="Compare with" width={PICKER_WIDTH} onClose={close}>
-          <div className="analysis-pick-scope">
-            <CarName marks={session.marks} />
-            {session.context.trackCourse && (
-              <>
-                {' · '}
-                <TrackName track={session.context.trackCourse} country={session.marks.country} />
-              </>
-            )}
-          </div>
-          {mine.length > 0 && <div className="analysis-pick-head">Your laps</div>}
-          {mine.map(row)}
-          {shared.length > 0 && <div className="analysis-pick-head">Shared laps</div>}
-          {shared.map(row)}
-        </MenuLayer>
-      )}
-    </>
-  )
-}
-
-/**
- * The channel list, the charts and, beside them, the map and the car (the charts alone take the
- * room when both are off). Holds the stretch of the lap the charts show and the drag that
- * arranges the page (`AnalysisLapArrange.tsx`).
+ * The page under the strip: its cards over the chart stack, and while Edit page is on what to add
+ * beside them (`ChannelList`). Holds the stretch of the lap the charts show, where the cursor is
+ * and the drag that arranges the page (`AnalysisLapArrange.tsx`).
  */
 function LapBody({
   lap,
+  pageName,
   onNote,
-  lapLabel,
-  otherLabel,
-  trace,
-  compareWith,
-  otherTrace,
+  shown,
+  set,
+  hasMap,
   layout,
   onLayout,
-  cursor,
-  onCursor,
+  editing,
 }: {
   lap: CorpusLap
+  pageName: string
   onNote: (command: SprintCommand) => Promise<boolean>
-  lapLabel: string
-  otherLabel: string | null
-  trace: LapChannelTrace
-  compareWith: CorpusLap | null
-  otherTrace: LapChannelTrace | null
+  shown: SetLap
+  /** The laps compared with, their lines here. */
+  set: readonly SetLap[]
+  hasMap: boolean
   layout: LapLayout
   onLayout: (layout: LapLayout) => void
-  cursor: number | null
-  onCursor: (position: number | null) => void
+  editing: boolean
 }) {
+  const trace = shown.trace
+  const [cursor, setCursor] = useState<number | null>(null)
   // The car card keeps showing the last place the cursor was once the pointer leaves the charts.
   const [here, setHere] = useState(0)
   const [view, setView] = useState<LapWindow>(WHOLE_LAP)
   const marks = useMemo(() => lapCorners(trace, trackTurns(lap.context.game, lap.context.trackCourse)), [trace, lap.context.game, lap.context.trackCourse])
-  // While comparing, the map shows where this lap gains and loses on the other.
-  const comparison = useMemo(() => (otherTrace ? lapMapComparison(trace, otherTrace, marks) : null), [trace, otherTrace, marks])
-  const hasMap = 'worldX' in trace.channels && 'worldZ' in trace.channels
+  // Compared, the map and where the time goes set the shown lap against the next lap of the set.
+  const next = set[0] ?? null
+  const nextTrace = next?.trace ?? null
+  const comparison = useMemo(() => (nextTrace ? lapMapComparison(trace, nextTrace, marks) : null), [trace, nextTrace, marks])
   const showMap = layout.map && hasMap
   const carAt = cursor ?? here
   const arrange = useArrange(layout, onLayout)
-  const side = showMap || layout.car
+  const hasCards = layout.corners || showMap || layout.car
   return (
-    <div className={['analysis-lap-body', side ? 'with-side' : '', layout.channels ? 'with-channels' : '', arrange.dragging ? 'arranging' : ''].filter(Boolean).join(' ')}>
-      <ChannelList trace={trace} hasMap={hasMap} layout={layout} onLayout={onLayout} arrange={arrange} />
-      <TelemetryCard
-        lap={lap}
-        onNote={onNote}
-        lapLabel={lapLabel}
-        otherLabel={otherLabel}
-        trace={trace}
-        compareWith={compareWith}
-        otherTrace={otherTrace}
-        marks={marks}
-        layout={layout}
-        onLayout={onLayout}
-        arrange={arrange}
-        view={view}
-        onView={setView}
-        onCursor={(position) => {
-          onCursor(position)
-          if (position !== null) setHere(position)
-        }}
-      />
-      {side && (
-        <div className="analysis-lap-side">
-          {showMap && (
-            <TrackMapCard
-              trace={trace}
-              marks={marks}
-              compared={comparison && otherLabel ? { comparison, lapLabel, otherLabel } : null}
-              cursor={cursor}
-              view={view}
-              mapView={layout.mapView}
-              onMapView={(mapView) => onLayout({ ...layout, mapView })}
-              onRemove={() => onLayout({ ...layout, map: false })}
-            />
-          )}
-          {layout.car && <CarCard car={trace.car} position={carAt} place={placeLabel(carAt, lapMeters(trace, lap), marks)} layout={layout} onLayout={onLayout} />}
-        </div>
-      )}
+    <div className={['analysis-lap-body', editing ? 'editing' : '', arrange.dragging ? 'arranging' : ''].filter(Boolean).join(' ')} role="tabpanel" aria-label={pageName}>
+      {editing && <ChannelList trace={trace} hasMap={hasMap} layout={layout} onLayout={onLayout} arrange={arrange} />}
+      <div className="lap-page">
+        {hasCards && (
+          <div className="lap-cards">
+            {layout.corners && (
+              <CornersCard
+                shown={shown}
+                next={next}
+                comparison={comparison}
+                onRemove={() => onLayout({ ...layout, corners: false })}
+              />
+            )}
+            {showMap && (
+              <TrackMapCard
+                trace={trace}
+                marks={marks}
+                compared={comparison && next ? { comparison, lapLabel: shown.label, otherLabel: next.label } : null}
+                cursor={cursor}
+                view={view}
+                mapView={layout.mapView}
+                onMapView={(mapView) => onLayout({ ...layout, mapView })}
+                onRemove={() => onLayout({ ...layout, map: false })}
+              />
+            )}
+            {layout.car && <CarCard car={trace.car} position={carAt} place={placeLabel(carAt, lapMeters(trace, lap), marks)} layout={layout} onLayout={onLayout} />}
+          </div>
+        )}
+        <TelemetryCard
+          lap={lap}
+          onNote={onNote}
+          shown={shown}
+          set={set}
+          marks={marks}
+          layout={layout}
+          onLayout={onLayout}
+          arrange={arrange}
+          editing={editing}
+          view={view}
+          onView={setView}
+          cursor={cursor}
+          onCursor={(position) => {
+            setCursor(position)
+            if (position !== null) setHere(position)
+          }}
+        />
+      </div>
       {arrange.dragging && <DragGhost dragging={arrange.dragging} />}
     </div>
+  )
+}
+
+/** How many corners Where the time goes lists: the ones that cost or won the most. */
+const CORNER_ROWS = 5
+
+/**
+ * Where the time goes: the shown lap against the next lap of the set — the gap over the lap, then
+ * the corners that cost or won the most, each with its share as a bar. Without a lap to compare
+ * with it says how to get one.
+ */
+function CornersCard({ shown, next, comparison, onRemove }: { shown: SetLap; next: SetLap | null; comparison: LapMapComparison | null; onRemove: () => void }) {
+  const corners = comparison ? [...comparison.corners].sort((a, b) => Math.abs(b.seconds) - Math.abs(a.seconds)).slice(0, CORNER_ROWS) : []
+  const widest = Math.max(0.01, ...corners.map((corner) => Math.abs(corner.seconds)))
+  const gap = next ? shown.lap.lapTimeSeconds - next.lap.lapTimeSeconds : null
+  return (
+    <section className="card lap-corners-card" aria-label="Where the time goes">
+      <div className="card-header">
+        <h2 className="card-title">{next ? `${shown.label} against ${next.label}` : 'Where the time goes'}</h2>
+        <span className="analysis-spacer" />
+        <WidgetMenu label="Where the time goes" removeLabel="Remove card" onRemove={onRemove} />
+      </div>
+      {next && gap !== null ? (
+        <>
+          <div className={`lap-corners-gap tabular ${gap > 0.0005 ? 'loss' : gap < -0.0005 ? 'gain' : ''}`}>{formatGap(gap)}</div>
+          <p className="lap-corners-line tabular">
+            {formatLapSeconds(shown.lap.lapTimeSeconds)} against {formatLapSeconds(next.lap.lapTimeSeconds)}
+          </p>
+          {corners.length > 0 ? (
+            <ul className="lap-corners">
+              {corners.map((corner) => {
+                const label = cornerGapLabel(corner.seconds)
+                return (
+                  <li key={corner.label} className="lap-corner">
+                    <span className="lap-corner-name">{corner.label}</span>
+                    <span className="lap-corner-bar" aria-hidden="true">
+                      <span className={label.tone ?? ''} style={{ width: `${(Math.abs(corner.seconds) / widest) * 100}%` }} />
+                    </span>
+                    <span className={`lap-corner-gap tabular ${label.tone ?? ''}`}>{label.text}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="list-card-empty">These laps do not say where the time went.</p>
+          )}
+        </>
+      ) : (
+        <p className="list-card-empty">Add a lap to compare (+ Lap) to see where the time goes, corner by corner.</p>
+      )}
+    </section>
   )
 }
 
@@ -728,61 +770,73 @@ function CarCard({ car, position, place, layout, onLayout }: { car: TraceGrid | 
   )
 }
 
-/** An open layer over the charts: a note being written, one being read, or one being rewritten. */
+/** An open layer over the charts: a note being written, one being read (`lapName` when it is another lap's), or one being rewritten. */
 type NoteLayer =
   | { kind: 'new'; position: number }
-  | { kind: 'read'; note: LapNote; lap: CorpusLap; position: number; other: boolean }
+  | { kind: 'read'; note: LapNote; lap: CorpusLap; position: number; lapName: string | null }
   | { kind: 'edit'; note: LapNote; lap: CorpusLap; position: number }
 
+type DrawnLaps = { shown: ComparedLap; set: readonly ComparedLap[] }
+
+const sameLine = (a: ComparedLap, b: ComparedLap | undefined): boolean => b !== undefined && a.trace === b.trace && a.label === b.label && a.tone === b.tone
+
 /**
- * The charts, each its own panel with a grip, a height handle and its ⋯ menu, groups framed under
- * their heads. Over them, a row of pins per lap; a click on the charts (or Enter at the keyboard
- * cursor) writes a note there. While something is dragged, each chart shows what a drop on it
- * would do (`AnalysisLapArrange.tsx`).
+ * The laps as the charts draw them (line, name, colour): the same object until one of those
+ * changes. Every state poll brings new lap objects, which alone must not build the charts again.
+ */
+function useDrawnLaps(shown: ComparedLap, set: readonly ComparedLap[]): DrawnLaps {
+  const held = useRef<DrawnLaps>({ shown, set })
+  const last = held.current
+  if (!sameLine(shown, last.shown) || set.length !== last.set.length || set.some((lap, index) => !sameLine(lap, last.set[index]))) {
+    held.current = { shown, set }
+  }
+  return held.current
+}
+
+/**
+ * The chart stack, full width, each chart its own panel with its ⋯ menu (and, while Edit page is
+ * on, a grip and a height handle), groups framed under their heads. Over them, a row of pins per lap
+ * of the set; a click on the charts (or Enter at the keyboard cursor) writes a note there. While
+ * something is dragged, each chart shows what a drop on it would do (`AnalysisLapArrange.tsx`).
  */
 function TelemetryCard({
   lap,
   onNote,
-  lapLabel,
-  otherLabel,
-  trace,
-  compareWith,
-  otherTrace,
+  shown,
+  set,
   marks,
   layout,
   onLayout,
   arrange,
+  editing,
   view,
   onView,
+  cursor,
   onCursor,
 }: {
   lap: CorpusLap
   onNote: (command: SprintCommand) => Promise<boolean>
-  lapLabel: string
-  otherLabel: string | null
-  trace: LapChannelTrace
-  compareWith: CorpusLap | null
-  otherTrace: LapChannelTrace | null
+  shown: SetLap
+  set: readonly SetLap[]
   marks: readonly ChartMark[]
   layout: LapLayout
   onLayout: (layout: LapLayout) => void
   arrange: Arrange
+  editing: boolean
   /** The stretch of the lap every chart shows, and a change to it (zoom, pan, Whole lap). */
   view: LapWindow
   onView: (view: LapWindow) => void
+  cursor: number | null
   onCursor: (position: number | null) => void
 }) {
   const [layer, setLayer] = useState<NoteLayer | null>(null)
   // A height being dragged: the chart (by its first channel) and the height so far.
   const [sizing, setSizing] = useState<{ chart: LapChartId; height: number } | null>(null)
-  const compared = compareWith && otherTrace && otherLabel ? { lap: compareWith, trace: otherTrace, label: otherLabel } : null
-  const comparedTrace = compared?.trace ?? null
-  const comparedLabel = compared?.label ?? null
-  // The page draws again whenever the cursor moves; the charts change only with what they draw.
-  const charts = useMemo(
-    () => buildLapCharts(layout, { trace, label: lapLabel }, comparedTrace && comparedLabel !== null ? { trace: comparedTrace, label: comparedLabel } : null),
-    [layout, trace, lapLabel, comparedTrace, comparedLabel],
-  )
+  const trace = shown.trace
+  const comparing = set.length > 0
+  // The page draws again whenever the cursor moves or the state polls; the charts change only with what they draw.
+  const drawn = useDrawnLaps(shown, set)
+  const charts = useMemo(() => buildLapCharts(layout, drawn.shown, drawn.set), [layout, drawn])
   const meters = lapMeters(trace, lap)
   const placeOf = (position: number) => placeLabel(position, meters, marks)
   const heights = charts.heights.map((height, index) => {
@@ -792,20 +846,24 @@ function TelemetryCard({
 
   // Compared, each row is named (a friend by first name, to fit beside the axis); alone, the one
   // row needs no name. A row with no pin is left out.
-  const rowLabel = (of: CorpusLap, label: string) => (of.sharedFrom ? (of.sharedFrom.trim().split(/\s+/)[0] ?? label) : label)
-  const rows: PinRow[] = [
-    { key: 'mine', label: compared ? rowLabel(lap, lapLabel) : null, other: false, pins: lapPins(settingChanges(trace), lap.notes, meters) },
-    ...(compared
-      ? [{ key: 'other', label: rowLabel(compared.lap, compared.label), other: true, pins: lapPins(settingChanges(compared.trace), compared.lap.notes, lapMeters(compared.trace, compared.lap)) }]
-      : []),
-  ].filter((row) => row.pins.length > 0)
+  const rowLabel = (of: SetLap) => (of.lap.sharedFrom ? firstName(of.lap.sharedFrom) : of.label)
+  const members = [shown, ...set]
+  const rows: PinRow[] = members
+    .map((member, index) => ({
+      key: `lap-${index}`,
+      label: comparing ? rowLabel(member) : null,
+      other: index > 0,
+      pins: lapPins(settingChanges(member.trace), member.lap.notes, lapMeters(member.trace, member.lap)),
+    }))
+    .filter((row) => row.pins.length > 0)
+  const memberOf = (row: PinRow): SetLap => members[Number(row.key.slice('lap-'.length))] ?? shown
   const lines = pinLines(rows)
 
   // A chart of several panels (the four wheels, compared) has its menu and grip on the first only.
   const menuFor = (index: number) => {
     const owner = charts.owners[index]
     if (owner.kind !== 'chart' || !owner.first) return null
-    return <ChartMenu draws={owner.draws} layout={layout} onLayout={onLayout} comparing={compareWith !== null} />
+    return <ChartMenu draws={owner.draws} layout={layout} onLayout={onLayout} comparing={comparing} />
   }
 
   const dragging = arrange.dragging
@@ -872,7 +930,7 @@ function TelemetryCard({
         <Grip label={title} onPointerDown={(event) => arrange.start({ kind: 'chart', chart: owner.draws[0] }, title, event)} onMove={(direction) => onLayout(moveChart(layout, owner.draws[0], direction))} />
       ) : null,
       overlay,
-      onGrab: owner.draws.length > 1 ? (channel, event) => (isChartId(channel) ? arrange.start({ kind: 'channel', id: channel }, LAP_CHART_TITLES[channel], event) : undefined) : undefined,
+      onGrab: editing && owner.draws.length > 1 ? (channel, event) => (isChartId(channel) ? arrange.start({ kind: 'channel', id: channel }, LAP_CHART_TITLES[channel], event) : undefined) : undefined,
     }
   }
   const heads = charts.heads.map((head) => ({ at: head.at, key: head.group.id, node: <GroupHead group={head.group} layout={layout} onLayout={onLayout} arrange={arrange} /> }))
@@ -908,7 +966,7 @@ function TelemetryCard({
           <NoteBubble
             note={layer.note}
             place={placeOf(layer.position)}
-            lapName={layer.other ? (compared?.label ?? null) : null}
+            lapName={layer.lapName}
             onClose={() => setLayer(null)}
             onEdit={() => setLayer({ kind: 'edit', note: layer.note, lap: layer.lap, position: layer.position })}
             onDelete={() => void send(buildDeleteLapNote(layer.lap, layer.note.id))}
@@ -960,9 +1018,10 @@ function TelemetryCard({
                 view={view}
                 placeOf={placeOf}
                 openNoteId={layer?.kind === 'read' ? layer.note.id : null}
-                onNote={(note, row, position) =>
-                  setLayer(layer?.kind === 'read' && layer.note.id === note.id ? null : { kind: 'read', note, lap: row.other && compared ? compared.lap : lap, position, other: row.other })
-                }
+                onNote={(note, row, position) => {
+                  const member = memberOf(row)
+                  setLayer(layer?.kind === 'read' && layer.note.id === note.id ? null : { kind: 'read', note, lap: member.lap, position, lapName: row.other ? member.label : null })
+                }}
               />
               {drawLayer(width)}
             </div>
@@ -970,7 +1029,7 @@ function TelemetryCard({
           body={(index, width, cursorPosition) => {
             const owner = charts.owners[index]
             return owner.kind === 'chart' && owner.draws[0] === 'settings' && charts.settings ? (
-              <CarSettingsLanes chart={charts.settings} width={width} height={heights[index]} view={view} cursorPosition={cursorPosition} lines={lines} compared={compared !== null} />
+              <CarSettingsLanes chart={charts.settings} width={width} height={heights[index]} view={view} cursorPosition={cursorPosition} lines={lines} compared={comparing} />
             ) : null
           }}
         />
@@ -1031,8 +1090,13 @@ function ChartMenu({ draws, layout, onLayout, comparing }: { draws: LapChartId[]
       </button>
       {menu.menuAt && (
         <MenuLayer anchor={menu.menuAt} label={title} width={MENU_WIDTH} onClose={menu.close}>
+          {(pedals || draws.includes('tyreTemp')) && (
+            <span className="menu-head" role="presentation">
+              Show
+            </span>
+          )}
           {pedals && (
-            <button type="button" role="menuitemcheckbox" aria-checked={layout.applied} className="menu-item analysis-menu-split" disabled={comparing} onClick={() => act({ ...layout, applied: !layout.applied })}>
+            <button type="button" role="menuitemcheckbox" aria-checked={layout.applied} className="menu-item" disabled={comparing} onClick={() => act({ ...layout, applied: !layout.applied })}>
               {check(layout.applied && !comparing)} What the car got (ABS &amp; TC)
             </button>
           )}
@@ -1042,25 +1106,28 @@ function ChartMenu({ draws, layout, onLayout, comparing }: { draws: LapChartId[]
                 {check(layout.tyreBand === band)} {band === 'Core' ? 'Core' : `${band} of the tread`}
               </button>
             ))}
+          <span className="menu-head" role="presentation">
+            Arrange
+          </span>
           {draws.length > 1 &&
             draws.map((id) => (
               <button key={id} type="button" role="menuitem" className="menu-item" onClick={() => act(splitChannel(layout, id))}>
-                {check(false)} {LAP_CHART_TITLES[id]} as its own chart
+                <Split /> {LAP_CHART_TITLES[id]} as its own chart
               </button>
             ))}
           <button
             type="button"
             role="menuitem"
-            className={pedals || draws.includes('tyreTemp') || draws.length > 1 ? 'menu-item analysis-menu-split' : 'menu-item'}
+            className="menu-item"
             disabled={above === null || aboveWhy !== null}
             title={aboveWhy ?? undefined}
             onClick={() => above && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'on', chart: above.draws[0] }))}
           >
-            {check(false)} Draw on the chart above
+            <Layers /> Draw on the chart above
           </button>
           {found?.group ? (
             <button type="button" role="menuitem" className="menu-item" onClick={() => found.group && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'after', anchor: { group: found.group.id } }))}>
-              {check(false)} Take out of {found.group.name}
+              <Ungroup /> Take out of {found.group.name}
             </button>
           ) : (
             <button
@@ -1070,17 +1137,17 @@ function ChartMenu({ draws, layout, onLayout, comparing }: { draws: LapChartId[]
               disabled={above === null}
               onClick={() => above && act(applyDrop(layout, { kind: 'chart', chart: first }, { kind: 'group', chart: above.draws[0] }))}
             >
-              {check(false)} Group with the chart above
+              <Group /> Group with the chart above
             </button>
           )}
-          <button type="button" role="menuitem" className="menu-item analysis-menu-split" disabled={index <= 0} onClick={() => act(moveChart(layout, first, -1))}>
-            {check(false)} Move up
+          <button type="button" role="menuitem" className="menu-item" disabled={index <= 0} onClick={() => act(moveChart(layout, first, -1))}>
+            <ArrowUp /> Move up
           </button>
           <button type="button" role="menuitem" className="menu-item" disabled={index < 0 || index >= siblings.length - 1} onClick={() => act(moveChart(layout, first, 1))}>
-            {check(false)} Move down
+            <ArrowDown /> Move down
           </button>
-          <button type="button" role="menuitem" className="menu-item destructive analysis-menu-split" onClick={() => act(removeChart(layout, first))}>
-            {check(false)} Remove chart
+          <button type="button" role="menuitem" className="menu-item destructive" onClick={() => act(removeChart(layout, first))}>
+            <Trash2 /> Remove chart
           </button>
         </MenuLayer>
       )}
@@ -1115,7 +1182,7 @@ function WidgetMenu({ label, removeLabel, onRemove }: { label: string; removeLab
               onRemove()
             }}
           >
-            {removeLabel}
+            <Trash2 /> {removeLabel}
           </button>
         </MenuLayer>
       )}
@@ -1123,24 +1190,33 @@ function WidgetMenu({ label, removeLabel, onRemove }: { label: string; removeLab
   )
 }
 
-/** Keeps the lap layout in browser storage: one arrangement for every lap, per viewer. */
-export function useStoredLapLayout(parse: (value: unknown) => LapLayout, initial: LapLayout): [LapLayout, (layout: LapLayout) => void] {
-  const [layout, setLayout] = useState<LapLayout>(() => {
-    try {
-      const raw = window.localStorage.getItem(LAYOUT_KEY)
-      return raw ? parse(JSON.parse(raw)) : initial
-    } catch {
-      return initial
-    }
-  })
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(storedLapLayout(layout)))
-    } catch {
-      // Storage off (a private profile): the layout still works, it just is not remembered.
-    }
-  }, [layout])
-  return [layout, setLayout]
+/** Reads one key of browser storage as JSON; null when it is not there or storage is off. */
+function readStored(key: string): unknown {
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === null) return null
+    const value: unknown = JSON.parse(raw)
+    return value
+  } catch {
+    return null
+  }
 }
 
-const LAYOUT_KEY = 'sprint.analysis.lapLayout'
+/**
+ * Keeps the workbook in browser storage: one for every lap, per viewer. A lap layout stored before
+ * the workbook (one arrangement for every lap) becomes its Driving page until the workbook is kept.
+ */
+export function useStoredWorkbook(): [Workbook, (book: Workbook) => void] {
+  const [book, setBook] = useState<Workbook>(() => parseWorkbook(readStored(WORKBOOK_KEY), readStored(OLDER_LAYOUT_KEY)))
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WORKBOOK_KEY, JSON.stringify(storedWorkbook(book)))
+    } catch {
+      // Storage off (a private profile): the pages still work, they just are not remembered.
+    }
+  }, [book])
+  return [book, setBook]
+}
+
+const WORKBOOK_KEY = 'sprint.analysis.workbook'
+const OLDER_LAYOUT_KEY = 'sprint.analysis.lapLayout'

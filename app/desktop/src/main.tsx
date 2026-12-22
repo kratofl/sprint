@@ -1,8 +1,6 @@
 // Shared primitives first, so every view's CSS (imported through App) lands after them
 // in the bundle and can adjust a primitive with an ordinary selector.
 import './styles.css'
-// Mac overrides, every rule scoped to [data-platform="mac"], so Windows and Linux render exactly styles.css.
-import './styles.mac.css'
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
@@ -50,13 +48,19 @@ if (splash) document.documentElement.dataset.surface = 'splash'
 // The debug window is narrow: no app minimum width.
 if (debugWindow) document.documentElement.dataset.surface = 'debug'
 
-// Picks the token set (desktop.css or the macos.css overlay) and the Mac shapes in styles.mac.css.
+// On a Mac the title bars leave room for the traffic lights (styles.css, end of file). The lights keep
+// their size in screen pixels while the page zooms, so the insets divide by the page zoom: the
+// window's outer width (screen pixels; the frame is hidden) over its inner width (page pixels).
 document.documentElement.dataset.platform = platform
-
-// On macOS the main window draws vibrancy (or its solid fallback) behind the page, so the
-// rail leaves it showing (styles.mac.css `[data-backdrop]`).
-if (!hudWindow && !designerDashId && !pitWall && !splash && !debugWindow && new URLSearchParams(window.location.search).get('backdrop') === 'window') {
-  document.documentElement.dataset.backdrop = 'window'
+if (platform === 'mac') {
+  const fitChromeZoom = (): void => {
+    // An offscreen or not yet shown window can report 0: anything outside the zoom range counts as 1.
+    const ratio = window.innerWidth > 0 ? window.outerWidth / window.innerWidth : 1
+    const zoom = ratio >= 0.25 && ratio <= 5 ? ratio : 1
+    document.documentElement.style.setProperty('--chrome-zoom', String(Math.round(zoom * 100) / 100))
+  }
+  fitChromeZoom()
+  window.addEventListener('resize', fitChromeZoom)
 }
 
 // A dev run's window says so (the page title is the window's title in the taskbar); Electron gives it

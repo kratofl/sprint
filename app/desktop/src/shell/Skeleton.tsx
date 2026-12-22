@@ -28,22 +28,6 @@ export function SkeletonBox({ width, height, className }: { width?: string; heig
 }
 
 /**
- * The page's tool row (shell/ListTools.tsx): a search field when `search`, then `chips` filters,
- * or one wide `segmented` "Show" control instead (Devices, Dashes).
- */
-export function SkeletonTools({ search = true, chips = 0, segmented = false }: { search?: boolean; chips?: number; segmented?: boolean }) {
-  return (
-    <div className="list-tools skeleton-tools" aria-hidden="true">
-      {search && <SkeletonBox width="240px" height="24px" />}
-      {segmented && <SkeletonBox width="360px" height="24px" />}
-      {Array.from({ length: chips }, (_, index) => (
-        <SkeletonBox key={index} width={`${56 + (index % 3) * 10}px`} height="24px" />
-      ))}
-    </div>
-  )
-}
-
-/**
  * `count` list rows: an optional round mark, a name, and trailing `columns` (short bars spread
  * over the row, the way a table's columns sit). `offset` shifts the width cycle between lists.
  */

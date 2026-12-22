@@ -1,21 +1,22 @@
 import { CORNERS, CORNER_NAMES, CORNER_TONES, WHEEL_SLIP, percentScale, withWheelSlip } from './AnalysisCar'
 import type { Corner } from './AnalysisCar'
 import { LAP_SAMPLE_COUNT, channelTone, traceValueAt } from './AnalysisDomain'
-import type { ChartInterpolation, ChartLegendEntry, ChartPanel, ChartSample, ChartSeries, LapChannelTrace, SeriesStroke, SeriesTone, TraceGrid } from './AnalysisDomain'
+import type { ChartInterpolation, ChartLegendEntry, ChartPanel, ChartSample, ChartSeries, ChartSeriesRole, LapChannelTrace, SeriesStroke, SeriesTone, TraceGrid } from './AnalysisDomain'
 import type { ChartMark } from './AnalysisChart'
 import { LAP_CHART_TITLES, chartTitle, channelUnit } from './AnalysisLapLayout'
 import type { LapChartId, LapLayout, PageChart, PageGroup } from './AnalysisLapLayout'
 import { carSettingsChart } from './AnalysisLapMarks'
 import type { CarSettingsChart } from './AnalysisLapMarks'
-import { timeGained } from './OnTrackLaps'
+import { timeGained } from './LapKey'
+import type { LapTone } from './LapCompare'
 import type { TrackTurn } from './trackTurns'
 
 /**
- * The lap page's charts, from the layout and the lap's trace (plus, when comparing, the other
- * lap's). Pure: samples in, panels out. A lap alone shows each channel in its colour, with what
- * reached the car after ABS/TC dotted beside throttle and brake; compared, the other lap joins
- * every chart dashed — grey on a chart of one channel, in each channel's colour on a chart they
- * share — and the time gained leads. Channels sharing a chart (`PageChart.draws`) keep a scale
+ * The lap detail's charts, from a page's layout and the traces of the compare set: the shown lap,
+ * then the laps it is compared with. Pure: samples in, panels out. A lap alone shows each channel
+ * in its colour, with what reached the car after ABS/TC dotted beside throttle and brake; compared,
+ * every lap of the set is in every chart in its own colour (`LapCompare.ts`: the shown lap solid
+ * in the label colour, the others dashed), and the gap to each leads. Channels sharing a chart (`PageChart.draws`) keep a scale
  * per unit: the first unit's on the left, a second one's on the right. The Car settings chart is
  * not lines but lanes of steps (`AnalysisLapMarks.ts`); its panel carries no series, and the page
  * draws it from `settings`.
@@ -50,7 +51,8 @@ export type LapCharts = {
   heads: { at: number; group: PageGroup }[]
 }
 
-export type ComparedLap = { trace: LapChannelTrace; label: string }
+/** A lap of the compare set as the charts draw it: its trace, what its lines are called and their colour (`LAP_TONES`). */
+export type ComparedLap = { trace: LapChannelTrace; label: string; tone: LapTone }
 
 export const THROTTLE_APPLIED = 'throttleApplied'
 export const BRAKE_APPLIED = 'brakeApplied'
@@ -59,6 +61,9 @@ export const BRAKE_APPLIED = 'brakeApplied'
 const HEIGHT = { delta: 96, speed: 128, pedal: 88, steering: 96, gear: 88, car: 96, wheels: 120, wheel: 88 }
 /** A chart shared by channels stands a little taller than the tallest of them alone. */
 const SHARED_EXTRA = 16
+
+/** Compared, a shared chart's channels in order: the laps wear their colours, the channels these strokes. */
+const CHANNEL_STROKES: readonly SeriesStroke[] = ['solid', 'dashed', 'dotted']
 
 /** A Car settings lane: its name over one bar, or over two (yours, then the other lap's) when compared. */
 export const SETTINGS_LANE = { label: 16, bar: 16, between: 3, after: 8 }
@@ -99,15 +104,15 @@ function sampled(trace: TraceGrid, channel: string, scale: Line['scale']): Chart
 /** A line to draw: `scale` turns the channel into the chart's unit, `percent` whichever way the car reports a share. */
 type Line = { channel: string; scale: number | 'percent'; name: string; stroke: SeriesStroke; fill?: boolean; interpolation?: ChartInterpolation; tone?: SeriesTone }
 
-/** A line off a grid; no samples when the lap has no such grid (the car's, on an older lap) or channel. */
-function series(trace: TraceGrid | null, line: Line, other: boolean): ChartSeries {
+/** A line off a grid, in its own colour or its channel's; no samples when the lap has no such grid (the car's, on an older lap) or channel. */
+function series(trace: TraceGrid | null, line: Line, role: ChartSeriesRole): ChartSeries {
   return {
     name: line.name,
     samples: trace ? sampled(trace, line.channel, line.scale) : [],
     interpolation: line.interpolation ?? 'Linear',
-    role: other ? 'Comparison' : 'Current',
+    role,
     fillArea: line.fill === true,
-    tone: other ? 'other' : (line.tone ?? channelTone(line.channel)),
+    tone: line.tone ?? channelTone(line.channel),
     stroke: line.stroke,
   }
 }
@@ -187,37 +192,44 @@ const unitLabel = (unit: string | null): string | null => (unit === null || unit
 
 type Built = { panel: ChartPanel; height: number; note: string | null }
 
-export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: ComparedLap | null): LapCharts {
+export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: readonly ComparedLap[]): LapCharts {
   const out: LapCharts = { panels: [], owners: [], heights: [], notes: [], settings: null, heads: [] }
-  // Compared: every line takes the lap's name, so the legend says whose line is whose.
-  const mine = (line: Line): Line => (compared ? { ...line, name: lap.label } : line)
-  const theirs = (line: Line): Line => ({ ...line, name: compared?.label ?? line.name, stroke: 'dashed', fill: false })
-  // A channel a lap never recorded (what the car got, on an older lap) draws no line.
-  const drawn =
-    (from: TraceGrid | null, otherFrom: TraceGrid | null) =>
-    (lineSpecs: readonly Line[], otherLine: Line | null): ChartSeries[] =>
-      [...lineSpecs.map((line) => series(from, mine(line), false)), ...(compared && otherLine ? [series(otherFrom, theirs(otherLine), true)] : [])].filter((line) => line.samples.length > 0)
-  const lines = drawn(lap.trace, compared?.trace ?? null)
-  const carOf = (trace: LapChannelTrace | undefined): TraceGrid | null => (trace?.car ? withWheelSlip(trace.car) : null)
-  const carLines = drawn(carOf(lap.trace), carOf(compared?.trace))
+  const comparing = compared.length > 0
+  const carOf = (trace: LapChannelTrace): TraceGrid | null => (trace.car ? withWheelSlip(trace.car) : null)
+  const nonEmpty = (line: ChartSeries) => line.samples.length > 0
 
-  if (compared) {
-    // As a lap time's gap reads, like the corners on the map: + where this lap is behind.
-    const gap = timeGained(lap.trace, compared.trace)?.map((sample) => ({ x: sample.x, y: -sample.y }))
-    if (gap) {
-      out.panels.push({
-        title: `Gap to ${compared.label}`,
-        unit: 's',
-        series: [{ name: 'Gap', samples: gap, interpolation: 'Linear', role: 'Current', fillArea: false, tone: 'neutral', stroke: 'solid' }],
-      })
+  /**
+   * One line of every lap of the set, named after its lap: the shown lap solid in the label colour,
+   * the others dashed in theirs. A chart of the four wheels is a chart per wheel when comparing, so
+   * a corner's colour never has to name a lap.
+   */
+  const setLines = (car: boolean, line: Line): ChartSeries[] =>
+    [
+      series(car ? carOf(lap.trace) : lap.trace, { ...line, name: lap.label, tone: 'neutral' }, 'Current'),
+      ...compared.map((other) =>
+        series(car ? carOf(other.trace) : other.trace, { ...line, name: other.label, tone: other.tone, stroke: 'dashed', fill: false }, 'Comparison'),
+      ),
+    ].filter(nonEmpty)
+  /** A lap alone: its lines in their channels' colours. A channel the lap never recorded (what the car got, on an older lap) draws no line. */
+  const ownLines = (car: boolean, lines: readonly Line[]): ChartSeries[] => lines.map((line) => series(car ? carOf(lap.trace) : lap.trace, line, 'Current')).filter(nonEmpty)
+
+  if (comparing) {
+    // As a lap time's gap reads, like the corners on the map: + where the shown lap is behind.
+    const gaps = compared.flatMap((other): ChartSeries[] => {
+      const gained = timeGained(lap.trace, other.trace)
+      if (!gained) return []
+      return [{ name: other.label, samples: gained.map((sample) => ({ x: sample.x, y: -sample.y })), interpolation: 'Linear', role: 'Comparison', fillArea: false, tone: other.tone, stroke: 'solid' }]
+    })
+    if (gaps.length > 0) {
+      out.panels.push({ title: compared.length === 1 ? `Gap to ${compared[0].label}` : 'Gap', unit: 's', series: gaps })
       out.owners.push({ kind: 'delta' })
       out.heights.push(HEIGHT.delta)
       out.notes.push(null)
     }
   }
 
-  // What the car got only beside a lap alone: compared, the chart is about the two laps.
-  const applied = layout.applied && compared === null
+  // What the car got only beside a lap alone: compared, the chart is about the laps.
+  const applied = layout.applied && !comparing
   const appliedNote = (draws: readonly LapChartId[]) => (applied && draws.some((id) => LINE_CHANNELS[id]?.got) && !hasAppliedPedals(lap.trace) ? NOT_RECORDED : null)
 
   /** A chart of one channel. */
@@ -225,22 +237,24 @@ export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: Co
     const lineChannel = LINE_CHANNELS[id]
     if (lineChannel) {
       const { line, car, got } = lineChannel
-      const from = car ? carLines : lines
       const unit = unitLabel(channelUnit(id))
-      return [{ panel: { title: LAP_CHART_TITLES[id], unit, series: from(applied && got ? [line, got] : [line], line) }, height: lineChannel.height, note: appliedNote([id]) }]
+      const drawn = comparing ? setLines(car, line) : ownLines(car, applied && got ? [line, got] : [line])
+      return [{ panel: { title: LAP_CHART_TITLES[id], unit, series: drawn }, height: lineChannel.height, note: appliedNote([id]) }]
     }
     switch (id) {
       case 'settings': {
-        // Older laps carry no settings: no chart rather than an empty one.
-        const settings = carSettingsChart(lap.trace, compared?.trace ?? null)
+        // Older laps carry no settings: no chart rather than an empty one. Compared, the lanes set
+        // the shown lap beside the next lap of the set.
+        const next = compared[0] ?? null
+        const settings = carSettingsChart(lap.trace, next?.trace ?? null)
         if (settings === null) return []
         out.settings = settings
-        const same = settings.same ? `${compared ? 'Same on both laps' : 'Same all lap'}: ${settings.same}` : null
-        return [{ panel: { title: 'Car settings', unit: null, series: [] }, height: settingsChartHeight(settings, compared !== null), note: same }]
+        const same = settings.same ? `${next ? 'Same on both laps' : 'Same all lap'}: ${settings.same}` : null
+        return [{ panel: { title: 'Car settings', unit: null, series: [] }, height: settingsChartHeight(settings, next !== null), note: same }]
       }
       case 'energy': {
         // Two shares of different things: a chart each, for whichever the car has.
-        const shares = [VIRTUAL_ENERGY, BATTERY].map((share) => ({ title: share.name, series: carLines([share], share) })).filter((share) => share.series.length > 0)
+        const shares = [VIRTUAL_ENERGY, BATTERY].map((share) => ({ title: share.name, series: comparing ? setLines(true, share) : ownLines(true, [share]) })).filter((share) => share.series.length > 0)
         if (shares.length === 0) return [{ panel: { title: LAP_CHART_TITLES.energy, unit: '%', series: [] }, height: HEIGHT.car, note: null }]
         return shares.map((share) => ({ panel: { title: share.title, unit: '%', series: share.series }, height: HEIGHT.car, note: null }))
       }
@@ -250,16 +264,17 @@ export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: Co
     const channel = id === 'tyreTemp' ? spec.channel + layout.tyreBand : spec.channel
     const title = id === 'tyreTemp' ? `${LAP_CHART_TITLES.tyreTemp} · ${layout.tyreBand.toLowerCase()}` : LAP_CHART_TITLES[id]
     const wheel = (corner: Corner): Line => ({ channel: channel + corner, scale: spec.scale, name: corner, stroke: 'solid', tone: CORNER_TONES[corner] })
-    if (compared) {
-      return CORNERS.map((corner) => ({ panel: { title: `${title} · ${CORNER_NAMES[corner].toLowerCase()}`, unit: spec.unit, series: carLines([wheel(corner)], wheel(corner)) }, height: HEIGHT.wheel, note: null }))
+    if (comparing) {
+      return CORNERS.map((corner) => ({ panel: { title: `${title} · ${CORNER_NAMES[corner].toLowerCase()}`, unit: spec.unit, series: setLines(true, wheel(corner)) }, height: HEIGHT.wheel, note: null }))
     }
-    return [{ panel: { title, unit: spec.unit, series: carLines(CORNERS.map(wheel), null) }, height: HEIGHT.wheels, note: null }]
+    return [{ panel: { title, unit: spec.unit, series: ownLines(true, CORNERS.map(wheel)) }, height: HEIGHT.wheels, note: null }]
   }
 
   /**
-   * A chart several line channels share: each in its own colour (a second one without a colour of
-   * its own in purple), the first unit's scale on the left and a second unit's on the right;
-   * compared, the other lap's line dashed in the same colour.
+   * A chart several line channels share, the first unit's scale on the left and a second unit's on
+   * the right. A lap alone draws each channel in its own colour (a second one without a colour of
+   * its own in purple); compared, every lap of the set draws each channel in the lap's colour, and
+   * each channel in its own stroke (solid, dashed, dotted), which the legend shows.
    */
   const shared = (draws: readonly LapChartId[]): Built[] => {
     const tones: SeriesTone[] = []
@@ -269,22 +284,20 @@ export function buildLapCharts(layout: LapLayout, lap: ComparedLap, compared: Co
       const channel = LINE_CHANNELS[id]
       if (!channel) return []
       const own = channel.line.tone ?? channelTone(channel.line.channel)
-      const tone: SeriesTone = at > 0 && (own === 'neutral' || tones.includes(own)) ? 'extra' : own
+      const tone: SeriesTone = comparing ? 'neutral' : at > 0 && (own === 'neutral' || tones.includes(own)) ? 'extra' : own
+      const stroke: SeriesStroke = comparing ? CHANNEL_STROKES[at % CHANNEL_STROKES.length] : 'solid'
       tones.push(tone)
       height = Math.max(height, channel.height)
-      const grid = channel.car ? carOf(lap.trace) : lap.trace
-      const otherGrid = channel.car ? carOf(compared?.trace) : (compared?.trace ?? null)
-      const drawn: ChartSeries[] = [series(grid, { ...channel.line, tone }, false)]
-      if (applied && channel.got) drawn.push(series(grid, { ...channel.got, tone }, false))
-      if (compared) drawn.push({ ...series(otherGrid, { ...channel.line, name: `${channel.line.name} · ${compared.label}`, stroke: 'dashed', fill: false }, true), tone })
-      legend.push({ name: LAP_CHART_TITLES[id], tone, stroke: 'solid', grab: id })
-      return [{ unit: channelUnit(id), drawn: drawn.filter((line) => line.samples.length > 0) }]
+      const drawn = comparing
+        ? setLines(channel.car, { ...channel.line, fill: false }).map((line) => ({ ...line, name: `${channel.line.name} · ${line.name}`, stroke }))
+        : ownLines(channel.car, applied && channel.got ? [{ ...channel.line, tone }, { ...channel.got, tone }] : [{ ...channel.line, tone }])
+      legend.push({ name: LAP_CHART_TITLES[id], tone, stroke, grab: id })
+      return [{ unit: channelUnit(id), drawn }]
     })
     // The scales go by what this lap drew: a channel it did not record (an older lap) takes no side.
     const recorded = lines.filter((line) => line.drawn.length > 0)
     const firstUnit = recorded[0]?.unit ?? lines[0]?.unit ?? null
     const secondUnit = recorded.find((line) => line.unit !== firstUnit)?.unit ?? null
-    if (compared) legend.push({ name: compared.label, tone: 'other', stroke: 'dashed' })
     if (applied && draws.some((id) => LINE_CHANNELS[id]?.got) && hasAppliedPedals(lap.trace)) legend.push({ name: 'What the car got', tone: 'neutral', stroke: 'dotted' })
     const panel: ChartPanel = {
       title: chartTitle(draws),

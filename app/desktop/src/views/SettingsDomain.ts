@@ -5,10 +5,9 @@ import type { AppLogo, SprintMark } from '../shell/build'
 /**
  * Settings domain model and parsing: the `AppSettings` fields the Settings page shows and
  * edits through `settings.update` (`RuntimeCoordinator.UpdateSettings`), and the colours through
- * `settings.colours`. sidebarCollapsed is
- * owned by the shell's list toggle (the explorer), and the other slices (dashEditorUI, newDashDefaults,
- * devicesUI, sessionPlanner, liveCompare, cloud) are each edited from their own feature, so
- * they are not modelled here.
+ * `settings.colours`. The other slices (dashEditorUI, newDashDefaults, devicesUI, sessionPlanner,
+ * liveCompare, cloud) are each edited from their own feature, so they are not modelled here;
+ * sidebarCollapsed is left over from the folding sidebar and nothing reads it.
  */
 export type UpdateChannel = 'stable' | 'pre-release'
 
@@ -76,8 +75,12 @@ export const parseSettings = (row: Record<string, unknown>): AppSettings => ({
   logo: LOGOS.find((option) => option.id === row.logo)?.id ?? null,
 })
 
-/** Whether a Settings section answers every word of `query` (the explorer's search), by its name, its group heading or its keywords. */
-export const sectionMatches = (section: { label: string; group: string; keywords: string }, query: string): boolean => {
-  const haystack = `${section.label} ${section.group} ${section.keywords}`.toLowerCase()
+/**
+ * Whether `text` answers every word of `query`, in any case: the Settings search, which keeps a row
+ * when its label, its second line or its keywords do, and every row of a section whose name or
+ * group does.
+ */
+export const matchesQuery = (text: string, query: string): boolean => {
+  const haystack = text.toLowerCase()
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => haystack.includes(word))
 }

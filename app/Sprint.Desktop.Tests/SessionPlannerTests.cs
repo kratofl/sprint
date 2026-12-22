@@ -549,7 +549,7 @@ public sealed class SessionPlannerTests
             // It waits for Race and starts on that instead.
             now = Now.AddSeconds(6);
             service.Ingest(SessionFrame(SessionType.Race));
-            now = Now.AddSeconds(8);
+            now = Now.AddSeconds(7);
             service.Ingest(SessionFrame(SessionType.Race));
 
             Assert.Equal(PlanStatus.Tracking, plan.Status);
@@ -573,7 +573,7 @@ public sealed class SessionPlannerTests
             service.Arm(plan.Id);
 
             service.Ingest(SessionFrame(SessionType.Qualify));
-            now = Now.AddSeconds(2);
+            now = Now.AddSeconds(1);
             service.Ingest(SessionFrame(SessionType.Qualify));
 
             Assert.Equal(SegmentKind.Qualifying, Assert.Single(plan.Segments).Kind);
@@ -595,12 +595,12 @@ public sealed class SessionPlannerTests
             SessionPlan plan = service.CreatePlan(new CreatePlanRequest { Name = "Weekend" });
             service.Arm(plan.Id);
             service.Ingest(SessionFrame(SessionType.Qualify));
-            now = Now.AddSeconds(2);
+            now = Now.AddSeconds(1);
             service.Ingest(SessionFrame(SessionType.Qualify));
 
             now = Now.AddSeconds(10);
             service.Ingest(SessionFrame(SessionType.Race));
-            now = Now.AddSeconds(12);
+            now = Now.AddSeconds(11);
             service.Ingest(SessionFrame(SessionType.Race));
 
             Assert.Equal(PlanStatus.Tracking, plan.Status);
@@ -613,10 +613,7 @@ public sealed class SessionPlannerTests
                     Assert.Equal(SegmentSource.Detected, race.Source);
                 });
 
-            now = Now.AddSeconds(20);
-            service.Ingest(SessionFrame(SessionType.Qualify));
-            now = Now.AddSeconds(25);
-            service.Ingest(SessionFrame(SessionType.Qualify));
+            Hold(service, at => now = at, SessionFrame(SessionType.Qualify), 20, 25);
             Assert.Equal(2, plan.Segments.Count);
         }
         finally
@@ -626,7 +623,7 @@ public sealed class SessionPlannerTests
     }
 
     [Fact]
-    public void ADraftPlanNeverAutoStarts()
+    public void ADraftPlanForNoCarAndTrackIsNeverPickedUp()
     {
         string root = TestEnv.NewTempDataRoot();
         try
@@ -645,6 +642,324 @@ public sealed class SessionPlannerTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheNewestDraftAtTheGamesCarAndTrackIsArmedWithoutAsking()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan older = service.CreatePlan(new CreatePlanRequest { Name = "Older", Car = "Hypercar Porsche", Track = "Spa" });
+            now = Now.AddMinutes(1);
+            SessionPlan newest = service.CreatePlan(new CreatePlanRequest { Name = "Newest", Car = "Hypercar Porsche", Track = "Spa" });
+            SessionPlan monza = service.CreatePlan(new CreatePlanRequest { Name = "Monza", Car = "Hypercar Porsche", Track = "Monza" });
+
+            // A frame that does not name the car picks nothing.
+            service.Ingest(SessionFrame(SessionType.Practice));
+            Assert.Null(service.ActivePlan);
+
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+
+            Assert.Equal(PlanStatus.Armed, newest.Status);
+            Assert.Equal(PlanStatus.Draft, older.Status);
+            Assert.Equal(PlanStatus.Draft, monza.Status);
+            Assert.Same(newest, service.ActivePlan);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AnArmedPlanLetsGoOnceTheGameIsAtAnotherTrackForFiveSeconds()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan spa = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa" });
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            Assert.Equal(PlanStatus.Armed, spa.Status);
+
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Monza"), 0, 4.5);
+            Assert.Equal(PlanStatus.Armed, spa.Status);
+
+            now = Now.AddSeconds(5);
+            service.Ingest(AtFrame(SessionType.Practice, "Monza"));
+            Assert.Equal(PlanStatus.Draft, spa.Status);
+            Assert.Null(service.ActivePlan);
+
+            // Letting go by itself is not the driver declining: back at Spa, the plan is armed again.
+            now = Now.AddSeconds(6);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            Assert.Equal(PlanStatus.Armed, spa.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NotThisOneKeepsEveryDraftThereFromBeingPickedUpUntilTheGameHasBeenElsewhere()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan older = service.CreatePlan(new CreatePlanRequest { Name = "Spa earlier", Car = "Hypercar Porsche", Track = "Spa" });
+            now = Now.AddSeconds(1);
+            SessionPlan declined = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa" });
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            service.Decline(declined.Id);
+            Assert.Equal(PlanStatus.Draft, declined.Status);
+            Assert.Null(service.ActivePlan);
+
+            // Still at Spa: neither it nor the older draft there is armed again.
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Spa"), 2, 10);
+            Assert.Null(service.ActivePlan);
+            Assert.Equal(PlanStatus.Draft, older.Status);
+
+            // A short visit elsewhere is not enough.
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Monza"), 11, 14);
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Spa"), 15, 16);
+            Assert.Null(service.ActivePlan);
+
+            // Five seconds elsewhere without a break, and the newest draft at Spa is picked up again.
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Monza"), 20, 25);
+            now = Now.AddSeconds(26);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            Assert.Equal(PlanStatus.Armed, declined.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MakingAPlanLiftsNotThisOne()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan declined = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa" });
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            service.Decline(declined.Id);
+
+            now = Now.AddSeconds(1);
+            SessionPlan made = service.CreatePlan(new CreatePlanRequest { Name = "Spa again", Car = "Hypercar Porsche", Track = "Spa" });
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+
+            Assert.Equal(PlanStatus.Armed, made.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ArmingAPlanByHandLiftsNotThisOne()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan spa = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa" });
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            service.Decline(spa.Id);
+
+            service.Arm(spa.Id);
+            // The planner's own disarm (what letting go does) sets nothing; the next frame picks the plan up.
+            service.Disarm(spa.Id);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+
+            Assert.Equal(PlanStatus.Armed, spa.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OnlyADraftPlanCanBeArmed()
+    {
+        Run((service, _) =>
+        {
+            SessionPlan plan = service.CreatePlan(new CreatePlanRequest { Name = "Done" });
+            service.StartTracking(plan.Id, SegmentKind.Race);
+            Assert.Throws<InvalidOperationException>(() => service.Arm(plan.Id));
+            service.StopTracking(plan.Id);
+            Assert.Throws<InvalidOperationException>(() => service.Arm(plan.Id));
+            Assert.Equal(PlanStatus.Completed, plan.Status);
+        });
+    }
+
+    [Fact]
+    public void FinishingAPlanKeepsTheNextDraftThereFromBeingPickedUpUntilTheGameHasBeenElsewhere()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan next = service.CreatePlan(new CreatePlanRequest { Name = "Spa next", Car = "Hypercar Porsche", Track = "Spa" });
+            now = Now.AddMilliseconds(1);
+            SessionPlan raced = StartedRace(service, at => now = at);
+
+            service.StopTracking(raced.Id);
+            Hold(service, at => now = at, AtFrame(SessionType.Race, "Spa"), 2, 10);
+            Assert.Null(service.ActivePlan);
+
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Monza"), 11, 16);
+            now = Now.AddSeconds(17);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            Assert.Equal(PlanStatus.Armed, next.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ATrackedRaceTheGameLeftWithoutALapIsAbandoned()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan plan = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa", QualifyingIncluded = false });
+            service.Ingest(AtFrame(SessionType.Race, "Spa"));
+            service.Ingest(AtFrame(SessionType.Race, "Spa"));
+            now = Now.AddSeconds(1);
+            service.Ingest(AtFrame(SessionType.Race, "Spa"));
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+
+            // A stray frame of another session does not end the race.
+            now = Now.AddSeconds(30);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            now = Now.AddSeconds(30.5);
+            service.Ingest(AtFrame(SessionType.Race, "Spa"));
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+
+            // Nor does one, a pause, and another: the hold is broken by the gap between them.
+            now = Now.AddSeconds(35);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            now = Now.AddSeconds(45);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+
+            Hold(service, at => now = at, AtFrame(SessionType.Practice, "Spa"), 45.5, 49.5);
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+            now = Now.AddSeconds(50);
+            service.Ingest(AtFrame(SessionType.Practice, "Spa"));
+
+            // Five seconds in another session ends it; no race lap was driven, so it was not finished.
+            Assert.Equal(PlanStatus.Abandoned, plan.Status);
+            Assert.NotNull(Assert.Single(plan.Segments).ActualEnd);
+            Assert.Null(service.ActivePlan);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ADrivenRaceFinishesOnceTheGameIsBackInItsMenu()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan plan = StartedRace(service, at => now = at);
+
+            // No session for five seconds: before a lap it is the grid loading, after one the menu.
+            Hold(service, at => now = at, SessionFrame(SessionType.Unknown), 10, 20);
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+            RecordLap(service, at => now = at, 30);
+            Hold(service, at => now = at, SessionFrame(SessionType.Unknown), 40, 44.5);
+            Assert.Equal(PlanStatus.Tracking, plan.Status);
+            now = Now.AddSeconds(45);
+            service.Ingest(SessionFrame(SessionType.Unknown));
+
+            Assert.Equal(PlanStatus.Completed, plan.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void APlanLeftTrackingAfterARaceWithLapsIsCompletedOnStartup()
+    {
+        string root = TestEnv.NewTempDataRoot();
+        try
+        {
+            DateTimeOffset now = Now;
+            SessionPlannerService service = NewServiceWithClock(root, () => now);
+            SessionPlan plan = StartedRace(service, at => now = at);
+            RecordLap(service, at => now = at, 30);
+
+            SessionPlannerService reloaded = NewServiceWithClock(root, () => now);
+
+            SessionPlan restored = Assert.Single(reloaded.Plans);
+            Assert.Equal(plan.Id, restored.Id);
+            Assert.Equal(PlanStatus.Completed, restored.Status);
+            Assert.Null(reloaded.ActivePlan);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A race at Spa the game has opened (Tracking), nothing recorded yet.</summary>
+    private static SessionPlan StartedRace(SessionPlannerService service, Action<DateTimeOffset> setNow)
+    {
+        SessionPlan plan = service.CreatePlan(new CreatePlanRequest { Name = "Spa", Car = "Hypercar Porsche", Track = "Spa", QualifyingIncluded = false });
+        // Picked up on the first frame, then a second of the race opens it.
+        Hold(service, setNow, AtFrame(SessionType.Race, "Spa"), 0, 1.5);
+        Assert.Equal(PlanStatus.Tracking, plan.Status);
+        return plan;
+    }
+
+    /// <summary>Drives lap 1 of the race at Spa to the line, <paramref name="at"/> seconds after <see cref="Now"/>.</summary>
+    private static void RecordLap(SessionPlannerService service, Action<DateTimeOffset> setNow, double at)
+    {
+        TelemetryFrame spa = AtFrame(SessionType.Race, "Spa");
+        setNow(Now.AddSeconds(at));
+        service.Ingest(spa with { Lap = new LapState { CurrentLap = 1 } });
+        setNow(Now.AddSeconds(at + 0.5));
+        service.Ingest(spa with { Lap = new LapState { CurrentLap = 2, LastLapTime = 125.4 } });
+    }
+
+    /// <summary>
+    /// Feeds <paramref name="frame"/> every half second from <paramref name="from"/> to
+    /// <paramref name="to"/> seconds after <see cref="Now"/>, both included: a game holding it.
+    /// </summary>
+    private static void Hold(SessionPlannerService service, Action<DateTimeOffset> setNow, TelemetryFrame frame, double from, double to)
+    {
+        for (double at = from; at <= to; at += 0.5)
+        {
+            setNow(Now.AddSeconds(at));
+            service.Ingest(frame);
         }
     }
 
@@ -683,6 +998,13 @@ public sealed class SessionPlannerTests
             clock: clock,
             idFactory: () => $"id-{++counter}");
     }
+
+    /// <summary>A frame of a Porsche 963 ("Hypercar Porsche") at <paramref name="track"/>.</summary>
+    private static TelemetryFrame AtFrame(SessionType type, string track) => new()
+    {
+        Session = new SessionInfo { SessionType = type, Track = track, Car = "Porsche 963 #6", CarClass = "Hypercar", CarType = "Porsche 963" },
+        Lap = new LapState { CurrentLap = 0, LastLapTime = 0 },
+    };
 
     private static TelemetryFrame SessionFrame(SessionType type) => new()
     {

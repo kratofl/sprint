@@ -39,7 +39,17 @@ public sealed record CreatePlanRequest
 public sealed class SessionPlannerService
 {
     private const string RaceFormatMismatchWarning = "race-format-mismatch";
-    private const double AutoStartHoldSeconds = 1.0;
+
+    // How long the game has to report a session before an armed plan opens it.
+    private static readonly TimeSpan AutoStartHold = TimeSpan.FromSeconds(1);
+
+    // How long the game has to be elsewhere before an active plan lets go (or finishes), and before
+    // a car and track the driver turned a plan down at, or a plan ended at, can pick one up again.
+    private static readonly TimeSpan LetGoHold = TimeSpan.FromSeconds(5);
+
+    // A longer gap between two frames breaks a hold (ContinuousHold): a frame, a pause, then another
+    // frame is not the game holding anything for the time in between.
+    private static readonly TimeSpan MaxFrameGap = TimeSpan.FromSeconds(1);
 
     private readonly ISessionPlanStore _store;
     private readonly ILog _log;
@@ -61,7 +71,14 @@ public sealed class SessionPlannerService
     private int _lastSeenLap;
     private bool _lastSeenLapIsValid = true;
     private SessionType _autoStartCandidate = SessionType.Unknown;
-    private DateTimeOffset? _autoStartSince;
+    private readonly ContinuousHold _autoStartHold = new();
+    private readonly ContinuousHold _leftHold = new();
+
+    // Where no draft is picked up for now — the driver said "Not this one" there (Decline), or a plan
+    // just ended there (End) — and how long the game has been elsewhere since. In memory only: a
+    // restart forgets it.
+    private PlanPlace? _declined;
+    private readonly ContinuousHold _declinedElsewhere = new();
 
     /// <param name="warnOnRaceFormatMismatch">
     /// Read on every race-format check, so turning the setting off stops new warnings at once
@@ -128,7 +145,11 @@ public sealed class SessionPlannerService
         }
     }
 
-    /// <summary>Creates a new draft plan and persists it. Does not claim the active slot.</summary>
+    /// <summary>
+    /// Creates a new draft plan and persists it. Does not claim the active slot. Lifts a
+    /// <see cref="Decline"/>: a plan made now is one the driver wants, so the game at its car and
+    /// track picks it up.
+    /// </summary>
     public SessionPlan CreatePlan(CreatePlanRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -160,6 +181,7 @@ public sealed class SessionPlannerService
         {
             this._plans.Insert(0, plan);
             this._store.Save(plan);
+            this.ForgetDeclined();
         }
 
         this._log.Info($"Created session plan '{plan.Id}' ({plan.Game}/{plan.Track})");
@@ -168,8 +190,7 @@ public sealed class SessionPlannerService
 
     /// <summary>
     /// What an unnamed plan is called: where and what it is for (<c>Track – Car</c>), so the plan
-    /// list stays readable. The one rule: the creation sheet previews it as the name field's
-    /// placeholder (mirrored in <c>SessionPlannerDomain.ts</c>), and this is the name the plan gets.
+    /// list stays readable.
     /// </summary>
     public static string DerivedName(string track, string car)
     {
@@ -257,19 +278,55 @@ public sealed class SessionPlannerService
 
     /// <summary>
     /// Claims the single active slot for <paramref name="planId"/> and marks it armed,
-    /// waiting for a manual or telemetry-driven start. Throws if a different plan already
-    /// holds the slot.
+    /// waiting for a manual or telemetry-driven start: the driver's "Follow this plan". Throws if
+    /// a different plan already holds the slot, or if the plan is neither a draft nor already
+    /// armed — a plan that is tracking or over is not started again. Arming by hand also lifts a
+    /// <see cref="Decline"/>: the driver has picked the plan they want.
     /// </summary>
     public void Arm(string planId)
     {
         lock (this._gate)
         {
             SessionPlan plan = this.Require(planId);
-            this.ClaimActiveSlot(plan);
-            plan.Status = PlanStatus.Armed;
-            this._store.Save(plan);
-            this._log.Info($"Armed session plan '{plan.Id}'");
+            if (plan.Status is not (PlanStatus.Draft or PlanStatus.Armed))
+            {
+                throw new InvalidOperationException($"Session plan '{plan.Id}' is {plan.Status}; only a draft plan can be followed.");
+            }
+
+            this.ArmPlan(planId);
+            this.ForgetDeclined();
         }
+    }
+
+    /// <summary>
+    /// The driver's "Not this one" on an armed plan: back to <see cref="PlanStatus.Draft"/> as
+    /// <see cref="Disarm"/> does, and no draft at its car and track is picked up again until the
+    /// game has been at another car or track for <see cref="LetGoHold"/> — otherwise the next frame
+    /// would arm it again — or the driver follows a plan (<see cref="Arm"/>) or makes one
+    /// (<see cref="CreatePlan"/>). A no-op unless the plan is armed.
+    /// </summary>
+    public void Decline(string planId)
+    {
+        lock (this._gate)
+        {
+            SessionPlan plan = this.Require(planId);
+            if (plan.Status != PlanStatus.Armed)
+            {
+                return;
+            }
+
+            this.DeclinePlace(plan);
+            this.Disarm(plan.Id);
+        }
+    }
+
+    private void ArmPlan(string planId)
+    {
+        SessionPlan plan = this.Require(planId);
+        this.ClaimActiveSlot(plan);
+        plan.Status = PlanStatus.Armed;
+        this._store.Save(plan);
+        this._log.Info($"Armed session plan '{plan.Id}'");
     }
 
     /// <summary>
@@ -359,49 +416,81 @@ public sealed class SessionPlannerService
     }
 
     /// <summary>
-    /// Stops tracking: closes the open segment, completes the plan, and releases the active
-    /// slot. Always available while a plan is active.
+    /// Stops tracking: the driver's Finish. Completes the plan however far it got (see
+    /// <see cref="End"/>). Always available while a plan is active.
     /// </summary>
     public void StopTracking(string planId)
     {
         lock (this._gate)
         {
-            SessionPlan plan = this.Require(planId);
-            DateTimeOffset now = this._clock();
-
-            PlanSegment? segment = OpenSegment(plan);
-            if (segment is not null)
-            {
-                segment.ActualEnd = now;
-            }
-
-            plan.Status = PlanStatus.Completed;
-            plan.EndedAt = now;
-            this._store.Save(plan);
-
-            if (this._activePlanId == plan.Id)
-            {
-                this.ClearActiveSlot();
-            }
-
-            this._log.Info($"Stopped tracking session plan '{plan.Id}'");
+            this.End(this.Require(planId), PlanStatus.Completed);
         }
     }
 
     /// <summary>
-    /// Feeds one unified telemetry frame to the active plan. No-op unless a plan is actively
-    /// tracking an open segment. Records live session type, appends a <see cref="LapSummary"/>
-    /// as each lap completes, and raises a race-format-mismatch warning when telemetry
-    /// disagrees with the plan. Detailed high-rate trace capture is out of scope here (#101).
+    /// Ends a plan as <paramref name="status"/>: closes the open segment and releases the active
+    /// slot. No draft at its car and track is picked up until the game has been elsewhere (as after
+    /// a <see cref="Decline"/>): the game is likely still there, and the next frame would otherwise
+    /// arm the next plan straight away.
+    /// </summary>
+    private void End(SessionPlan plan, PlanStatus status)
+    {
+        DateTimeOffset now = this._clock();
+
+        PlanSegment? segment = OpenSegment(plan);
+        if (segment is not null)
+        {
+            segment.ActualEnd = now;
+        }
+
+        plan.Status = status;
+        plan.EndedAt = now;
+        this._store.Save(plan);
+
+        if (this._activePlanId == plan.Id)
+        {
+            this.ClearActiveSlot();
+        }
+
+        this.DeclinePlace(plan);
+        this._log.Info($"Stopped tracking session plan '{plan.Id}' ({status})");
+    }
+
+    /// <summary>
+    /// How a plan that ended by itself is settled: Completed once its race recorded a lap (the race
+    /// was driven), else Abandoned. The driver's Finish (<see cref="StopTracking"/>) is always Completed.
+    /// </summary>
+    private static PlanStatus Settle(SessionPlan plan) => RaceDriven(plan) ? PlanStatus.Completed : PlanStatus.Abandoned;
+
+    /// <summary>
+    /// Feeds one unified telemetry frame to the plans: a plan follows the game, nobody arms it.
+    /// With no active plan, the newest draft at the game's car and track is armed; an armed plan
+    /// opens its session as the game reaches it, and lets go once the game is at another car or
+    /// track. A tracking plan records the live session type and each completed lap
+    /// (<see cref="LapSummary"/>), warns on a race-format mismatch, and ends once the game
+    /// leaves its race or its car and track (<see cref="Settle"/>). Leaving counts once it has held
+    /// for <see cref="LetGoHold"/> without a break (<see cref="ContinuousHold"/>). Only frames end a
+    /// plan, never their absence: LMU sends no new frame while the game is paused. Detailed
+    /// high-rate trace capture is out of scope (#101).
     /// </summary>
     public void Ingest(TelemetryFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
         lock (this._gate)
         {
+            DateTimeOffset now = this._clock();
+            this.ForgetDeclinedOnceElsewhere(frame.Session, now);
+
             SessionPlan? plan = this.ActivePlan;
             if (plan is null)
             {
+                this.TryPickUp(frame.Session);
+                return;
+            }
+
+            if (this.HasLeft(plan, frame.Session, now))
+            {
+                this.LetGo(plan);
                 return;
             }
 
@@ -441,8 +530,110 @@ public sealed class SessionPlannerService
         }
     }
 
+    /// <summary>
+    /// Arms the newest draft plan made for the car and track the game is at, so the plan follows
+    /// the game without being armed by hand. A frame that does not name both picks nothing, nor
+    /// does the place the driver declined a plan at (<see cref="Decline"/>) or a plan just ended at
+    /// (<see cref="End"/>).
+    /// </summary>
+    private void TryPickUp(SessionInfo session)
+    {
+        if (!IsKnown(session) || this._declined?.Holds(session) == true)
+        {
+            return;
+        }
+
+        SessionPlan? draft = this._plans
+            .Where(plan => plan.Status == PlanStatus.Draft && IsAt(plan, session))
+            .OrderByDescending(plan => plan.CreatedAt)
+            .FirstOrDefault();
+        if (draft is not null)
+        {
+            this.ArmPlan(draft.Id);
+        }
+    }
+
+    /// <summary>
+    /// Lifts a <see cref="Decline"/> once the game has been at another known car or track for
+    /// <see cref="LetGoHold"/> without a break. A frame that names no place, or the declined one,
+    /// starts the wait over.
+    /// </summary>
+    private void ForgetDeclinedOnceElsewhere(SessionInfo session, DateTimeOffset now)
+    {
+        if (this._declined is not { } declined)
+        {
+            return;
+        }
+
+        if (!IsKnown(session) || declined.Holds(session))
+        {
+            this._declinedElsewhere.Reset();
+            return;
+        }
+
+        if (this._declinedElsewhere.Observe(now) >= LetGoHold)
+        {
+            this.ForgetDeclined();
+        }
+    }
+
+    /// <summary>Keeps drafts at <paramref name="plan"/>'s car and track from being picked up until the game has been elsewhere.</summary>
+    private void DeclinePlace(SessionPlan plan)
+    {
+        this._declined = new PlanPlace(plan.Game, plan.Car, plan.Track);
+        this._declinedElsewhere.Reset();
+    }
+
+    private void ForgetDeclined()
+    {
+        this._declined = null;
+        this._declinedElsewhere.Reset();
+    }
+
+    /// <summary>
+    /// Whether the game has left the active plan for <see cref="LetGoHold"/> without a break: it is
+    /// at another car or track, or a tracked race is over — the game holds another session, or, once
+    /// the race recorded a lap, no session at all (back in its menu). A stray frame, such as one sent
+    /// while a session loads, or two with a pause between them, does not count.
+    /// </summary>
+    private bool HasLeft(SessionPlan plan, SessionInfo session, DateTimeOffset now)
+    {
+        bool elsewhere = IsKnown(session) && plan.Car.Length > 0 && plan.Track.Length > 0 && !IsAt(plan, session);
+        bool raceOver = OpenSegment(plan)?.Kind == SegmentKind.Race
+            && session.SessionType != SessionType.Race
+            && (session.SessionType != SessionType.Unknown || RaceDriven(plan));
+        if (!elsewhere && !raceOver)
+        {
+            this._leftHold.Reset();
+            return false;
+        }
+
+        return this._leftHold.Observe(now) >= LetGoHold;
+    }
+
+    /// <summary>An armed plan goes back to draft (nothing was driven); a tracking one ends, settled by <see cref="Settle"/>.</summary>
+    private void LetGo(SessionPlan plan)
+    {
+        this._leftHold.Reset();
+        if (plan.Status == PlanStatus.Armed)
+        {
+            this.Disarm(plan.Id);
+            return;
+        }
+
+        this.End(plan, Settle(plan));
+    }
+
+    /// <summary>Whether the plan's race recorded a lap.</summary>
+    private static bool RaceDriven(SessionPlan plan) => plan.Segments.Any(segment => segment.Kind == SegmentKind.Race && segment.Laps.Count > 0);
+
+    private static bool IsKnown(SessionInfo session) => session.Track.Length > 0 && CarNames.Of(session).Length > 0;
+
+    /// <summary>Whether a plan is for the car and track a session is at, and its game when both name one.</summary>
+    private static bool IsAt(SessionPlan plan, SessionInfo session) => new PlanPlace(plan.Game, plan.Car, plan.Track).Holds(session);
+
     // #102 owns the full online-detection ruleset. This is the minimum #100 needs: the
-    // reported session type must hold continuously for AutoStartHoldSeconds before a
+    // reported session type must hold continuously for AutoStartHold before a
     // segment opens, so one spurious frame cannot start a session. Confidence stays
     // Medium — High is reserved for #102's corroborated detection. With a segment
     // already open (`current`), only a later session counts: qualifying moves on to the
@@ -460,19 +651,17 @@ public sealed class SessionPlannerService
         if (kind is null)
         {
             this._autoStartCandidate = SessionType.Unknown;
-            this._autoStartSince = null;
+            this._autoStartHold.Reset();
             return false;
         }
 
-        DateTimeOffset now = this._clock();
-        if (this._autoStartCandidate != reported || this._autoStartSince is null)
+        if (this._autoStartCandidate != reported)
         {
             this._autoStartCandidate = reported;
-            this._autoStartSince = now;
-            return false;
+            this._autoStartHold.Reset();
         }
 
-        if ((now - this._autoStartSince.Value).TotalSeconds < AutoStartHoldSeconds)
+        if (this._autoStartHold.Observe(this._clock()) < AutoStartHold)
         {
             return false;
         }
@@ -480,7 +669,7 @@ public sealed class SessionPlannerService
         PlanSegment segment = this.StartTracking(plan.Id, kind.Value, SegmentSource.Detected);
         segment.SourceConfidence = DetectionConfidence.Medium;
         this._autoStartCandidate = SessionType.Unknown;
-        this._autoStartSince = null;
+        this._autoStartHold.Reset();
         this._store.Save(plan);
         this._log.Info($"Auto-started {kind.Value} for session plan '{plan.Id}' from detected {reported}");
         return true;
@@ -609,12 +798,15 @@ public sealed class SessionPlannerService
         this._lastSeenLap = 0;
         this._lastSeenLapIsValid = true;
         this._autoStartCandidate = SessionType.Unknown;
-        this._autoStartSince = null;
+        this._autoStartHold.Reset();
+        this._leftHold.Reset();
         this._store.SaveActivePlanId(null);
     }
 
-    // On startup, drop a dangling active pointer (deleted plan) and demote a plan left
-    // "tracking" by a crash to Abandoned so the single active slot is never wedged.
+    // On startup, drop a dangling active pointer (deleted plan) and settle a plan left "tracking"
+    // (a crash, or Sprint closed before the race was seen to end) so the single active slot is never
+    // wedged, by the rule a plan the game left is settled by (Settle). Where the game is is unknown
+    // here, so nothing is declined.
     private void ReconcileActiveSlot()
     {
         if (this._activePlanId is null)
@@ -631,7 +823,7 @@ public sealed class SessionPlannerService
 
         if (active.Status == PlanStatus.Tracking)
         {
-            active.Status = PlanStatus.Abandoned;
+            active.Status = Settle(active);
             active.EndedAt ??= this._clock();
             foreach (PlanSegment? open in active.Segments.Where(segment => segment.ActualStart is not null && segment.ActualEnd is null))
             {
@@ -639,8 +831,39 @@ public sealed class SessionPlannerService
             }
 
             this._store.Save(active);
-            this._log.Warn($"Session plan '{active.Id}' was left tracking; marked Abandoned on startup.");
+            this._log.Warn($"Session plan '{active.Id}' was left tracking; marked {active.Status} on startup.");
             this.ClearActiveSlot();
         }
+    }
+
+    /// <summary>A plan's car and track, and its game when it names one: what a session has to be at to be the plan's.</summary>
+    private sealed record PlanPlace(string Game, string Car, string Track)
+    {
+        public bool Holds(SessionInfo session) =>
+            string.Equals(this.Car, CarNames.Of(session), StringComparison.Ordinal)
+            && string.Equals(this.Track, session.Track, StringComparison.Ordinal)
+            && (this.Game.Length == 0 || session.Game.Length == 0 || string.Equals(this.Game, session.Game, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// How long something has held over consecutive frames. A gap longer than
+    /// <see cref="MaxFrameGap"/> between two frames starts it over: a paused game or a stalled
+    /// feed is not the game holding anything.
+    /// </summary>
+    private sealed class ContinuousHold
+    {
+        private DateTimeOffset? _since;
+        private DateTimeOffset _lastSeen;
+
+        /// <summary>Notes a frame on which it holds; returns how long it has held without a break.</summary>
+        public TimeSpan Observe(DateTimeOffset now)
+        {
+            DateTimeOffset since = this._since is { } held && now - this._lastSeen <= MaxFrameGap ? held : now;
+            this._since = since;
+            this._lastSeen = now;
+            return now - since;
+        }
+
+        public void Reset() => this._since = null;
     }
 }

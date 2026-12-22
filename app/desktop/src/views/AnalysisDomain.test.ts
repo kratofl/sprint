@@ -22,6 +22,9 @@ function lap(lapNumber: number, lapTimeSeconds: number, hasChannels = false, out
     rearCompound: null,
     fuelUsedLiters: null,
     completedAt: null,
+    pitLane: null,
+    sectors: [],
+    notes: [],
   }
 }
 

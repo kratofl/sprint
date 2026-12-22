@@ -41,11 +41,12 @@ test('a lap review is edited as a page: its six boxes become widgets, an edit ke
   assert.equal(resetLapReview(layout), null)
 })
 
-test('pages move one place at a time and stop at the ends', () => {
-  assert.deepEqual(movePage(layout, 'b', -1)?.pages.map((page) => page.id), ['b', 'a', 'c'])
-  assert.deepEqual(movePage(layout, 'b', 1)?.pages.map((page) => page.id), ['a', 'c', 'b'])
+test('a page moves to a place in the order, never past the ends or onto its own', () => {
+  assert.deepEqual(movePage(layout, 'b', 0)?.pages.map((page) => page.id), ['b', 'a', 'c'])
+  assert.deepEqual(movePage(layout, 'a', 2)?.pages.map((page) => page.id), ['b', 'c', 'a'])
   assert.equal(movePage(layout, 'a', -1), null)
-  assert.equal(movePage(layout, 'c', 1), null)
+  assert.equal(movePage(layout, 'c', 3), null)
+  assert.equal(movePage(layout, 'b', 1), null, 'where it already is: no edit, so no undo step')
   assert.equal(movePage(layout, 'idle', 1), null)
 })
 

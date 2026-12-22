@@ -1,35 +1,10 @@
-/* Help & diagnostics (HelpView.tsx): the Checks list, the log viewer with the build and log
-   folder under it, then the keyboard shortcuts. One 720px column like Settings. Built on .card,
-   .card.list-card, .status and .infobar from styles.css; its loader from shell/Skeleton.tsx. */
-
-.help {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 720px;
-}
-
-.help > .page-header {
-  margin-bottom: 0;
-}
+/* Help & diagnostics (HelpView.tsx): one sheet like Settings (`.sheet` in styles.css) — the Checks
+   card, the logs as flat rows with the build and log folder under them, then the keyboard
+   shortcuts. Built on .card, .list-row, .status and .infobar from styles.css; its loader from
+   shell/Skeleton.tsx. */
 
 .help-secondary {
   color: var(--label-secondary);
-}
-
-/* A titled group with an optional footnote, as on Settings. */
-.help-section-title {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.help-section-footer {
-  margin: 6px 16px 0;
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 /* ── Checks ───────────────────────────────────────────────────────────────── */
@@ -43,11 +18,11 @@
   align-items: center;
   gap: 12px;
   min-height: 52px;
-  padding: 8px 16px;
+  padding: 8px 12px 8px 16px;
 }
 
 .help-check + .help-check {
-  border-top: 1px solid var(--divider);
+  border-top: 1px solid var(--card-stroke);
 }
 
 /* The Overview rig's picture well, a size down. */
@@ -103,36 +78,30 @@
 
 /* ── Logs ─────────────────────────────────────────────────────────────────── */
 
-.help-log-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .help-log-search {
   width: 160px;
 }
 
-.help-inset {
-  margin: 0 16px 12px;
-}
-
+/* The lines scroll on their own, so a long log never pushes the shortcuts out of reach. */
 .help-log-list {
   max-height: 400px;
-  margin: 0;
-  padding: 0 16px;
   overflow-y: auto;
-  list-style: none;
 }
 
-.help-log-entry {
+/* One line: its time, its level, the line, and the exception under it. */
+.list-row.help-log-entry {
   display: grid;
-  grid-template-columns: 72px 64px minmax(0, 1fr);
+  grid-template-columns: 84px 64px minmax(0, 1fr);
   column-gap: 12px;
   align-items: start;
-  padding: 5px 0;
-  border-top: 1px solid var(--divider);
-  line-height: 20px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 12px;
+}
+
+/* The time in the driver's own clock, which may carry AM/PM. */
+.help-log-entry > .tabular {
+  white-space: nowrap;
 }
 
 .help-log-message {
@@ -147,19 +116,18 @@
   overflow-wrap: anywhere;
 }
 
-.help-log-truncated {
-  padding-top: 8px;
+.help-log-note {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--label-secondary);
 }
 
-/* The build and the log folder, under the log list. */
+/* The build and the log folder, under the lines. */
 .help-log-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 4px;
-  padding: 6px 12px 2px 16px;
-  border-top: 1px solid var(--divider);
+  gap: 6px;
+  padding: 0 12px;
   color: var(--label-secondary);
   font-size: 12px;
   line-height: 16px;
@@ -187,7 +155,7 @@
 }
 
 .help-shortcut + .help-shortcut {
-  border-top: 1px solid var(--divider);
+  border-top: 1px solid var(--card-stroke);
 }
 
 .help-shortcut dt,
@@ -195,11 +163,33 @@
   margin: 0;
 }
 
-.help-key {
-  padding: 2px 8px;
-  border-radius: var(--radius-control-small);
-  background: var(--control-fill);
-  color: var(--label-secondary);
-  font: inherit;
+/* The keys, as the menus show them: key caps, "or" between two that do the same. */
+.help-keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.help-or {
+  color: var(--label-tertiary);
   font-size: 12px;
+}
+
+/* The shortcuts by where they work, a small head over each group's card. */
+.help-shortcut-group + .help-shortcut-group {
+  margin-top: 12px;
+}
+
+.help-shortcut-title {
+  margin: 0 0 6px;
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+/* The driver guide's mark that it opens in the browser. */
+.help-external {
+  flex: none;
+  color: var(--label-tertiary);
 }

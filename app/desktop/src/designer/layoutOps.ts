@@ -6,11 +6,10 @@ import { findPage } from '../views/DashesDomain'
  * `groupOps.ts`). Same contract: a new layout, or null when the edit is not possible.
  */
 
-/** Moves a regular page one place earlier (-1) or later (1) in the page order. The idle page has no place in it. */
-export function movePage(layout: DashLayout, pageId: string, offset: -1 | 1): DashLayout | null {
+/** Moves a regular page to place `target` in the page order (a page tab dragged or moved a place). The idle page has no place in it. */
+export function movePage(layout: DashLayout, pageId: string, target: number): DashLayout | null {
   const index = layout.pages.findIndex((page) => page.id === pageId)
-  const target = index + offset
-  if (index < 0 || target < 0 || target >= layout.pages.length) return null
+  if (index < 0 || target === index || target < 0 || target >= layout.pages.length) return null
   const pages = [...layout.pages]
   const [page] = pages.splice(index, 1)
   pages.splice(target, 0, page)

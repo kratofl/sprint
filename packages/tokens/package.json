@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "exports": {
     "./desktop.css": "./desktop.css",
-    "./macos.css": "./macos.css",
     "./web.css": "./web.css"
   }
 }

@@ -76,13 +76,18 @@ public sealed record GameSetupReading(
 /// <param name="Season">The season or series version the car is from, such as "WEC 2025".</param>
 public sealed record GameSetupVehicle(string Car, string? Class, string? Season);
 
+/// <summary>One value a driver set in Sprint, to write into a setup file.</summary>
+/// <param name="Step">The game's own index for it (<see cref="GameSetupReading.Step"/>).</param>
+/// <param name="Display">How it reads ("P3", "-1.2 deg"), written beside the index as the game
+/// does; for a step no setup has named yet, Sprint's own words for it ("P2 + 1").</param>
+public sealed record GameSetupStep(string Section, string Key, int Step, string Display);
+
 /// <summary>
-/// Reads the setups a game stores, mapped onto Sprint records.
+/// The setups a game stores, mapped onto Sprint records, and the few writes Setups makes into
+/// the game's setup folder: a setup changed or made in Sprint, an imported file, one brought
+/// back after a delete. Sprint never deletes from it; a delete puts the file in the OS's recycle
+/// bin, which the desktop app does with the file <see cref="FileOf"/> names.
 /// </summary>
-/// <remarks>
-/// Read-only on purpose: Sprint never writes into the game directory, and producing a setup
-/// file is an export to a location the user picks, not a repository write.
-/// </remarks>
 public interface ISetupRepository
 {
     /// <summary>
@@ -124,4 +129,31 @@ public interface ISetupRepository
 
     /// <summary>A track as the driver knows it, from the name the game files setups under.</summary>
     string TrackName(string track);
+
+    /// <summary>The tracks the game files setups under (<see cref="GameSetupInfo.Track"/>), whether or not any setup is filed there yet.</summary>
+    IReadOnlyList<string> Tracks();
+
+    /// <summary>
+    /// A setup's contents read from <paramref name="contents"/> rather than the game's folder: a
+    /// file the driver is importing. <paramref name="setup"/> says what it would be filed as.
+    /// </summary>
+    GameSetupSnapshot Parse(GameSetupInfo setup, byte[] contents);
+
+    /// <summary>
+    /// <paramref name="contents"/> with <paramref name="steps"/> put in place of the values it
+    /// holds, everything else byte for byte. Throws <see cref="ArgumentException"/> when a step
+    /// names a value the file does not hold.
+    /// </summary>
+    byte[] Apply(byte[] contents, IReadOnlyList<GameSetupStep> steps);
+
+    /// <summary>
+    /// Writes a setup file named <paramref name="name"/> under <paramref name="track"/> (null: no
+    /// track), replacing one of that name. Throws <see cref="ArgumentException"/> for a name or
+    /// track that is no file or folder name, and <see cref="IOException"/> or
+    /// <see cref="UnauthorizedAccessException"/> when the file cannot be written.
+    /// </summary>
+    GameSetupInfo Write(string? track, string name, byte[] contents);
+
+    /// <summary>The file on this machine a setup is (<see cref="GameSetupInfo.Id"/>), for the recycle bin; null when it names none here.</summary>
+    string? FileOf(string setupId);
 }

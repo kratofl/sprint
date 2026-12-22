@@ -2,40 +2,46 @@ using System.Text.RegularExpressions;
 
 namespace Sprint.Desktop.Features.Setup;
 
-/// <summary>The session a setup is made for, when its name or the driver says.</summary>
-public enum SetupSession
+/// <summary>What a setup is made for: the race or qualifying. The Setups list groups by it.</summary>
+public enum SetupCategory
 {
-    Quali,
     Race,
+    Quali,
 }
 
-/// <summary>How a setup is set up to drive, when its name or the driver says.</summary>
+/// <summary>The track it is made for: dry or wet.</summary>
+public enum SetupConditions
+{
+    Dry,
+    Wet,
+}
+
+/// <summary>How it is set up to drive: on the edge (esport) or forgiving (safe).</summary>
 public enum SetupStyle
 {
     Esport,
     Safe,
-    Wet,
 }
 
 /// <summary>What a setup's name says about it. Every part is null when the name does not say.</summary>
-public sealed record SetupNameParts(SetupSession? Session, SetupStyle? Style, string? Version);
+public sealed record SetupNameParts(SetupCategory? Category, SetupConditions? Conditions, SetupStyle? Style, string? Version);
 
 /// <summary>
-/// Reads what a Bealien setup's name says: <c>bA2_963_BAHE_E_Q_V2_0_0</c> is an esport (<c>E</c>;
-/// <c>S</c> safe, <c>W</c> wet) quali (<c>Q</c>; <c>R</c> race) setup, version 2.0.0. Only names
-/// starting with <c>bA</c> are read: in a name of the driver's own ("Race v3", "Wet test") a word
-/// is a guess, so those are tagged by hand (<see cref="SetupTags"/>).
+/// Reads what a Bealien setup's name says: <c>bA2_963_BAHE_E_Q_V2_0_0</c> is a dry esport
+/// (<c>E</c>; <c>S</c> a dry safe one, <c>W</c> a wet one) quali (<c>Q</c>; <c>R</c> race) setup,
+/// version 2.0.0. Only names starting with <c>bA</c> are read: in a name of the driver's own
+/// ("Race v3", "Wet test") a word is a guess, so those are tagged by hand (<see cref="SetupTags"/>).
 /// </summary>
 public static partial class SetupNaming
 {
-    private static readonly Dictionary<string, SetupSession> Sessions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, SetupCategory> Categories = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Q"] = SetupSession.Quali,
-        ["Quali"] = SetupSession.Quali,
-        ["Qualy"] = SetupSession.Quali,
-        ["Qualifying"] = SetupSession.Quali,
-        ["R"] = SetupSession.Race,
-        ["Race"] = SetupSession.Race,
+        ["Q"] = SetupCategory.Quali,
+        ["Quali"] = SetupCategory.Quali,
+        ["Qualy"] = SetupCategory.Quali,
+        ["Qualifying"] = SetupCategory.Quali,
+        ["R"] = SetupCategory.Race,
+        ["Race"] = SetupCategory.Race,
     };
 
     private static readonly Dictionary<string, SetupStyle> Styles = new(StringComparer.OrdinalIgnoreCase)
@@ -44,20 +50,26 @@ public static partial class SetupNaming
         ["Esport"] = SetupStyle.Esport,
         ["S"] = SetupStyle.Safe,
         ["Safe"] = SetupStyle.Safe,
-        ["W"] = SetupStyle.Wet,
-        ["Wet"] = SetupStyle.Wet,
-        ["Rain"] = SetupStyle.Wet,
+    };
+
+    private static readonly Dictionary<string, SetupConditions> Conditions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["W"] = SetupConditions.Wet,
+        ["Wet"] = SetupConditions.Wet,
+        ["Rain"] = SetupConditions.Wet,
+        ["Dry"] = SetupConditions.Dry,
     };
 
     /// <summary>
     /// The parts a name states. Words are read from the end, where the codes sit, so a car's
-    /// own letters earlier in the name ("911_GT3_R") do not count when a code follows them.
+    /// own letters earlier in the name ("911_GT3_R") do not count when a code follows them. A
+    /// shop's esport or safe setup is a dry one unless the name says wet.
     /// </summary>
     public static SetupNameParts Read(string name)
     {
         if (!name.StartsWith("bA", StringComparison.Ordinal))
         {
-            return new SetupNameParts(null, null, null);
+            return new SetupNameParts(null, null, null, null);
         }
 
         Match version = VersionPattern().Match(name);
@@ -72,21 +84,26 @@ public static partial class SetupNaming
             number = int.Parse(joined.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        SetupSession? session = null;
+        SetupCategory? category = null;
+        SetupConditions? conditions = null;
         SetupStyle? style = null;
         for (int index = words.Length - 1; index >= 0; index--)
         {
-            if (session is null && Sessions.TryGetValue(words[index], out SetupSession named))
+            if (category is null && Categories.TryGetValue(words[index], out SetupCategory named))
             {
-                session = named;
+                category = named;
             }
-            else if (style is null && Styles.TryGetValue(words[index], out SetupStyle styled))
+            else if (style is null && conditions is null && Styles.TryGetValue(words[index], out SetupStyle styled))
             {
                 style = styled;
             }
+            else if (conditions is null && Conditions.TryGetValue(words[index], out SetupConditions wet))
+            {
+                conditions = wet;
+            }
         }
 
-        return new SetupNameParts(session, style, number);
+        return new SetupNameParts(category, conditions ?? (style is null ? null : SetupConditions.Dry), style, number);
     }
 
     /// <summary>A trailing version: "V2_0_0", "v3", " v1.2".</summary>

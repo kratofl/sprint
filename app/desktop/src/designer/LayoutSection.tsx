@@ -8,7 +8,6 @@ import { DesignerCanvas, dropCell, type DragState, type LibraryItem, type Pointe
 import { swapWidgets } from '../views/DashesDomain'
 import { GroupInspector, SelectionInspector } from './GroupInspector'
 import { PageInspector, type ModeActions } from './PageInspector'
-import { PagePicker } from './PagePicker'
 import { WidgetInspector } from './WidgetInspector'
 import { WidgetLibrary } from './WidgetLibrary'
 import {
@@ -62,7 +61,7 @@ function stackHint(target: Extract<AddTarget, { kind: 'stack' }>): string {
 /**
  * What the section shows round the widgets when it edits an overlay's instead of a page's (the
  * Pit limiter section): the picture under them, what sits above the stage, the panel while nothing
- * is selected (in place of the page's), and the spots the overlay covers. There is no page picker.
+ * is selected (in place of the page's), and the spots the overlay covers.
  */
 export type OverlayStage = {
   backdrop: (width: number, height: number) => ReactNode
@@ -84,8 +83,8 @@ export type VersionInfo = {
 
 /**
  * The Layout section: the dash in a device-style bezel in the middle of the stage — its outline, or
- * the real dash faded back or tagged (`view`, the title bar picks) — the page picker over the widget library in the left pane, and
- * the selection's inspector in the right one. The dash is drawn at its real size when the window has room, smaller
+ * the real dash faded back or tagged (`view`, the title bar picks) — the widget library in the left pane, and
+ * the selection's inspector in the right one, under the page tabs (PageTabs.tsx, the window's). The dash is drawn at its real size when the window has room, smaller
  * otherwise. Keys (never while typing in a field): Delete removes the selection, the arrows move
  * it a cell, Ctrl+G groups it, Ctrl+Shift+G ungroups, Ctrl+D copies it, Escape deselects. A
  * right-click on a widget or group offers the same as a menu (`NodeMenu`), and moves it into a group. With nothing selected, the right panel is
@@ -97,7 +96,6 @@ export function LayoutSection({
   doc,
   frame,
   chosenPageId,
-  onChoosePage,
   modes,
   view,
   previewState,
@@ -107,10 +105,9 @@ export function LayoutSection({
 }: {
   doc: DesignerDocApi
   frame: TelemetryFrame | null
-  /** The page being designed; kept by the window so it survives a trip to another section. */
+  /** The page being designed (the window's page tabs pick it); kept by the window so it survives a trip to another section. */
   chosenPageId: string
-  onChoosePage: (pageId: string) => void
-  /** The driver's own dash modes, for the page panel and the page picker. */
+  /** The driver's own dash modes, for the page panel. */
   modes: ModeActions
   /** How the canvas shows the dash, what it shows and the grid: the toolbar's (`ViewTools`). */
   view: CanvasView
@@ -157,8 +154,10 @@ export function LayoutSection({
     [],
   )
 
-  const selectPage = (next: string): void => {
-    onChoosePage(next)
+  // Another page (picked on its tab, or undo took this one away) starts with nothing selected.
+  const [selectionPage, setSelectionPage] = useState(pageId)
+  if (selectionPage !== pageId) {
+    setSelectionPage(pageId)
     setSelection([])
     setDragState({ kind: 'idle' })
   }
@@ -511,7 +510,6 @@ export function LayoutSection({
           layoutItems={!overlay}
           hint={target.kind === 'stack' ? stackHint(target) : undefined}
           lapReview={overlay?.lapReview}
-          head={!overlay && <PagePicker layout={layout} pageId={page.id} onSelectPage={selectPage} apply={apply} modes={modes.modes} />}
         />
       )}
 

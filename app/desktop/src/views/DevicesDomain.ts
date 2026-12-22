@@ -596,22 +596,9 @@ export const formatFramesPerSecond = (performance: ScreenHardwarePerformance): s
 
 export const formatDurationMs = (ms: number | null): string => (ms === null ? '—' : `${ms.toFixed(ms < 10 ? 2 : 1)} ms`)
 
-// ── Tiles / list (Settings.DevicesUI.ViewMode) ──────────────────────────────
-//
-// Persisted through `settings.update`'s `devicesUiViewMode`; the wire name of tiles is "gallery".
+// ── Kinds, pictures and the sidebar ─────────────────────────────────────────
 
-export type DevicesViewMode = 'gallery' | 'list'
-
-export const parseDevicesViewMode = (settings: Record<string, unknown>): DevicesViewMode => {
-  const devicesUI = settings.devicesUI
-  return isRecord(devicesUI) && devicesUI.viewMode === 'list' ? 'list' : 'gallery'
-}
-
-export const buildDevicesViewMode = (mode: DevicesViewMode): SprintCommand => ({ type: 'settings.update', devicesUiViewMode: mode })
-
-// ── Kinds, pictures and the overview filter ─────────────────────────────────
-
-/** How the overview groups devices: anything sold as a wheel (custom wheels too), or a screen. */
+/** How the sidebar groups devices: anything sold as a wheel (custom wheels too), or a screen. */
 export type DeviceKind = 'wheel' | 'screen'
 
 export const deviceKind = (device: Pick<Device, 'type'>): DeviceKind => (device.type.toLowerCase() === 'wheel' ? 'wheel' : 'screen')
@@ -647,9 +634,6 @@ const imageKey = (presetId: string, hardware: Pick<Device, 'type' | 'driver'>): 
   return null
 }
 
-/** The overview's filter chips, one at a time. */
-export type DevicesFilter = 'all' | 'wheel' | 'screen' | 'connected' | 'attention'
-
 /**
  * A screen that should be working and is not (not found, in use, failing, needs setup). A
  * device turned off, or one without a screen, never needs attention.
@@ -660,18 +644,23 @@ export const needsAttention = (device: Device, screen: ScreenOutput | undefined)
   return tone !== 'success' && tone !== 'info'
 }
 
-export const matchesDevicesFilter = (filter: DevicesFilter, device: Device, screen: ScreenOutput | undefined): boolean => {
-  switch (filter) {
-    case 'all':
-      return true
-    case 'wheel':
-    case 'screen':
-      return deviceKind(device) === filter
-    case 'connected':
-      return screen?.hardware?.status.isConnected === true && !device.disabled
-    case 'attention':
-      return needsAttention(device, screen)
-  }
+export type DeviceGroup = { kind: DeviceKind; title: string; devices: Device[] }
+
+const DEVICE_GROUPS: ReadonlyArray<{ kind: DeviceKind; title: string }> = [
+  { kind: 'wheel', title: 'Wheels' },
+  { kind: 'screen', title: 'Screens' },
+]
+
+/**
+ * The Devices sidebar: Wheels, then Screens, each with the devices whose name or hardware line
+ * holds `query` (any case), in the order they were added. Groups left empty are left out.
+ */
+export function deviceGroups(devices: readonly Device[], query: string): DeviceGroup[] {
+  const needle = query.trim().toLowerCase()
+  const matches = (device: Device) => needle === '' || `${device.name} ${deviceSummary(device)}`.toLowerCase().includes(needle)
+  return DEVICE_GROUPS.map((group) => ({ ...group, devices: devices.filter((device) => deviceKind(device) === group.kind && matches(device)) })).filter(
+    (group) => group.devices.length > 0,
+  )
 }
 
 /** One quiet line about the hardware: "VoCore · 800 × 480 landscape", or "Buttons only". */

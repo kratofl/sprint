@@ -21,7 +21,7 @@ const dist = distAt >= 0 ? ['--dist', process.argv[distAt + 1]] : []
 const node = (script, args) => spawnSync(process.execPath, [join(here, script), ...args], { stdio: 'inherit' }).status === 0
 
 if (!node('capture-run.mjs', [capture])) process.exit(1)
-// The race lap the Analysis shot opens: the capture names the race's fastest lap with a trace.
+// The race lap the Sessions shot opens: the capture names the race's fastest lap with a trace.
 const { fastestRaceLap } = JSON.parse(readFileSync(capture, 'utf8'))
 if (typeof fastestRaceLap !== 'string') {
   console.error('the capture names no fastest race lap')
@@ -35,12 +35,12 @@ const raceLap = encodeURIComponent(`.analysis-lap-open[aria-label=${JSON.stringi
  */
 const SHOTS = [
   { name: 'overview', view: 'Home', capture: true },
-  { name: 'session-plan', view: 'SessionPlanner', query: 'click=.planner-row-name', capture: true },
-  { name: 'on-track', view: 'OnTrack', capture: true },
-  // The race's fastest lap compared with the fastest lap here, from qualifying.
-  { name: 'analysis', view: 'Analysis', query: `click=${raceLap}&click=.analysis-lap-actions [aria-haspopup=menu]&click=.analysis-pick-row`, capture: true },
+  { name: 'session-plan', view: 'SessionPlanner', query: 'click=.property-panel-foot .button', capture: true },
+  // The race's fastest lap, which opens against the fastest lap here, from qualifying.
+  { name: 'analysis', view: 'Analysis', query: `click=${raceLap}`, capture: true },
   { name: 'dashes', view: 'Dashes' },
-  { name: 'device', view: 'Devices', query: 'click=.devices-tile' },
+  // Devices opens on its first device, the wheel.
+  { name: 'device', view: 'Devices' },
   { name: 'pit-wall', view: 'Home', query: 'pitwall=main', size: '1920,1080' },
 ]
 

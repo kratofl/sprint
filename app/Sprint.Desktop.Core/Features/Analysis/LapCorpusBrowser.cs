@@ -31,6 +31,9 @@ public sealed record CorpusLap(
     /// <summary>The notes left on this lap: the driver's own, then any that came with it when it was shared.</summary>
     public IReadOnlyList<CorpusLapNote> Notes { get; init; } = [];
 
+    /// <summary>The lap's sector times in seconds, in order, as the game scored them; empty when it gave none.</summary>
+    public IReadOnlyList<double> Sectors { get; init; } = [];
+
     /// <summary>Where this lap's channels live, when it has any.</summary>
     public string TraceId => LapTraceId.For(this.SessionId, this.LapNumber);
 
@@ -114,7 +117,12 @@ public sealed class LapCorpusBrowser
                 valid.Count(lap => lap.HasChannelTrace),
                 valid.Min(lap => lap.LapTimeSeconds),
                 session.SharedFrom,
-                valid.Select(lap => lap.Outing ?? 0).Where(outing => outing > 0).Distinct().Count()));
+                valid.Select(lap => lap.Outing ?? 0).Where(outing => outing > 0).Distinct().Count(),
+                session.Conditions.PathWetness,
+                session.Laps.Where(lap => lap.LapTimeSeconds > 0).Sum(lap => lap.LapTimeSeconds),
+                CleanLapsOf(valid),
+                // Laps are filed in the order they were driven, so the last one with a plan is the newest.
+                session.Laps.LastOrDefault(lap => lap.PlanId is not null)?.PlanId));
         }
 
         return [.. sessions.OrderByDescending(session => session.StartedAt)];
@@ -178,6 +186,12 @@ public sealed class LapCorpusBrowser
         IReadOnlyList<LapHistorySession> stored) =>
         lap.LapTimeSeconds > 0
         && (lap.IsValid || LapHistoryImportService.HasImportedEquivalent(session, lap, stored));
+
+    /// <summary>The laps that count by the run-pace rule, run by run, as the session page's runs count them.</summary>
+    private static int CleanLapsOf(IEnumerable<LapHistoryRecord> laps) =>
+        laps
+            .GroupBy(lap => lap.Outing ?? 0)
+            .Sum(run => RunPace.Counting(run.Select(lap => (lap.LapNumber, lap.LapTimeSeconds, lap.PitLane)), knowsRuns: run.Key != 0).Count);
 
     /// <summary>
     /// The lap's channels, or null when there is no lap, it has none, or they could not be
@@ -247,6 +261,7 @@ public sealed class LapCorpusBrowser
             lap.PitLane)
         {
             Notes = notes,
+            Sectors = [.. lap.SectorsSeconds],
         };
     }
 }

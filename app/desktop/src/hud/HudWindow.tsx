@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import { bridge } from '../bridge'
-import { HUD_CHART_ORDER, HUD_READING_LABELS, buildHudArrange, buildToggleReading, readingCount } from '../views/OnTrackDomain'
-import type { HudReadingId } from '../views/OnTrackDomain'
+import { HUD_CHART_ORDER, HUD_READING_LABELS, buildHudArrange, buildToggleReading, readingCount } from '../views/HudDomain'
+import type { HudReadingId } from '../views/HudDomain'
 import { deltaTrend, formatDelta, formatHudValue, hudLinePath, hudMark, hudValueRange, liveValue, rememberDelta } from './hudModel'
 import type { DeltaPoint, HudChart, HudMessage, HudReadingSet } from './hudModel'
 import './HudWindow.css'
@@ -30,7 +30,7 @@ export function HudWindow() {
       ) : (
         <>
           <div className="hud-label">{message.title}</div>
-          <span className="hud-empty">Pick a lap on On track to see its line</span>
+          <span className="hud-empty">Pick a lap in Sessions to see its line</span>
         </>
       )}
       {message.arranging && <RemoveButton id={message.id} readings={message.readings} />}

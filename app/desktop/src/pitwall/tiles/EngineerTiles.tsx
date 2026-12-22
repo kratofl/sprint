@@ -223,15 +223,18 @@ export function WindowsTile({ data, frame }: { data: TileData; frame: FrameProps
       )}
       {menu && (
         <MenuLayer anchor={menu} label="New window" width={260} onClose={() => setMenu(null)}>
-          <span className="pw-menu-heading">A page</span>
+          <span className="menu-head" role="presentation">
+            A page
+          </span>
           {offer.pages.map((page) => (
             <button key={page.id} type="button" role="menuitem" className="menu-item" onClick={() => open(page)}>
               <AppWindow />
               <span className="menu-item-label">{page.name}</span>
             </button>
           ))}
-          <div className="menu-separator" role="separator" />
-          <span className="pw-menu-heading">One tile</span>
+          <span className="menu-head" role="presentation">
+            One tile
+          </span>
           {offer.tiles.map((tile) => (
             <button key={tile.id} type="button" role="menuitem" className="menu-item" onClick={() => open(tile)}>
               <AppWindow />

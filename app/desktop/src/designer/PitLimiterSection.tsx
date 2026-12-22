@@ -58,7 +58,6 @@ export function PitLimiterSection({
       doc={viewDoc}
       frame={PIT_FRAME}
       chosenPageId={PIT_LIMITER_PAGE_ID}
-      onChoosePage={() => undefined}
       modes={modes}
       view="preview"
       previewState="pit"

@@ -1,5 +1,7 @@
 import type { EstimateFigure, FuelHistory, PlanContextChoices, PlanDetection, PlanFuelRequest, PlanPickerCar, PlanPickerTrack, PlanTargetOption, PlanTargetScope, PlanTargetScopeGroup, PlanTargetStatistic, RaceFuelEstimate, SprintCommand } from '../bridge'
 import type { StatusTone } from '../shell/Status'
+import type { CarMarks } from '../carMarks'
+import type { FilterProperty } from '../shell/listView'
 
 /**
  * Session Planner domain model, parsing, and command builders.
@@ -252,21 +254,9 @@ export const openSegment = (plan: SessionPlan): PlanSegment | null =>
 export const nextSegment = (plan: SessionPlan): SegmentKind =>
   plan.qualifyingIncluded && plan.segments.every((segment) => segment.kind !== 'Qualifying') ? 'Qualifying' : 'Race'
 
-/** Mirrors `SessionPlannerController.StartingRaceSkipsQualifying`: true gates a race start behind a confirm. */
-export const startingRaceSkipsQualifying = (plan: SessionPlan): boolean => nextSegment(plan) === 'Qualifying'
-
-/** Open plans are still in play (Draft/Armed/Tracking); the rest are finished. Both keep `plans`' order. */
-export function groupPlans(plans: readonly SessionPlan[]): { open: SessionPlan[]; finished: SessionPlan[] } {
-  const isFinished = (plan: SessionPlan) => plan.status === 'Completed' || plan.status === 'Abandoned'
-  return { open: plans.filter((plan) => !isFinished(plan)), finished: plans.filter(isFinished) }
-}
-
 /** Every valid lap the plan recorded, oldest segment first, as lap times in seconds. */
 const validLapTimes = (plan: SessionPlan): number[] =>
   plan.segments.flatMap((segment) => segment.laps.filter((lap) => lap.isValid).map((lap) => lap.lapTimeSeconds))
-
-/** The last `limit` valid lap times, oldest → newest — the plan row's thumbnail strip. */
-export const recentLapTimes = (plan: SessionPlan, limit = 20): number[] => validLapTimes(plan).slice(-limit)
 
 /** Lap count (valid or not) and the best valid lap, across every segment. */
 export function planLapStats(plan: SessionPlan): { laps: number; bestLapSeconds: number | null } {
@@ -320,27 +310,6 @@ export const targetSourceLabel = (target: PlanTarget): string =>
   [TARGET_SCOPE_LABELS[target.scope], target.statistic].filter((part): part is string => part !== null).join(' · ')
 
 // ── New plan context (GET /api/planner/context) ─────────────────────────────
-
-/**
- * The recorded tracks and cars to offer for the typed game: that game's own, narrowed by the host
- * (`PlanContextOptions.For`), else everything — a game with nothing recorded yet would narrow to
- * an empty list, which reads as "there are no choices" rather than "nothing recorded for it".
- */
-export function choicesForGame(choices: PlanContextChoices, game: string): { tracks: string[]; cars: string[] } {
-  const wanted = game.trim().toLowerCase()
-  const match = wanted.length > 0 ? choices.byGame.find((entry) => entry.game.toLowerCase() === wanted) : undefined
-  return match ? { tracks: match.tracks, cars: match.cars } : { tracks: choices.tracks, cars: choices.cars }
-}
-
-/**
- * What an unnamed plan is called: "Track – Car", or "New Session Plan" with neither. Mirrors
- * `SessionPlannerService.DerivedName`, which names a plan created with a blank name, so the name
- * field's placeholder is exactly the name the plan gets.
- */
-export function derivedPlanName(track: string, car: string): string {
-  const parts = [track.trim(), car.trim()].filter((part) => part.length > 0)
-  return parts.length === 0 ? 'New Session Plan' : parts.join(' – ')
-}
 
 /** A typed figure, or null for "not typed": empty, 0 and anything that is not a positive number alike. */
 export const positiveOrNull = (text: string): number | null => {
@@ -418,9 +387,6 @@ export const typedFigure = (field: FigureField, text: string): FigureField => ({
 export const settledFigure = (field: FigureField): FigureField =>
   field.typed !== null && savedFigure(field) === null ? { ...field, typed: null } : field
 
-/** A stored plan's own value is the driver's; a plan without one (or a legacy 0) follows its laps. */
-export const storedFigure = (value: number | null): FigureField => (value !== null && value > 0 ? { typed: String(value), history: UNKNOWN } : EMPTY_FIGURE)
-
 const sameHistory = (a: FigureHistory, b: FigureHistory): boolean =>
   a.kind === 'median' && b.kind === 'median' ? a.value === b.value && a.laps === b.laps : a.kind === b.kind
 
@@ -482,18 +448,6 @@ export const planFuelRequest = (plan: CreatePlanInput): PlanFuelRequest => ({
   fuelPerLapLiters: plan.fuelPerLapLiters,
   tankLimitLiters: plan.tankLimitLiters,
   virtualEnergyPercent: plan.virtualEnergyPercent,
-})
-
-/** The calculator asked only for the history of a car at a track: a plan dialog filling its figures. */
-export const historyRequest = (context: PlanContextNames): PlanFuelRequest => ({
-  ...context,
-  raceLengthFormat: 'Unknown',
-  raceLengthValue: 0,
-  fuelReserveLaps: 0,
-  avgLapTimeSeconds: null,
-  fuelPerLapLiters: null,
-  tankLimitLiters: null,
-  virtualEnergyPercent: null,
 })
 
 // ── The New plan dialog (race type, car and track tiles, length, rules, fuel) ──
@@ -752,26 +706,9 @@ export function stintsLabel(liters: readonly number[]): string {
   return runs.map((run) => (run.count > 1 ? `${run.count} × ${run.liters} L` : `${run.liters} L`)).join(', then ')
 }
 
-/** A plan's race rules as the Race card says them ("70 L tank · 75 % VE"), or null for a race that sets none. */
-export function raceRulesLabel(plan: Pick<SessionPlan, 'tankLimitLiters' | 'virtualEnergyPercent'>): string | null {
-  const rules = [plan.tankLimitLiters !== null ? `${plan.tankLimitLiters} L tank` : null, plan.virtualEnergyPercent !== null ? `${plan.virtualEnergyPercent} % VE` : null]
-  const set = rules.filter((rule): rule is string => rule !== null)
-  return set.length > 0 ? set.join(' · ') : null
-}
-
 /** Under a race's stints, what ends each: "25 laps on a full tank", or "Energy runs out first · 18 laps a stint". */
 export const stintNote = (stints: { lapsPerStint: number; limitedBy: 'Fuel' | 'Energy' }): string =>
   stints.limitedBy === 'Energy' ? `Energy runs out first · ${stints.lapsPerStint} laps a stint` : `${stints.lapsPerStint} laps on a full tank`
-
-/** "By laps", "By time": the race format the game reported, as the race card says it. */
-export const detectedFormatLabel = (format: RaceLengthFormat): string | null =>
-  format === 'LapBased' ? 'By laps' : format === 'TimeBased' ? 'By time' : null
-
-/** The race format the game reported for the plan's race, once it has been driven; null before. */
-export function detectedRaceFormat(plan: SessionPlan): RaceLengthFormat | null {
-  const race = [...plan.segments].reverse().find((segment) => segment.kind === 'Race' && segment.detectedRaceFormat !== 'Unknown')
-  return race ? race.detectedRaceFormat : null
-}
 
 // ── Command builders (RuntimeCoordinator: plan.*) ───────────────────────────
 
@@ -799,27 +736,18 @@ export type CreatePlanInput = {
 export const buildPlanCreate = (input: CreatePlanInput): SprintCommand => ({ type: 'plan.create', ...input })
 
 /**
- * A metadata patch only. `RuntimeCoordinator.UpdatePlan` pins id/status/segments/targets, and
- * — unlike `plan.create` — does not accept game/car/track either: those are create-only meaning
- * (see its doc comment), so this omits `mode`, `game`, `car`, and `track` from the create shape.
+ * A metadata patch only: the plan page's property pickers send one field each. `RuntimeCoordinator.UpdatePlan`
+ * pins id/status/segments/targets, and — unlike `plan.create` — does not accept game/car/track
+ * either: those are create-only meaning (see its doc comment), so this omits `mode`, `game`, `car`,
+ * and `track` from the create shape.
  */
 export type UpdatePlanInput = Partial<
-  Pick<CreatePlanInput, 'name' | 'qualifyingIncluded' | 'raceLengthFormat' | 'raceLengthValue' | 'fuelReserveLaps' | 'avgLapTimeSeconds' | 'fuelPerLapLiters' | 'tankLimitLiters' | 'virtualEnergyPercent' | 'notes'>
+  Pick<CreatePlanInput, 'name' | 'kind' | 'qualifyingIncluded' | 'raceLengthFormat' | 'raceLengthValue' | 'fuelReserveLaps' | 'avgLapTimeSeconds' | 'fuelPerLapLiters' | 'tankLimitLiters' | 'virtualEnergyPercent' | 'notes'>
 >
 
 export const buildPlanUpdate = (planId: string, patch: UpdatePlanInput): SprintCommand => ({ type: 'plan.update', planId, ...patch })
 
 export const buildPlanDelete = (planId: string): SprintCommand => ({ type: 'plan.delete', planId })
-
-export const buildPlanArm = (planId: string): SprintCommand => ({ type: 'plan.arm', planId })
-
-export const buildPlanDisarm = (planId: string): SprintCommand => ({ type: 'plan.disarm', planId })
-
-export const buildPlanStart = (planId: string, kind: SegmentKind): SprintCommand => ({ type: 'plan.start', planId, kind })
-
-export const buildPlanStop = (planId: string): SprintCommand => ({ type: 'plan.stop', planId })
-
-export const buildPlanReleaseActive = (): SprintCommand => ({ type: 'plan.releaseActive' })
 
 export const buildPlanSetTarget = (planId: string, kind: SegmentKind, option: PlanTargetOption): SprintCommand => ({
   type: 'plan.setTarget',
@@ -833,29 +761,60 @@ export const buildPlanSetTarget = (planId: string, kind: SegmentKind, option: Pl
 
 export const buildPlanClearTarget = (planId: string, kind: SegmentKind): SprintCommand => ({ type: 'plan.clearTarget', planId, kind })
 
-// ── The weekend (the plan page's timeline and session cards) ────────────────
+/**
+ * Where the game is while it sends telemetry: its game, car and track as plans name them (the host's
+ * remembered `settings.lastSeenContext`, which takes the car's name as plans and laps file it).
+ */
+export type GamePlace = { game: string; car: string; track: string }
 
-/** A stop on the plan's timeline: practice, the sessions the plan runs, then the finish. */
-export type WeekendStop = 'Practice' | SegmentKind | 'Finish'
-
-/** Where a session stands in the plan: driven, being driven, the one coming, after that, or not in it. */
-export type SessionState = 'done' | 'live' | 'next' | 'later' | 'skipped'
-
-/** The plan's stops in order, and the one it is at: the session being tracked, else the next one; a finished plan is at the finish. */
-export function weekendTimeline(plan: SessionPlan): { stops: WeekendStop[]; at: number } {
-  const stops: WeekendStop[] = plan.qualifyingIncluded ? ['Practice', 'Qualifying', 'Race', 'Finish'] : ['Practice', 'Race', 'Finish']
-  if (plan.status === 'Completed') return { stops, at: stops.length - 1 }
-  const at: WeekendStop = openSegment(plan)?.kind ?? nextSegment(plan)
-  return { stops, at: stops.indexOf(at) }
+/** The game's place from `settings.lastSeenContext`; null while the game is not live or names no car and track. */
+export function readGamePlace(settings: Record<string, unknown>, gameLive: boolean): GamePlace | null {
+  const seen = isRecord(settings.lastSeenContext) ? settings.lastSeenContext : {}
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+  const place = { game: text(seen.game), car: text(seen.car), track: text(seen.track) }
+  return gameLive && place.car !== '' && place.track !== '' ? place : null
 }
 
-export function sessionState(plan: SessionPlan, kind: SegmentKind): SessionState {
-  if (kind === 'Qualifying' && !plan.qualifyingIncluded) return 'skipped'
-  const open = openSegment(plan)
-  if (open?.kind === kind) return 'live'
-  if (plan.segments.some((segment) => segment.kind === kind)) return 'done'
-  if (plan.status === 'Completed' || plan.status === 'Abandoned') return 'skipped'
-  return open === null && nextSegment(plan) === kind ? 'next' : 'later'
+/** Whether a plan is for the place: its car and track, and its game when both name one (the host's `PlanPlace.Holds`). */
+const planIsAt = (plan: SessionPlan, place: GamePlace): boolean =>
+  plan.car === place.car && plan.track === place.track && (plan.game === '' || place.game === '' || plan.game === place.game)
+
+const isActive = (plan: SessionPlan): boolean => plan.status === 'Armed' || plan.status === 'Tracking'
+
+/**
+ * The one thing the driver can do to a plan the game is or could be following, shown only while it
+ * applies: Not this one on an armed plan (`plan.disarm`: back to draft, and the host picks no plan up
+ * at its car and track again until the game has been elsewhere), Finish on a tracking one
+ * (`plan.stop`), and Follow this plan on a draft at the game's car and track while no plan is active
+ * (`plan.arm`: undoes Not this one, and picks the plan when the host did not, as after a plan ended
+ * there). Null for a plan in any other state. `plans` are all of them; `place` is `readGamePlace`.
+ */
+export type PlanControl = { kind: 'decline' | 'finish' | 'follow'; label: string; title: string; command: SprintCommand }
+
+export function planControl(plan: SessionPlan, plans: readonly SessionPlan[], place: GamePlace | null): PlanControl | null {
+  switch (plan.status) {
+    case 'Armed':
+      return { kind: 'decline', label: 'Not this one', title: 'Puts the plan back; no plan here is picked up again until you have driven somewhere else', command: { type: 'plan.disarm', planId: plan.id } }
+    case 'Tracking':
+      return { kind: 'finish', label: 'Finish', title: 'Ends the plan now, without waiting for the game to leave the race', command: { type: 'plan.stop', planId: plan.id } }
+    case 'Draft':
+      return place !== null && planIsAt(plan, place) && !plans.some(isActive)
+        ? { kind: 'follow', label: 'Follow this plan', title: 'The plan follows the game from now on, here at its car and track', command: { type: 'plan.arm', planId: plan.id } }
+        : null
+    default:
+      return null
+  }
+}
+
+/**
+ * The control the menus offer: the active plan's (armed or tracking), else Follow this plan for the
+ * newest draft at the game's car and track (the one the host would pick up); null when there is none.
+ */
+export function activePlanControl(plans: readonly SessionPlan[], place: GamePlace | null): PlanControl | null {
+  const active = plans.find(isActive)
+  if (active) return planControl(active, plans, place)
+  const newestFirst = [...plans].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return newestFirst.map((plan) => planControl(plan, plans, place)).find((control): control is PlanControl => control !== null) ?? null
 }
 
 /** "6 h", "45 min", "30 laps": a race length as a driver says it. */
@@ -883,90 +842,10 @@ export function practiceSummary(groups: readonly PlanTargetScopeGroup[]): Practi
   return { laps: practice.sampleSize || times.length, best: pick('Fastest') ?? Math.min(...times), pace: pick('CleanPace') ?? times[0], times }
 }
 
-/** What the plan does next, as a list row says it. */
-export function nextStepLabel(plan: SessionPlan): string {
-  switch (plan.status) {
-    case 'Draft':
-      return 'Arm'
-    case 'Armed':
-      return nextSegment(plan)
-    case 'Tracking':
-      return `${openSegment(plan)?.kind ?? 'Session'} · live`
-    default:
-      return '—'
-  }
-}
-
 /** The target the plan chases next (the race's, once the plan is over). */
 export function headlineTarget(plan: SessionPlan): PlanTarget | null {
   const kind: SegmentKind = plan.status === 'Completed' || plan.status === 'Abandoned' ? 'Race' : (openSegment(plan)?.kind ?? nextSegment(plan))
   return targetsFor(plan, kind)?.lapTime ?? null
-}
-
-// ── The list's tools: search, filter chips, sort ───────────────────────────
-
-export type PlanSort = 'newest' | 'name'
-
-/** What the list is narrowed to. An empty list of choices means "any". Status holds status names. */
-export type PlanFilters = { search: string; car: string[]; track: string[]; status: string[] }
-
-export const NO_PLAN_FILTERS: PlanFilters = { search: '', car: [], track: [], status: [] }
-
-export type PlanFilterKey = Exclude<keyof PlanFilters, 'search'>
-
-/** The filter chips, in the order they are shown. */
-export const PLAN_FILTERS: ReadonlyArray<{ key: PlanFilterKey; label: string }> = [
-  { key: 'car', label: 'Car' },
-  { key: 'track', label: 'Track' },
-  { key: 'status', label: 'Status' },
-]
-
-/** A plan's value for a chip; '' for a plan with no car or track, which no chip offers. */
-const planValue = (plan: SessionPlan, key: PlanFilterKey): string => (key === 'status' ? plan.status : plan[key])
-
-/** Plans matching every chip, and every word of the search in their name, car or track. Keeps `plans`' order. */
-export function filterPlans(plans: readonly SessionPlan[], filters: PlanFilters): SessionPlan[] {
-  const words = filters.search.toLowerCase().split(/\s+/).filter(Boolean)
-  return plans.filter((plan) => {
-    for (const { key } of PLAN_FILTERS) {
-      if (filters[key].length > 0 && !filters[key].includes(planValue(plan, key))) return false
-    }
-    const haystack = `${plan.name} ${plan.car} ${plan.track}`.toLowerCase()
-    return words.every((word) => haystack.includes(word))
-  })
-}
-
-/**
- * The choices a chip offers, with how many plans each has, among the plans the OTHER chips leave
- * (Setups' rule: pick a car and Track offers only that car's tracks). A value already chosen stays,
- * at 0 if the other chips rule it out, so it can still be unticked. Statuses in their lifecycle
- * order, cars and tracks by name.
- */
-export function planFilterChoices(plans: readonly SessionPlan[], key: PlanFilterKey, filters: PlanFilters): Array<{ value: string; count: number }> {
-  const counts = new Map<string, number>(filters[key].map((value) => [value, 0]))
-  for (const plan of filterPlans(plans, { ...filters, search: '', [key]: [] })) {
-    const value = planValue(plan, key)
-    if (value) counts.set(value, (counts.get(value) ?? 0) + 1)
-  }
-  const statusOrder: readonly string[] = PLAN_STATUSES
-  return [...counts]
-    .map(([value, count]) => ({ value, count }))
-    .sort((a, b) => (key === 'status' ? statusOrder.indexOf(a.value) - statusOrder.indexOf(b.value) : a.value.localeCompare(b.value)))
-}
-
-export const togglePlanFilter = (filters: PlanFilters, key: PlanFilterKey, value: string): PlanFilters => {
-  const chosen = filters[key]
-  return { ...filters, [key]: chosen.includes(value) ? chosen.filter((item) => item !== value) : [...chosen, value] }
-}
-
-export const hasPlanFilters = (filters: PlanFilters): boolean => filters.search.trim() !== '' || PLAN_FILTERS.some(({ key }) => filters[key].length > 0)
-
-/** Newest made first (as `parsePlans` orders them), or by name, numbers in order ("Stint 2" before "Stint 10"). */
-export function sortPlans(plans: readonly SessionPlan[], sort: PlanSort): SessionPlan[] {
-  const sorted = [...plans]
-  return sort === 'name'
-    ? sorted.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-    : sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 /** The one option a stored target points at, so the picker can mark it. */
@@ -996,3 +875,237 @@ export function targetSummary(target: PlanTarget): string {
   if (target.statistic === 'Custom' || target.statistic === null) return target.lapNumber !== null ? `Lap ${target.lapNumber} · ${scope}` : `A ${scope} lap`
   return `${STATISTIC_LABELS[target.statistic]} · ${scope}`
 }
+
+// ── Plans: the list and the plan page (docs/design/DESIGN.md: Plans) ──────────
+
+/** A plan is done once it finished or was stopped; until then it is coming up. */
+export const isDone = (plan: SessionPlan): boolean => plan.status === 'Completed' || plan.status === 'Abandoned'
+
+/** A plan's race kind as its pill and the Race property say it; a quick plan made before kinds is "Quick". */
+export const KIND_LABELS: Readonly<Record<PlanKind, string>> = { Daily: 'Daily', Weekly: 'Weekly', Special: 'Special event', Custom: 'Custom' }
+
+export const raceKindLabel = (plan: SessionPlan): string | null => (plan.kind !== null ? KIND_LABELS[plan.kind] : plan.mode === 'Quick' ? 'Quick' : null)
+
+/** What the plan is for, over its name in the property panel: "Daily race · 30 min". */
+export function planOrigin(plan: SessionPlan): string {
+  const kind = plan.kind === null ? 'Race' : plan.kind === 'Special' ? 'Special event' : plan.kind === 'Custom' ? 'Race' : `${plan.kind} race`
+  return plan.raceLengthFormat === 'Unknown' ? kind : `${kind} · ${raceLengthShort(plan)}`
+}
+
+/** A session of the plan's weekend, practice included. */
+export type PlanSession = 'Practice' | SegmentKind
+
+/**
+ * Where a plan is: in a session of the game (`live`, the game at its car and track: practice while
+ * the plan waits for qualifying, then the session it records), before any (`ahead`), or over:
+ * finished with its laps, or stopped.
+ */
+export type PlanWhere = { kind: 'live'; session: PlanSession } | { kind: 'ahead' } | { kind: 'finished'; laps: number } | { kind: 'stopped' }
+
+/**
+ * Where the plan stands, as the host follows the game: an armed plan is the one the game is at
+ * (its car and track), so it is in practice while the game reports anything; a tracking plan is in
+ * the session it records. `gameLive`: the game sends telemetry now.
+ */
+export function planWhere(plan: SessionPlan, gameLive: boolean): PlanWhere {
+  if (plan.status === 'Completed') return { kind: 'finished', laps: planLapStats(plan).laps }
+  if (plan.status === 'Abandoned') return { kind: 'stopped' }
+  const open = openSegment(plan)
+  if (plan.status === 'Tracking' && open) return { kind: 'live', session: open.kind }
+  if (plan.status === 'Armed' && gameLive) return { kind: 'live', session: 'Practice' }
+  return { kind: 'ahead' }
+}
+
+/** The list's Where, in words: "Practice", "No laps yet", "Finished · 14 laps". */
+export function whereLabel(where: PlanWhere): string {
+  switch (where.kind) {
+    case 'live':
+      return where.session
+    case 'ahead':
+      return 'Not driven yet'
+    case 'finished':
+      return where.laps > 0 ? `Finished · ${where.laps} ${where.laps === 1 ? 'lap' : 'laps'}` : 'Finished'
+    case 'stopped':
+      return 'Stopped'
+  }
+}
+
+const sameDay = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
+/** When a plan was last at: the day it finished, or the day it was made. "Today", "Yesterday", else "Dec 15". */
+export function planWhen(plan: SessionPlan, now: Date): string {
+  const iso = plan.endedAt ?? plan.createdAt
+  const date = new Date(iso)
+  if (iso === '' || Number.isNaN(date.getTime())) return ''
+  if (sameDay(date, now)) return 'Today'
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (sameDay(date, yesterday)) return 'Yesterday'
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+/** The day a plan's order goes by: when it finished, else when it was made. */
+const planDay = (plan: SessionPlan): string => plan.endedAt ?? plan.createdAt
+
+/** What the plans can be filtered by. `marks` names each plan's car and class as the list shows them. */
+export const planFilterProperties = (marks: Readonly<Record<string, CarMarks>>): FilterProperty<SessionPlan>[] => [
+  { id: 'kind', label: 'Race', valuesOf: (plan) => [raceKindLabel(plan) ?? 'Race'] },
+  { id: 'class', label: 'Class', valuesOf: (plan) => [marks[plan.id]?.classTag ?? ''].filter(Boolean) },
+  { id: 'car', label: 'Car', valuesOf: (plan) => [marks[plan.id]?.car ?? plan.car].filter(Boolean) },
+  { id: 'track', label: 'Track', valuesOf: (plan) => [plan.track].filter(Boolean) },
+]
+
+export type PlanGrouping = 'state' | 'kind' | 'track' | 'none'
+export type PlanOrdering = 'when' | 'name' | 'track'
+export type PlanColumn = 'kind' | 'track' | 'where' | 'race' | 'target' | 'when'
+
+/** How the plan list is shown (Display): grouped, in an order, with these columns. It lasts while Sprint runs. */
+export type PlansDisplay = { group: PlanGrouping; order: PlanOrdering; shown: readonly PlanColumn[] }
+
+export const PLAN_COLUMNS: ReadonlyArray<{ id: PlanColumn; label: string }> = [
+  { id: 'kind', label: 'Race kind' },
+  { id: 'track', label: 'Track' },
+  { id: 'where', label: 'Where' },
+  { id: 'race', label: 'Race' },
+  { id: 'target', label: 'Target' },
+  { id: 'when', label: 'When' },
+]
+
+export const PLAN_GROUPINGS: ReadonlyArray<{ id: PlanGrouping; label: string }> = [
+  { id: 'state', label: 'Coming up, done' },
+  { id: 'kind', label: 'Race kind' },
+  { id: 'track', label: 'Track' },
+  { id: 'none', label: 'No grouping' },
+]
+
+export const PLAN_ORDERINGS: ReadonlyArray<{ id: PlanOrdering; label: string }> = [
+  { id: 'when', label: 'Newest first' },
+  { id: 'name', label: 'Name' },
+  { id: 'track', label: 'Track' },
+]
+
+export const SPRINT_PLANS_DISPLAY: PlansDisplay = { group: 'state', order: 'when', shown: PLAN_COLUMNS.map((column) => column.id) }
+
+/** A run of plans under one group head; `title` is empty when the list is not grouped. */
+export type PlanGroup = { title: string; plans: SessionPlan[] }
+
+const KIND_ORDER: readonly string[] = ['Daily', 'Weekly', 'Special event', 'Custom', 'Quick', 'Race']
+
+/**
+ * The plans as Display arranges them: grouped (Coming up then Done, by race kind, by track, or not
+ * at all), each group in the order picked. Empty groups are left out.
+ */
+export function arrangePlans(plans: readonly SessionPlan[], display: Pick<PlansDisplay, 'group' | 'order'>): PlanGroup[] {
+  const compare = (a: SessionPlan, b: SessionPlan): number =>
+    display.order === 'name'
+      ? a.name.localeCompare(b.name, undefined, { numeric: true })
+      : display.order === 'track'
+        ? a.track.localeCompare(b.track) || planDay(b).localeCompare(planDay(a))
+        : planDay(b).localeCompare(planDay(a))
+  const sorted = [...plans].sort(compare)
+  const by = (titleOf: (plan: SessionPlan) => string, titles: readonly string[]): PlanGroup[] => {
+    const groups: PlanGroup[] = []
+    for (const plan of sorted) {
+      const title = titleOf(plan)
+      const group = groups.find((candidate) => candidate.title === title)
+      if (group) group.plans.push(plan)
+      else groups.push({ title, plans: [plan] })
+    }
+    const rank = (title: string) => (titles.includes(title) ? titles.indexOf(title) : titles.length)
+    return groups.sort((a, b) => rank(a.title) - rank(b.title) || a.title.localeCompare(b.title))
+  }
+  switch (display.group) {
+    case 'state':
+      return by((plan) => (isDone(plan) ? 'Done' : 'Coming up'), ['Coming up', 'Done'])
+    case 'kind':
+      return by((plan) => raceKindLabel(plan) ?? 'Race', KIND_ORDER)
+    case 'track':
+      return by((plan) => plan.track || 'No track', [])
+    case 'none':
+      return sorted.length > 0 ? [{ title: '', plans: sorted }] : []
+  }
+}
+
+/**
+ * Where a session of the plan page stands: being driven now, the next one, after it, driven, or
+ * passed without a lap (`skipped`: the plan moved on, or finished, before it was driven).
+ */
+export type StepState = 'now' | 'next' | 'then' | 'done' | 'skipped'
+
+/**
+ * The laps a plan drove in each session of its weekend, its own only: the laps of the sessions the
+ * host stamped with the plan's id (SessionsDomain `planLaps`, the weekend Sessions shows).
+ */
+export type PlanLaps = Record<PlanSession, number>
+
+/**
+ * The plan page's steps, Practice, Qualifying when the plan has one, then the Race, each with where
+ * it stands. The game in the plan's session makes that step `now` and the ones before it passed;
+ * with the game elsewhere the first session not reached yet is `next`. A finished plan has passed
+ * every step. A passed step is `done` when the plan drove a lap in it — in its weekend's sessions
+ * (`laps`) or, for qualifying and the race, in its own segments (sessions recorded before laps
+ * carried a plan id belong to no weekend) — else `skipped`: a session never driven never reads as done.
+ */
+export function planSteps(plan: SessionPlan, gameLive: boolean, laps: Readonly<PlanLaps>): Array<{ session: PlanSession; state: StepState }> {
+  const sessions: PlanSession[] = plan.qualifyingIncluded ? ['Practice', 'Qualifying', 'Race'] : ['Practice', 'Race']
+  const segmentLaps = (session: PlanSession) => plan.segments.filter((segment) => segment.kind === session).reduce((total, segment) => total + segment.laps.length, 0)
+  const passed = (session: PlanSession): StepState => (laps[session] > 0 || segmentLaps(session) > 0 ? 'done' : 'skipped')
+  if (isDone(plan)) return sessions.map((session) => ({ session, state: passed(session) }))
+  const where = planWhere(plan, gameLive)
+  const reached = (session: PlanSession) => session !== 'Practice' && plan.segments.some((segment) => segment.kind === session)
+  // The session the game is in, else the one after the last reached (practice until qualifying has run).
+  const lastReached = sessions.reduce((last, session, index) => (reached(session) ? index : last), -1)
+  const at = where.kind === 'live' ? sessions.indexOf(where.session) : Math.min(lastReached + 1, sessions.length - 1)
+  return sessions.map((session, index) => ({
+    session,
+    state: index < at ? passed(session) : index === at ? (where.kind === 'live' ? 'now' : 'next') : index === at + 1 && where.kind === 'live' ? 'next' : 'then',
+  }))
+}
+
+/**
+ * The virtual energy facts of a plan whose car has it (the host's `energyPerLap`, a lap's share of
+ * a full charge from the driver's laps): a lap's share in percent, the laps a full charge lasts, and
+ * what the race takes with its spare laps against what the race allows a stint. Null for a car
+ * without virtual energy. The race's share is null until the race's laps are known.
+ */
+export type EnergyFacts = { perLap: number; lapsOnFull: number; race: number | null; allowed: number; spareLaps: number }
+
+export function energyFacts(plan: SessionPlan, fuel: RaceFuelEstimate | null): EnergyFacts | null {
+  const share = fuel?.energyPerLap?.value ?? null
+  if (fuel === null || share === null || share <= 0) return null
+  const perLap = share * 100
+  return {
+    perLap,
+    lapsOnFull: 1 / share,
+    race: fuel.laps !== null ? (fuel.laps + fuel.reserveLaps) * perLap : null,
+    allowed: plan.virtualEnergyPercent ?? 100,
+    spareLaps: fuel.reserveLaps,
+  }
+}
+
+/** The race's stops as its tile says them: "None" on one stint, else the count, with the stints under it. */
+export function stopsFacts(fuel: RaceFuelEstimate | null): { value: string; sub: string } | null {
+  const stints = fuel?.stints ?? null
+  if (stints === null) return null
+  const count = stints.liters.length
+  if (count <= 1) return { value: 'None', sub: 'one stint' }
+  return { value: String(count - 1), sub: `${count} stints · ${stints.lapsPerStint} laps each` }
+}
+
+/** "6.4 %", "96 %": a share of virtual energy as the tiles print it, one decimal under 10. */
+export const percentLabel = (value: number): string => `${value < 10 ? value.toFixed(1) : Math.round(value)} %`
+
+/** The lengths the Length picker offers: the kind's usual ones (every kind's for a custom race), and the plan's own. */
+export function lengthChoices(plan: SessionPlan): number[] {
+  const usual = plan.kind === null || plan.kind === 'Custom' ? [...new Set(Object.values(KIND_LENGTHS).flat())] : [...KIND_LENGTHS[plan.kind]]
+  const own = plan.raceLengthFormat === 'TimeBased' && plan.raceLengthValue > 0 ? [plan.raceLengthValue] : []
+  return [...new Set([...usual, ...own])].sort((a, b) => a - b)
+}
+
+/** The tank limits the Tank picker offers, in litres (null: the car's full tank), and the plan's own. */
+export function tankChoices(plan: SessionPlan): Array<number | null> {
+  const own = plan.tankLimitLiters !== null ? [plan.tankLimitLiters] : []
+  return [null, ...[...new Set([...TANK_LIMITS, ...own])].sort((a, b) => b - a)]
+}
+
+const TANK_LIMITS: readonly number[] = [100, 90, 80, 75, 70, 60, 50]

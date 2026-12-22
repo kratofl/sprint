@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  NO_PLAN_FILTERS,
+  arrangePlans,
+  energyFacts,
+  planFilterProperties,
+  planSteps,
+  planWhere,
+  stopsFacts,
+  whereLabel,
   buildPlanSetTarget,
-  choicesForGame,
-  derivedPlanName,
-  filterPlans,
-  hasPlanFilters,
-  planFilterChoices,
-  sortPlans,
-  togglePlanFilter,
-  detectedRaceFormat,
   figureSource,
-  groupPlans,
-  nextSegment,
   parsePlan,
   planLapStats,
   positiveOrNull,
@@ -25,7 +21,6 @@ import {
   minutesLabel,
   newPlanAnswers,
   newPlanInput,
-  raceRulesLabel,
   stintNote,
   withDetectedLength,
   withKind,
@@ -38,15 +33,13 @@ import {
   prefillFigure,
   prefillFigures,
   figurePlaceholder,
-  storedFigure,
   typedFigure,
+  readGamePlace,
   readPlannerSettings,
-  recentLapTimes,
   reserveNote,
-  sessionState,
-  startingRaceSkipsQualifying,
   stintsLabel,
-  weekendTimeline,
+  planControl,
+  activePlanControl,
 } from './SessionPlannerDomain'
 import type { PlanFigures } from './SessionPlannerDomain'
 import type { PlanPickerCar, PlanPickerTrack, PlanTargetOption } from '../bridge'
@@ -61,6 +54,30 @@ function plan(overrides: Record<string, unknown> = {}): SessionPlan {
 const lap = (lapNumber: number, lapTimeSeconds: number, isValid = true) => ({ lapNumber, lapTimeSeconds, isValid })
 const segment = (kind: 'Qualifying' | 'Race', laps: ReturnType<typeof lap>[] = []) => ({ id: `${kind}-seg`, kind, actualStart: '2026-10-01T18:00:00Z', laps })
 
+test('an armed plan offers Not this one, a tracking one Finish, any other nothing', () => {
+  const control = (subject: SessionPlan) => planControl(subject, [subject], null)
+  assert.deepEqual(control(plan({ status: 'Armed' }))?.command, { type: 'plan.disarm', planId: 'plan-1' })
+  assert.deepEqual(control(plan({ status: 'Tracking' }))?.command, { type: 'plan.stop', planId: 'plan-1' })
+  assert.equal(control(plan({ status: 'Draft' })), null)
+  assert.equal(control(plan({ status: 'Completed' })), null)
+  // The menus act on whichever plan the game is following.
+  assert.equal(activePlanControl([plan({ status: 'Draft' }), plan({ id: 'live', status: 'Tracking' })], null)?.label, 'Finish')
+  assert.equal(activePlanControl([plan({ status: 'Completed' })], null), null)
+})
+
+test('a draft at the game’s car and track offers Follow this plan while no plan is active', () => {
+  const place = readGamePlace({ lastSeenContext: { game: 'LMU', car: 'Hypercar Porsche', track: 'Spa' } }, true)
+  const spa = plan({ status: 'Draft', game: 'LMU', car: 'Hypercar Porsche', track: 'Spa', createdAt: '2026-12-01T10:00:00Z' })
+  assert.deepEqual(planControl(spa, [spa], place), { kind: 'follow', label: 'Follow this plan', title: 'The plan follows the game from now on, here at its car and track', command: { type: 'plan.arm', planId: 'plan-1' } })
+  // Not while the game is elsewhere, not live, or another plan is active.
+  assert.equal(planControl(spa, [spa], readGamePlace({ lastSeenContext: { game: 'LMU', car: 'Hypercar Porsche', track: 'Monza' } }, true)), null)
+  assert.equal(planControl(spa, [spa], readGamePlace({ lastSeenContext: { game: 'LMU', car: 'Hypercar Porsche', track: 'Spa' } }, false)), null)
+  assert.equal(planControl(spa, [spa, plan({ id: 'live', status: 'Armed' })], place), null)
+  // The menus follow the newest draft there, the one the host would pick up.
+  const newer = plan({ id: 'newer', status: 'Draft', car: 'Hypercar Porsche', track: 'Spa', createdAt: '2026-12-02T10:00:00Z' })
+  assert.deepEqual(activePlanControl([spa, newer], place)?.command, { type: 'plan.arm', planId: 'newer' })
+})
+
 test('a typed figure of 0 or nothing is no figure, and any decimals stand', () => {
   // Plans stored 0 for "not typed"; the host refuses 0, so the dialog never sends it.
   assert.equal(positiveOrNull(''), null)
@@ -69,118 +86,10 @@ test('a typed figure of 0 or nothing is no figure, and any decimals stand', () =
   assert.equal(positiveOrNull('3.52'), 3.52)
 })
 
-test('the next step is qualifying until one has run, when the plan includes it', () => {
-  const fresh = plan({ qualifyingIncluded: true })
-  assert.equal(nextSegment(fresh), 'Qualifying')
-  assert.equal(startingRaceSkipsQualifying(fresh), true)
-
-  const qualified = plan({ qualifyingIncluded: true, segments: [segment('Qualifying')] })
-  assert.equal(nextSegment(qualified), 'Race')
-  assert.equal(startingRaceSkipsQualifying(qualified), false)
-})
-
-test('a plan without qualifying goes straight to the race, with no skip to confirm', () => {
-  const raceOnly = plan({ qualifyingIncluded: false })
-  assert.equal(nextSegment(raceOnly), 'Race')
-  assert.equal(startingRaceSkipsQualifying(raceOnly), false)
-})
-
-test('plans split into open and finished, keeping their order', () => {
-  const plans = [
-    plan({ id: 'a', status: 'Completed' }),
-    plan({ id: 'b', status: 'Armed' }),
-    plan({ id: 'c', status: 'Abandoned' }),
-    plan({ id: 'd', status: 'Draft' }),
-  ]
-  const { open, finished } = groupPlans(plans)
-  assert.deepEqual(open.map((item) => item.id), ['b', 'd'])
-  assert.deepEqual(finished.map((item) => item.id), ['a', 'c'])
-})
-
-test('the list narrows by search and chips, and each chip counts what the other chips leave', () => {
-  const plans = [
-    plan({ id: 'spa', name: 'Spa 6h · Stint 2', car: 'Porsche 963', track: 'Spa', status: 'Armed', createdAt: '2026-10-03' }),
-    plan({ id: 'monza', name: 'Monza sprint', car: 'Ferrari 499P', track: 'Monza', status: 'Draft', createdAt: '2026-09-25' }),
-    plan({ id: 'lemans', name: 'Le Mans night test', car: 'Porsche 963', track: 'Le Mans', status: 'Completed', createdAt: '2026-09-20' }),
-    plan({ id: 'blank', name: 'Untitled', status: 'Draft', createdAt: '2026-09-01' }),
-  ]
-  const ids = (list: readonly SessionPlan[]) => list.map((item) => item.id)
-
-  // Every word must match the name, car or track.
-  assert.deepEqual(ids(filterPlans(plans, { ...NO_PLAN_FILTERS, search: 'porsche spa' })), ['spa'])
-  assert.deepEqual(ids(filterPlans(plans, { ...NO_PLAN_FILTERS, car: ['Porsche 963'] })), ['spa', 'lemans'])
-
-  const porsche = togglePlanFilter(NO_PLAN_FILTERS, 'car', 'Porsche 963')
-  assert.equal(hasPlanFilters(porsche), true)
-  assert.deepEqual(planFilterChoices(plans, 'track', porsche), [
-    { value: 'Le Mans', count: 1 },
-    { value: 'Spa', count: 1 },
-  ])
-  // A plan without a car is offered under no car; statuses come in lifecycle order.
-  assert.deepEqual(planFilterChoices(plans, 'car', NO_PLAN_FILTERS), [
-    { value: 'Ferrari 499P', count: 1 },
-    { value: 'Porsche 963', count: 2 },
-  ])
-  assert.deepEqual(planFilterChoices(plans, 'status', NO_PLAN_FILTERS).map((choice) => choice.value), ['Draft', 'Armed', 'Completed'])
-
-  // A chosen value the other chips rule out stays at 0 so it can be unticked; ticking it again clears it.
-  const ferrariAtSpa = togglePlanFilter(togglePlanFilter(NO_PLAN_FILTERS, 'car', 'Ferrari 499P'), 'track', 'Spa')
-  assert.deepEqual(planFilterChoices(plans, 'track', ferrariAtSpa), [
-    { value: 'Monza', count: 1 },
-    { value: 'Spa', count: 0 },
-  ])
-  assert.equal(hasPlanFilters(togglePlanFilter(porsche, 'car', 'Porsche 963')), false)
-})
-
-test('plans sort newest first or by name, numbers in order', () => {
-  const plans = [
-    plan({ id: 'a', name: 'Stint 10', createdAt: '2026-10-01' }),
-    plan({ id: 'b', name: 'Stint 2', createdAt: '2026-10-03' }),
-    plan({ id: 'c', name: 'Qualifying', createdAt: '2026-10-02' }),
-  ]
-  assert.deepEqual(sortPlans(plans, 'newest').map((item) => item.id), ['b', 'c', 'a'])
-  assert.deepEqual(sortPlans(plans, 'name').map((item) => item.id), ['c', 'b', 'a'])
-})
-
-test('the thumbnail strip holds the last valid laps, oldest first', () => {
-  const recorded = plan({
-    segments: [segment('Qualifying', [lap(1, 125), lap(2, 300, false), lap(3, 124)]), segment('Race', [lap(1, 126), lap(2, 127)])],
-  })
-  assert.deepEqual(recentLapTimes(recorded), [125, 124, 126, 127])
-  assert.deepEqual(recentLapTimes(recorded, 2), [126, 127])
-})
-
 test('lap stats count every lap but take the best from valid laps only', () => {
   const recorded = plan({ segments: [segment('Race', [lap(1, 110, false), lap(2, 125), lap(3, 124.5)])] })
   assert.deepEqual(planLapStats(recorded), { laps: 3, bestLapSeconds: 124.5 })
   assert.deepEqual(planLapStats(plan()), { laps: 0, bestLapSeconds: null })
-})
-
-test('a recorded game offers only its own tracks and cars; anything else offers everything', () => {
-  const choices = {
-    prefill: { game: '', car: '', track: '' },
-    games: ['iRacing', 'Le Mans Ultimate'],
-    tracks: ['Monza', 'Road Atlanta'],
-    cars: ['Mazda MX-5', 'Porsche 963'],
-    byGame: [
-      { game: 'Le Mans Ultimate', tracks: ['Monza'], cars: ['Porsche 963'] },
-      { game: 'iRacing', tracks: ['Road Atlanta'], cars: ['Mazda MX-5'] },
-    ],
-  }
-  assert.deepEqual(choicesForGame(choices, ' le mans ultimate '), { tracks: ['Monza'], cars: ['Porsche 963'] })
-  assert.deepEqual(choicesForGame(choices, 'Automobilista 2'), { tracks: choices.tracks, cars: choices.cars })
-  assert.deepEqual(choicesForGame(choices, ''), { tracks: choices.tracks, cars: choices.cars })
-})
-
-test('the timeline sits on the next session, on the live one while tracking, and at the finish when done', () => {
-  assert.deepEqual(weekendTimeline(plan({ qualifyingIncluded: true, status: 'Armed' })), { stops: ['Practice', 'Qualifying', 'Race', 'Finish'], at: 1 })
-  const live = plan({ status: 'Tracking', segments: [{ ...segment('Qualifying'), actualEnd: '2026-10-01T18:20:00Z' }, segment('Race')] })
-  assert.equal(weekendTimeline(live).at, 2)
-  assert.equal(sessionState(live, 'Qualifying'), 'done')
-  assert.equal(sessionState(live, 'Race'), 'live')
-  assert.deepEqual(weekendTimeline(plan({ qualifyingIncluded: false, status: 'Completed' })), { stops: ['Practice', 'Race', 'Finish'], at: 2 })
-  assert.equal(sessionState(plan({ qualifyingIncluded: false }), 'Qualifying'), 'skipped')
-  assert.equal(sessionState(plan({ qualifyingIncluded: true }), 'Race'), 'later')
 })
 
 const option = (statistic: PlanTargetOption['statistic'], lapTimeSeconds: number, startedAt: string, lapNumber: number): PlanTargetOption => ({
@@ -215,13 +124,6 @@ test('a specific-lap target names its lap; a statistic does not', () => {
     lapSessionId: 's-x',
     lapNumber: 2,
   })
-})
-
-test('an unnamed plan is called after its track and car, as the host names it', () => {
-  assert.equal(derivedPlanName('Spa-Francorchamps', 'Porsche 963'), 'Spa-Francorchamps – Porsche 963')
-  assert.equal(derivedPlanName(' Spa ', ''), 'Spa')
-  assert.equal(derivedPlanName('', 'Porsche 963'), 'Porsche 963')
-  assert.equal(derivedPlanName('  ', ''), 'New Session Plan')
 })
 
 const spa = { game: 'LeMansUltimate', car: 'Hypercar Porsche', track: 'Circuit de Spa-Francorchamps' }
@@ -303,12 +205,6 @@ test('a race the driver is already in starts the dialog on its length; a lap cou
   assert.equal(withDetectedLength(daily, null), daily)
 })
 
-test('a plan says its race rules on the race card, or nothing when the race sets none', () => {
-  assert.equal(raceRulesLabel({ tankLimitLiters: 70, virtualEnergyPercent: 75 }), '70 L tank · 75 % VE')
-  assert.equal(raceRulesLabel({ tankLimitLiters: null, virtualEnergyPercent: 70 }), '70 % VE')
-  assert.equal(raceRulesLabel({ tankLimitLiters: null, virtualEnergyPercent: null }), null)
-})
-
 test('race lengths and stints read as a driver says them', () => {
   assert.deepEqual([15, 90, 360, 1440].map(minutesLabel), ['15 min', '1 h 30', '6 h', '24 h'])
   assert.equal(stintNote({ lapsPerStint: 25, limitedBy: 'Fuel' }), '25 laps on a full tank')
@@ -344,9 +240,6 @@ test('laps fill a figure until the driver types into it', () => {
   assert.equal(figureNote(typed), null)
   assert.equal(settledFigure(typed), typed)
   // A stored plan's figure is the driver's; a plan without one, or a legacy 0, follows its laps.
-  assert.deepEqual(storedFigure(3.1), { typed: '3.1', history: { kind: 'unknown' } })
-  assert.equal(storedFigure(null), EMPTY_FIGURE)
-  assert.equal(storedFigure(0), EMPTY_FIGURE)
 })
 
 test('clearing a figure returns it to the laps', () => {
@@ -383,6 +276,8 @@ test('the figures follow the dialog\'s car and track, even when the calculator r
     fuelPerLapLiters,
     fuelLaps: fuelPerLapLiters === null ? 0 : 9,
     tankLiters: null,
+    energyPerLap: null,
+    energyLaps: 0,
   })
   const start: PlanFigures = { lapTime: EMPTY_FIGURE, fuelPerLap: typedFigure(EMPTY_FIGURE, '3.2'), historyFor: null }
 
@@ -423,8 +318,89 @@ test('stints read as runs of whole litres', () => {
   assert.deepEqual([0, 1, 2].map(reserveNote), ['no reserve', '+1 lap reserve', '+2 laps reserve'])
 })
 
-test('the race format the game reported comes from the race segment', () => {
-  assert.equal(detectedRaceFormat(plan()), null)
-  assert.equal(detectedRaceFormat(plan({ segments: [{ ...segment('Race'), detectedRaceFormat: 'LapBased' }] })), 'LapBased')
-  assert.equal(detectedRaceFormat(plan({ segments: [{ ...segment('Race'), detectedRaceFormat: 'Unknown' }] })), null)
+test('the list runs Coming up then Done, newest first, or groups by race kind', () => {
+  const plans = [
+    plan({ id: 'old', status: 'Completed', kind: 'Weekly', createdAt: '2026-12-01', endedAt: '2026-12-06' }),
+    plan({ id: 'daily', status: 'Armed', kind: 'Daily', createdAt: '2026-12-15' }),
+    plan({ id: 'team', status: 'Draft', kind: 'Special', createdAt: '2026-12-10' }),
+    plan({ id: 'imola', status: 'Completed', kind: 'Daily', createdAt: '2026-12-08', endedAt: '2026-12-09' }),
+  ]
+  const outline = (groups: ReturnType<typeof arrangePlans>) => groups.map((group) => [group.title, group.plans.map((item) => item.id)])
+  assert.deepEqual(outline(arrangePlans(plans, { group: 'state', order: 'when' })), [
+    ['Coming up', ['daily', 'team']],
+    ['Done', ['imola', 'old']],
+  ])
+  assert.deepEqual(outline(arrangePlans(plans, { group: 'kind', order: 'when' })), [
+    ['Daily', ['daily', 'imola']],
+    ['Weekly', ['old']],
+    ['Special event', ['team']],
+  ])
+  assert.deepEqual(outline(arrangePlans([], { group: 'none', order: 'when' })), [])
+})
+
+test('a plan filters by its race kind, class, car and track', () => {
+  const daily = plan({ id: 'daily', kind: 'Daily', car: 'Porsche 963', track: 'Spa' })
+  const properties = planFilterProperties({ daily: { car: 'Porsche 963', classTag: 'HYP', make: 'Porsche', country: 'BE' } })
+  assert.deepEqual(
+    properties.map((property) => [property.id, property.valuesOf(daily)]),
+    [
+      ['kind', ['Daily']],
+      ['class', ['HYP']],
+      ['car', ['Porsche 963']],
+      ['track', ['Spa']],
+    ],
+  )
+})
+
+test('where a plan is: the game in its session, before any, or its result', () => {
+  assert.deepEqual(planWhere(plan({ status: 'Armed' }), true), { kind: 'live', session: 'Practice' })
+  assert.deepEqual(planWhere(plan({ status: 'Armed' }), false), { kind: 'ahead' })
+  assert.deepEqual(planWhere(plan({ status: 'Tracking', segments: [segment('Race')] }), false), { kind: 'live', session: 'Race' })
+  assert.equal(whereLabel(planWhere(plan({ status: 'Completed', segments: [segment('Race', [lap(1, 90), lap(2, 91)])] }), true)), 'Finished · 2 laps')
+  assert.equal(whereLabel(planWhere(plan({ status: 'Draft' }), true)), 'Not driven yet')
+})
+
+test('the steps fill up to the session the game is in', () => {
+  const states = (steps: ReturnType<typeof planSteps>) => steps.map((step) => `${step.session}:${step.state}`)
+  const none = { Practice: 0, Qualifying: 0, Race: 0 }
+  assert.deepEqual(states(planSteps(plan({ status: 'Armed', qualifyingIncluded: true }), true, none)), ['Practice:now', 'Qualifying:next', 'Race:then'])
+  assert.deepEqual(states(planSteps(plan({ status: 'Draft', qualifyingIncluded: true }), true, none)), ['Practice:next', 'Qualifying:then', 'Race:then'])
+  const racing = plan({ status: 'Tracking', segments: [{ ...segment('Qualifying'), actualEnd: '2026-10-01T18:20:00Z' }, segment('Race')] })
+  assert.deepEqual(states(planSteps(racing, true, { Practice: 6, Qualifying: 3, Race: 1 })), ['Practice:done', 'Qualifying:done', 'Race:now'])
+  assert.deepEqual(states(planSteps(plan({ status: 'Completed', qualifyingIncluded: false }), false, { Practice: 4, Qualifying: 0, Race: 12 })), ['Practice:done', 'Race:done'])
+  // With the game away, Next is the session after the last one the plan reached.
+  const qualified = plan({ status: 'Tracking', segments: [{ ...segment('Qualifying'), actualEnd: '2026-10-01T18:20:00Z' }] })
+  assert.deepEqual(states(planSteps(qualified, false, { Practice: 3, Qualifying: 2, Race: 0 })), ['Practice:done', 'Qualifying:done', 'Race:next'])
+})
+
+test('a step the plan passed without a lap reads not driven, never done', () => {
+  const states = (steps: ReturnType<typeof planSteps>) => steps.map((step) => `${step.session}:${step.state}`)
+  // Made during qualifying: no practice was driven under this plan.
+  const fromQualifying = plan({ status: 'Tracking', segments: [segment('Qualifying')] })
+  assert.deepEqual(states(planSteps(fromQualifying, true, { Practice: 0, Qualifying: 2, Race: 0 })), ['Practice:skipped', 'Qualifying:now', 'Race:next'])
+  // Finished before its race was driven.
+  const finishedEarly = plan({ status: 'Completed', segments: [{ ...segment('Qualifying'), actualEnd: '2026-10-01T18:20:00Z' }] })
+  assert.deepEqual(states(planSteps(finishedEarly, false, { Practice: 5, Qualifying: 4, Race: 0 })), ['Practice:done', 'Qualifying:done', 'Race:skipped'])
+  // A race the plan's own segment recorded is driven, even with no session stamped with the plan.
+  const older = plan({ status: 'Completed', qualifyingIncluded: false, segments: [segment('Race', [lap(1, 90)])] })
+  assert.deepEqual(states(planSteps(older, false, { Practice: 0, Qualifying: 0, Race: 0 })), ['Practice:skipped', 'Race:done'])
+})
+
+test('energy shows only for a car that reports it: a lap’s share, laps on a full charge, the race with its spare', () => {
+  const daily = plan({ virtualEnergyPercent: null })
+  const fuel = { laps: 14, lapTime: null, fuelPerLap: null, reserveLaps: 1, totalLiters: null, tankLiters: null, stints: null, energyPerLap: { source: 'History' as const, value: 0.064, laps: 14 } }
+  const facts = energyFacts(daily, fuel)
+  assert.ok(facts)
+  assert.equal(facts.perLap.toFixed(1), '6.4')
+  assert.equal(facts.lapsOnFull.toFixed(1), '15.6')
+  assert.equal(facts.race?.toFixed(0), '96')
+  assert.equal(facts.allowed, 100)
+  assert.equal(energyFacts(daily, { ...fuel, energyPerLap: null }), null)
+})
+
+test('the race’s stops come from its stints', () => {
+  const fuel = (liters: number[]) => ({ laps: 40, lapTime: null, fuelPerLap: null, reserveLaps: 1, totalLiters: 100, tankLiters: 90, stints: { lapsPerStint: 26, liters, limitedBy: 'Fuel' as const }, energyPerLap: null })
+  assert.deepEqual(stopsFacts(fuel([73])), { value: 'None', sub: 'one stint' })
+  assert.deepEqual(stopsFacts(fuel([88, 88, 61])), { value: '2', sub: '3 stints · 26 laps each' })
+  assert.equal(stopsFacts(null), null)
 })

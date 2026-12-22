@@ -8,9 +8,9 @@ Code: `app/Sprint.Desktop.Core/Features/SessionPlanning/` (`LapChannelTrace`, `L
 `LocalLapTraceStore`, `LapTraceRetention`), `Features/Charts/`, `Features/LiveCompare/`,
 `Features/Analysis/`, `Features/Sharing/`.
 
-**State:** traces, retention, the Analysis view, lap files and the HUD exist. The HUD is the On track
-page plus Electron windows (`app/desktop/electron/hud.ts`) over `LiveCompareService`; it has not yet
-been driven against a real game.
+**State:** traces, retention, the Analysis view, lap files and the HUD exist. The HUD has no page of
+its own: Sessions picks its lap, Tools runs it, and Electron windows (`app/desktop/electron/hud.ts`)
+draw it over `LiveCompareService`; it has not yet been driven against a real game.
 
 ## Traces: a second tier, not a wider curve
 
@@ -59,7 +59,8 @@ been driven against a real game.
 - A series reports `null` where it has nothing, including out of range — never a held edge value.
   Continuous telemetry interpolates linearly; per-lap figures are stepped.
 - Empty and insufficient-data panels say so; an axis drawn around nothing reads as zero.
-- Color means whose series it is: current lap = brand, comparison = blue.
+- Color means whose lap it is: the lap shown in the label colour, then the compare set's blue,
+  purple, green and yellow (`LAP_TONES` in `LapCompare.ts`), never a channel's own colour.
 
 ## HUD
 
@@ -84,7 +85,7 @@ been driven against a real game.
 - Electron polls `/api/compare/frame` (~20 Hz) only while the HUD is open and sends each window its own
   panel, and only when it changed — a car standing still costs no repaint.
 - A rolling distance window around the car, 200 m behind / 600 m ahead by default; the driver picks
-  both in On track's HUD settings (`compare.range`, limits in `LiveCompareSettings.IsRange`) and the HUD
+  both in Tools › HUD settings… (`compare.range`, limits in `LiveCompareSettings.IsRange`) and the HUD
   draws the new range from its next frame. It needs no corner detection. Your own line stops at the
   car; the target extends ahead.
 - `LiveCompareController` keeps its own sample buffer rather than reading the recorder's: "comparing"
@@ -95,10 +96,8 @@ been driven against a real game.
 - Live Compare owns its target and is never linked to the armed plan's. Its main use is practice with no
   plan, and plan targets often resolve to `time only`, which cannot feed a curve.
 - Consequence: the HUD and the wheel delta can chase different laps, so the HUD always names its lap.
-- Picked with Chase this lap on a lap's own On track page (the list shows the course being driven, else
-  the newest one with a trace, fastest laps first), or from any lap with channels in Analysis. Only
-  full-trace laps open there and only they can be targets. Every lap a friend shared on the course is
-  listed whatever its rank: it is picked to chase their line.
+- Picked with Session › Drive against this lap (also a lap's ⋯ and the lap page) on any lap with
+  channels in Sessions; only full-trace laps can be targets. HUD settings… names it.
 - One bindable command, `compare.hud.toggle` (capturable, not device-only so the keyboard works).
   Starting arranging and target selection live in the Sprint window, because the HUD is click-through
   while driving. The HUD closes with the main window for the same reason.
@@ -109,18 +108,19 @@ A top-level view over every lap Sprint recorded, imported or was sent. Lap compa
 activity — shared laps and practice belong to no plan, so it does not live inside the planner. It is
 also the home of the shared-lap library.
 
-Three pages: the sessions list grouped by car and track, one session (its lap times by run, its laps),
-and one lap. The host sends every session on each state poll (`analysis.sessions`), so the list never
-needs a refresh; search and filters narrow it in the page. The list shows your sessions or the laps
-others shared with you (Mine | Shared), never one list of both: a friend's lap mixed into yours reads
-as your own pace.
+Three steps: the list of entries by car and track (a plan's weekend or a lone session), the entry's
+page (its pace by run, its laps) and one lap. The host sends every session on each state poll
+(`analysis.sessions`), so the list never needs a refresh; search and filters narrow it in the page.
+The laps others shared with you sit apart at the sidebar's foot, never mixed into your entries: a
+friend's lap among yours reads as your own pace.
 
-A lap opens alone. Comparing is the driver's choice ("Compare with…"), never automatic, and offers only
-laps on the open session's course — any session with that car on that track (`analysis.courseLaps`),
-yours first, then shared ones. Laps from two cars or two tracks are never compared: the lines do not
+A lap opens against your best on the course, and the driver builds a compare set of up to five laps
+(+ Lap, Shift+click on the pace chart) from the open session's course only — any session with that
+car on that track (`analysis.courseLaps`), yours and shared ones. The set is renderer state
+(`LapCompare.ts`); each lap's trace is fetched on its own (`useLapTraces`). Laps from two cars or two tracks are never compared: the lines do not
 share a track position, which is also why cars are matched by their name ("LMP2 ELMS"), not their
 livery (see [session-planner.md](session-planner.md)). The lap page draws the line on a track map
-from `worldX/Z` when the trace has it, and the driver arranges its charts; the arrangement is a
+from `worldX/Z` when the trace has it. Its pages and their charts (`AnalysisWorkbook.ts`) are a
 per-viewer preference in the renderer's local storage, not host state. Corners are the track's real
 turns ("T3"), from the bundled track data (`app/desktop/src/assets/tracks/README.md`),
 because a speed dip misses flat-out turns (Monza's Curva Grande) and so misnumbers every turn after
@@ -142,9 +142,6 @@ simply have none. Notes live in two places on purpose: the driver's own in `lap-
 (`LapNotes`), because the recorder rewrites the session it is filling from its own copy and would drop
 a note written mid-session, and those that came with a shared lap on its record, read-only. The lap
 file's header carries both, so a note goes with the lap; a file from before notes reads with none.
-
-On track keeps its own two-lap compare page (`ComparePage` in `OnTrackPages.tsx`), with its own
-corner finder (`OnTrackLaps.ts`).
 
 The host still serves the older `analysis.filter`, `analysis.selectLap` and `analysis.refresh` commands
 and the primary/comparison laps in state; no page sends or reads them any more.

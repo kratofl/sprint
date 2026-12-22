@@ -9,7 +9,7 @@ import { formatSettingValue, pinWidth, placePins, settingPinText } from './Analy
 import type { CarSettingsChart, LapPin, SettingRun } from './AnalysisLapMarks'
 import { acrossWindow, inWindow } from './AnalysisPlot'
 import type { LapWindow } from './AnalysisPlot'
-import { FriendBadge } from './OnTrackPages'
+import { FriendBadge } from './FriendBadge'
 
 /**
  * What the lap page draws over and among its charts from `AnalysisLapMarks.ts`: a row of pins per

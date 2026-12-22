@@ -1,7 +1,7 @@
 /* Analysis (AnalysisView.tsx and its pages, AnalysisChart.tsx). Composes the shared primitives
    from styles.css (.card.list-card, .list-header/.list-row, .segmented, .infobar, .chip) and the
    Setups list's search, chips and groups (SetupsView.css); this file lays them out and adds what
-   the page owns: the session row, the lap-times chart, the lap rows and the channel charts.
+   the page owns: the entry's strip, the runs, the lap rows and the channel charts.
    On every chart the first lap is brand-500 and the second blue-500. Tokens only. */
 
 .analysis-page {
@@ -33,39 +33,7 @@
   flex: 1;
 }
 
-/* ── Sessions list (Setups' groups, with your best in each group's head) ──── */
-
-.analysis-group-best {
-  display: flex;
-  flex: none;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: auto;
-  padding-right: 20px;
-}
-
-.analysis-group-best strong {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.list-row.analysis-session-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto 96px 88px 14px;
-  gap: 12px;
-  align-items: center;
-  min-height: 44px;
-  padding: 4px 10px 4px 14px;
-}
-
-.analysis-session-row .setups-row-name strong {
-  font-weight: 600;
-}
-
-.analysis-session-tag {
-  display: flex;
-  justify-content: flex-end;
-}
+/* ── Shared with you (AnalysisSessionList.tsx): each lap against your best there ── */
 
 .analysis-session-gap {
   color: var(--label-secondary);
@@ -82,10 +50,10 @@
   text-align: right;
 }
 
-/* ── One session ────────────────────────────────────────────────────────── */
+/* ── An entry's page (WeekendPage.tsx; its chart and cards are SessionsView.css) ── */
 
-/* The strip a session's or a lap's page opens with (their name is in the toolbar's path): context
-   on the left, glance readouts or the lap's actions on the right, edge to edge under a hairline.
+/* The strip an entry's or a lap's page opens with (their name is in the toolbar's path): context
+   on the left, the totals or the lap's actions on the right, edge to edge under a hairline.
    It is the page's first block, so it pulls up over the sheet's padding; the section under it
    needs no hairline of its own. */
 .analysis-strip {
@@ -117,197 +85,12 @@
   color: var(--label-tertiary);
 }
 
-.analysis-strip-readouts {
-  display: flex;
-  gap: 28px;
-  margin: 0;
-}
-
-.analysis-readout {
-  display: flex;
-  flex-direction: column;
-}
-
-.analysis-readout dt {
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.analysis-readout dd {
-  margin: 0;
-  color: var(--label);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-/* Lap times: dots laid out as HTML over an SVG of bands, grid and lines, so they stay round at
-   any width. Positions are fractions from AnalysisPlot.ts. */
-.analysis-times {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.analysis-times .card-header {
-  gap: 12px;
-}
-
-.analysis-times-plot {
-  position: relative;
-  height: 180px;
-  margin: 12px 16px 0 68px;
-}
-
-.analysis-times-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.analysis-times-band {
-  fill: var(--subtle-hover);
-}
-
-.analysis-times-grid {
-  stroke: var(--divider);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.analysis-times-reference {
-  stroke: var(--label-secondary);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-
-.analysis-times-line {
-  fill: none;
-  stroke: var(--label-tertiary);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.analysis-times-tick {
-  position: absolute;
-  right: calc(100% + 10px);
-  color: var(--label-secondary);
-  font-size: 11px;
-  line-height: 16px;
-  transform: translateY(-50%);
-}
-
-.analysis-times-reference-label {
-  position: absolute;
-  right: 0;
-  color: var(--label-secondary);
-  font-size: 11px;
-  line-height: 16px;
-  transform: translateY(-100%);
-}
-
-.analysis-times-dot {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-
-/* The mark is 10px; the button around it is the bigger hit target. */
-.analysis-times-dot::after {
-  position: absolute;
-  inset: 5px;
-  box-sizing: border-box;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--label);
-  content: '';
-}
-
-.analysis-times-dot.best::after {
-  background: var(--success-text);
-}
-
-/* No line to compare: a hollow mark. */
-.analysis-times-dot.time-only {
-  cursor: default;
-}
-
-.analysis-times-dot.time-only::after {
-  border-color: var(--label-secondary);
-  background: var(--surface);
-}
-
-/* Slower than the plot reaches: a square on the top edge. */
-.analysis-times-dot.clipped::after {
-  border-radius: 2px;
-}
-
-.analysis-times-dot:hover::after,
-.analysis-times-dot:focus-visible::after {
-  inset: 3px;
-}
-
-.analysis-times-tip {
-  position: absolute;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  margin: 12px 0 0 14px;
-  padding: 6px 10px;
-  border: 1px solid var(--acrylic-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-flyout);
-  color: var(--label-secondary);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.analysis-times-tip.left {
-  transform: translateX(calc(-100% - 28px));
-}
-
-.analysis-times-tip strong {
-  color: var(--label);
-  font-weight: 600;
-}
-
-.analysis-times-runs {
-  position: relative;
-  height: 20px;
-  margin: 6px 16px 6px 68px;
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.analysis-times-run {
-  position: absolute;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.analysis-times-run strong {
-  font-weight: 600;
-}
-
 /* The laps: Lap | Time | Gap | Tyres | Fuel used | Line | ⋯, the room shared evenly so a wide
-   window spreads the columns instead of opening one gap in the middle. */
-.analysis-lap-columns {
+   window spreads the columns instead of opening one gap in the middle. Qualified by .list-header
+   and .list-row so the grid wins over their own display: flex whatever order the sheets load in;
+   otherwise heads and values each pack to the left and never line up. */
+.list-header.analysis-lap-columns,
+.list-row.analysis-lap-columns {
   display: grid;
   grid-template-columns: minmax(64px, 1fr) repeat(2, minmax(80px, 1fr)) minmax(48px, 1fr) minmax(72px, 1fr) minmax(88px, 1fr) 56px;
   gap: 12px;
@@ -423,6 +206,30 @@
   position: relative;
   height: 200px;
   margin: 12px 16px 28px 68px;
+}
+
+/* The plot's SVG: grid lines under the HTML dots, ticks in the left margin. */
+.analysis-times-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.analysis-times-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.analysis-times-tick {
+  position: absolute;
+  right: calc(100% + 10px);
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  transform: translateY(-50%);
 }
 
 .analysis-runs-line {
@@ -771,112 +578,339 @@ button.analysis-runs-dot:focus-visible::after {
   border-radius: 0;
 }
 
-/* ── One lap ────────────────────────────────────────────────────────────── */
+/* ── One lap: the lap detail ────────────────────────────────────────────── */
 
-.analysis-lap-actions {
-  display: flex;
-  flex-wrap: wrap;
+/* The page tabs after "‹ Practice" in the toolbar: compact pills, + adds one. */
+.lap-page-tabs {
   align-items: center;
-  gap: 8px;
-}
-
-.analysis-compared .analysis-secondary {
-  font-weight: 400;
-}
-
-.analysis-verdict {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  margin-left: 8px;
-  line-height: 16px;
-}
-
-.analysis-verdict strong {
-  font: 600 20px/26px var(--font-display);
-}
-
-/* The lap page as a workspace on the darker canvas: the channel list, the charts (each its own
-   panel), and beside them the map and the car; the charts alone take the room when both are off. */
-/* One sheet, like every page: the list, the charts and the side split by hairlines that run the
-   page's height, on the charts' column (the list and the side are shorter and sticky). */
-.analysis-lap-body {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0;
-  align-items: stretch;
-  /* Up to the strip's hairline and down to the page's foot, so the column lines meet both. */
-  margin: -12px 0 -16px;
-}
-
-.analysis-lap-body > * {
-  padding-top: 12px;
-  padding-bottom: 16px;
-}
-
-.analysis-lap-body > .analysis-telemetry-card {
-  padding-left: 16px;
-  padding-right: 16px;
+  margin-left: 12px;
+  padding-left: 12px;
   border-left: 1px solid var(--divider);
 }
 
-.analysis-lap-body.with-side > .analysis-telemetry-card {
-  border-right: 1px solid var(--divider);
+.lap-page-tabs .tab {
+  font-size: 13px;
 }
 
-.analysis-lap-body.with-side {
-  grid-template-columns: auto minmax(0, 1fr) minmax(340px, 380px);
+.lap-page-add {
+  width: 26px;
+  height: 26px;
 }
 
-/* Stays in view while the charts scroll: both follow the charts' cursor. */
-.analysis-lap-side {
-  position: sticky;
-  top: 0;
+/* The strip: the compare set and + Lap at the left; where the lap was driven and its steps at the right. */
+.lap-strip {
+  gap: 8px 16px;
+  min-height: 48px;
+}
+
+.lap-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A lap of the set: a pill with its line key, who, which lap and its time. */
+.lap-set-lap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-pill);
+  background: var(--control-fill);
+  color: var(--label);
+  font-size: 12px;
+}
+
+.lap-set-lap:hover,
+.lap-set-lap[aria-expanded='true'] {
+  background: var(--subtle-hover);
+}
+
+.lap-set-lap .analysis-line-key {
+  width: 16px;
+}
+
+.lap-set-who {
+  font-weight: 500;
+}
+
+.lap-set-dim {
+  color: var(--label-secondary);
+}
+
+.lap-set-chevron {
+  color: var(--label-tertiary);
+}
+
+.lap-add-anchor {
+  position: relative;
+}
+
+.lap-strip-context {
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+
+.lap-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* A lap's list: its session's laps, the gap to the shown lap and the time. */
+.menu-item.lap-list-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 64px 64px;
+  gap: 8px;
+}
+
+.lap-list-row > .tabular {
+  text-align: right;
+}
+
+.lap-list-gap {
+  color: var(--label-secondary);
+}
+
+/* + Lap: the search line with the car and track it keeps to, one list in groups, its keys at the foot. */
+.lap-add-popover {
   display: flex;
   flex-direction: column;
-  align-self: start;
+  max-height: min(560px, calc(100vh - 160px));
+  padding: 0;
+}
+
+.lap-add-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--divider);
+}
+
+/* A flat search line, as the command menu's: the popover is the field. */
+.lap-add-search .search-field,
+.lap-add-search .search-field:focus-within {
+  flex: 1 0 200px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lap-add-scope {
+  display: inline-flex;
+  gap: 4px;
+  flex: 0 1 auto;
   min-width: 0;
-  /* Out to the window's edge, so the hairline between its cards runs the column's full width. */
-  margin-right: -20px;
 }
 
-.analysis-lap-side > .card {
-  padding-left: 16px;
-  padding-right: 20px;
+.lap-add-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-pill);
+  color: var(--label-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.analysis-lap-side .card-header {
-  padding-left: 0;
-  padding-right: 0;
+/* The car stays whole; a long track name gives way. */
+.lap-add-chip:first-child {
+  flex: none;
 }
 
-.analysis-lap-side > .card:first-child {
-  border-top: 0;
+.lap-add-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
 }
 
-@media (max-width: 1100px) {
-  .analysis-lap-body.with-side {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
+.lap-add-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px 4px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
 
-  .analysis-lap-body.with-side > .analysis-telemetry-card {
-    border-right: 0;
-  }
+.list-row.lap-add-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 72px 72px;
+  gap: 10px;
+  min-height: 40px;
+  padding-block: 4px;
+}
 
-  .analysis-lap-side {
-    grid-column: 2;
-    position: static;
-    margin-right: 0;
-    border-left: 1px solid var(--divider);
-  }
+.list-row.lap-add-row.active {
+  background: var(--subtle-selected);
+}
 
-  .analysis-lap-side > .card {
-    padding-right: 16px;
-  }
+.list-row.lap-add-row:disabled {
+  color: var(--label-secondary);
+}
 
-  .analysis-lap-side > .card:first-child {
-    border-top: 1px solid var(--divider);
-  }
+.lap-add-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 16px;
+}
+
+.lap-add-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lap-add-row > .tabular {
+  text-align: right;
+}
+
+.lap-add-gap {
+  color: var(--label-secondary);
+}
+
+.lap-add-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--label-secondary);
+}
+
+.lap-add-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--divider);
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.lap-add-foot .kbd {
+  margin-right: 4px;
+}
+
+/* The page: what Edit page adds from at the left while it is on, then the cards over the chart stack. */
+.analysis-lap-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.analysis-lap-body.editing {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.lap-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lap-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.lap-cards > .card {
+  min-width: 0;
+}
+
+.lap-cards .analysis-map-svg {
+  max-height: 300px;
+}
+
+/* The chart stack: one card the page's width, the charts on one lap-distance axis. */
+.analysis-telemetry-card.card {
+  padding-top: 4px;
+}
+
+/* Grips and height handles are Edit page's. */
+.analysis-lap-body:not(.editing) .analysis-grip,
+.analysis-lap-body:not(.editing) .analysis-height-handle {
+  display: none;
+}
+
+/* Where the time goes: the gap, then the corners that cost or won the most, each a bar. */
+.lap-corners-gap {
+  font: 600 28px/34px var(--font-display);
+}
+
+.lap-corners-gap.loss {
+  color: var(--danger-text);
+}
+
+.lap-corners-gap.gain {
+  color: var(--success-text);
+}
+
+.lap-corners-line {
+  margin: 0 0 8px;
+  color: var(--label-secondary);
+}
+
+.lap-corners {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lap-corner {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.lap-corner-bar {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--track);
+}
+
+.lap-corner-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--label-tertiary);
+}
+
+.lap-corner-bar > span.loss {
+  background: var(--red-500);
+}
+
+.lap-corner-bar > span.gain {
+  background: var(--green-500);
+}
+
+.lap-corner-gap {
+  text-align: right;
+}
+
+.lap-corner-gap.loss {
+  color: var(--danger-text);
+}
+
+.lap-corner-gap.gain {
+  color: var(--success-text);
 }
 
 /* The channel list: every channel by part of the car, each a chip to pick up; one already on the
@@ -892,10 +926,6 @@ button.analysis-runs-dot:focus-visible::after {
   max-height: calc(100vh - 160px);
   overflow-y: auto;
   padding: 12px 12px 16px 0;
-}
-
-.analysis-channels.folded {
-  width: auto;
 }
 
 .analysis-channels-head {
@@ -1012,11 +1042,6 @@ button.analysis-runs-dot:focus-visible::after {
   display: block;
   width: 100%;
   max-height: 460px;
-}
-
-/* With the car under it the map gives way, so both fit a window's height. */
-.analysis-lap-side:has(.analysis-car-card) .analysis-map-svg {
-  max-height: 260px;
 }
 
 /* The car at the cursor: a column of readings either side of the drawing, fronts on top. */
@@ -1292,80 +1317,8 @@ button.analysis-runs-dot:focus-visible::after {
   height: 24px;
 }
 
-/* Compare with…: who the lap is, its session, its gap to this lap, its time. */
-.analysis-pick-scope {
-  padding: 6px 10px 2px;
-  color: var(--label-tertiary);
-  font-size: 12px;
-}
-
-.analysis-pick-head {
-  padding: 8px 10px 4px;
-  color: var(--label-secondary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.menu-item.analysis-pick-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 72px 72px;
-  gap: 10px;
-  height: auto;
-  min-height: 40px;
-  padding-block: 4px;
-  text-align: left;
-}
-
-.menu-item.analysis-pick-row:not(:has(.ontrack-friend)) {
-  grid-template-columns: minmax(0, 1fr) 72px 72px;
-}
-
-.analysis-pick-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 16px;
-}
-
-.analysis-pick-text > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.menu-item.analysis-pick-row > .tabular {
-  text-align: right;
-}
-
 .analysis-menu-check-off {
   visibility: hidden;
-}
-
-.menu-item.analysis-menu-split {
-  margin-top: 5px;
-  position: relative;
-}
-
-.menu-item.analysis-menu-split::before {
-  position: absolute;
-  top: -3px;
-  right: 6px;
-  left: 6px;
-  height: 1px;
-  background: var(--divider);
-  content: '';
-}
-
-/* Mine | Shared */
-.analysis-scope-count {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--control-fill);
-  color: var(--label-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 16px;
 }
 
 .list-row.analysis-shared-row {
@@ -1377,7 +1330,7 @@ button.analysis-runs-dot:focus-visible::after {
   text-align: left;
 }
 
-.setups-group-head .ontrack-friend {
+.setups-group-head .friend-badge {
   flex: none;
 }
 
@@ -2102,4 +2055,19 @@ button.analysis-runs-dot:focus-visible::after {
 
 .analysis-drag-ghost.refused {
   color: var(--label-secondary);
+}
+
+/* A friend's initial, so their laps read apart from yours (FriendBadge.tsx). */
+.friend-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--control-fill);
+  color: var(--label-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
 }

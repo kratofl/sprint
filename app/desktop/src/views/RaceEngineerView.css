@@ -1,12 +1,19 @@
-/* Race engineer: the live link on one page. Not linked, one card with the two ways in; linked as
-   the engineer, the pit wall card, a card per pit wall page and what was sent; as the driver,
-   the health chips, the sharing card and what arrived. The setup steps are LinkSetup.css. Builds
-   on the shared primitives in styles.css (.card, .status, .empty-state, .list-row) and only lays
-   them out. Tokens come from @sprint/tokens/desktop.css only. */
+/* Race engineer: the live link on one page. Not linked, one card with the two ways in; linked,
+   who is on track over flat rows (the pit wall's pages and what was sent, or what you share and
+   what arrived) beside the link's property panel. The setup steps are LinkSetup.css. Builds on the
+   shared primitives in styles.css (.card, .status, .empty-state, .list-row, .group-head,
+   .flat-rows, .property-split) and only lays them out. Tokens come from
+   @sprint/tokens/desktop.css only. */
 
 .engineer {
   display: flex;
   flex-direction: column;
+}
+
+/* Linked, the page fills the content, so the property panel reaches its foot. */
+.engineer.linked {
+  height: 100%;
+  min-height: 0;
 }
 
 .engineer-body {
@@ -48,68 +55,65 @@
   margin: -4px 0 0 -8px;
 }
 
-/* ── Linked as the engineer ──────────────────────────────────────────────── */
+/* ── Linked ──────────────────────────────────────────────────────────────── */
 
-.engineer-pitwall {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.engineer-main > .infobar {
+  margin-bottom: 12px;
 }
 
-.engineer-pitwall-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.engineer-pages {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.engineer-page {
+.engineer-head {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 0;
+  padding: 4px 12px 16px;
 }
 
-.engineer-page .engineer-secondary {
-  font-size: 12px;
-  line-height: 16px;
+.engineer-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
 }
 
-.engineer-page-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 6px;
-}
-
-.engineer-page-foot .button.small {
-  align-self: center;
-}
-
-.engineer-radio-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 12px;
-  align-items: center;
-}
-
-.engineer-radio-row .button.small {
-  align-self: center;
-}
-
-/* ── Linked as the driver ────────────────────────────────────────────────── */
-
-.engineer-health {
+.engineer-about {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.engineer-row-name {
+  font-weight: 500;
+}
+
+.engineer-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.engineer-none {
+  margin: 4px 12px 0;
+}
+
+/* A pit wall page: name | its tiles | where it is | New window or Bring forward. */
+.list-row.engineer-page-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 110px 28px;
+  min-height: 40px;
+}
+
+/* A message: what | when | what became of it. */
+.list-row.engineer-radio-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 160px;
+  min-height: 36px;
+}
+
+/* What the driver shares: what | about it | its switch. */
+.list-row.engineer-share-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  min-height: 40px;
 }

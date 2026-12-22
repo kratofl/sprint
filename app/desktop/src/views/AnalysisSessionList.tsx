@@ -17,7 +17,7 @@ import {
 import type { SessionFilters, SharedPerson } from './AnalysisSessions'
 import { Flag, MakerLogo } from './CarBadges'
 import { FilterChip } from './FilterChip'
-import { FriendBadge, shortDay } from './OnTrackPages'
+import { FriendBadge, shortDay } from './FriendBadge'
 import { ListTools } from '../shell/ListTools'
 import './SetupsView.css'
 
@@ -25,12 +25,23 @@ import './SetupsView.css'
 const SHARED_FILTERS = SESSION_FILTERS.filter((filter) => filter.key === 'car' || filter.key === 'track')
 
 /**
- * Analysis's Shared list (the toolbar's Mine | Shared; your own sessions are AnalysisBrowse): the
- * laps others shared with you, under who sent them, each against your best there. Every person
- * starts closed. The page's `notice` sits under the tool row. The search, filters and open people
- * are the only local state.
+ * Sessions' "Shared with you" (the sidebar's foot; your own sessions are SessionsList): the laps
+ * others shared with you, under who sent them, each against your best there. Every person starts
+ * closed. The page's `notice` sits under the tool row. The search, filters and open people are the
+ * only local state.
  */
-export function SharedList({ sessions, notice, onOpen }: { sessions: readonly CorpusSession[]; notice?: ReactNode; onOpen: (sessionId: string) => void }) {
+export function SharedList({
+  sessions,
+  notice,
+  onOpen,
+  onImport,
+}: {
+  sessions: readonly CorpusSession[]
+  notice?: ReactNode
+  onOpen: (sessionId: string) => void
+  /** Opens a lap file someone sent you. */
+  onImport: () => void
+}) {
   const [filters, setFilters] = useState<SessionFilters>(NO_SESSION_FILTERS)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
 
@@ -69,7 +80,10 @@ export function SharedList({ sessions, notice, onOpen }: { sessions: readonly Co
         <div className="card setups-empty">
           <div className="empty-state">
             <h2>No shared laps yet</h2>
-            <p>When someone sends you a lap file, open it with Import… and it appears here.</p>
+            <p>When someone sends you a lap file, import it and it appears here.</p>
+            <button type="button" className="button" onClick={onImport}>
+              Import a friend’s lap…
+            </button>
           </div>
         </div>
       ) : matching.length === 0 ? (

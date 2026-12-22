@@ -1,280 +1,21 @@
-/* Session planner (SessionPlannerView.tsx). Composes the shared primitives from
-   styles.css (.card.list-card, .list-header/.list-row, .status, .infobar, .segmented,
-   .field, .content-dialog); this file only lays them out and adds what the page owns: the
-   weekend timeline, the session cards, the plan columns, the lap strip, the target picker
-   and the step indicator. Tokens come from @sprint/tokens/desktop.css only. */
+/* Plans (SessionPlannerView.tsx). Composes the shared primitives from styles.css (.property-split,
+   .property-panel, .group-head, .flat-rows, .list-header/.list-row, .card, .kpi-value, .status,
+   .infobar, .content-dialog); this file only lays them out and adds what the page owns: the plan
+   list's columns, the plan page's steps on their line with their fact tiles, the target picker and
+   the New plan dialog's tiles. Tokens come from @sprint/tokens/desktop.css only. */
 
 .planner-page {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  height: 100%;
+  min-height: 0;
 }
 
 .planner-sub {
   color: var(--label-secondary);
   font-size: 12px;
   line-height: 16px;
-}
-
-/* ── The weekend timeline (the first-run setup's racing line) ──────────── */
-
-.planner-timeline {
-  padding: 6px 8px 0;
-}
-
-.planner-timeline-track {
-  position: relative;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-}
-
-.planner-timeline-done {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 2px;
-  background: var(--brand-500);
-  transition: width var(--motion-slow) var(--ease-out);
-}
-
-.planner-timeline-sector {
-  position: absolute;
-  top: -6px;
-  width: 2px;
-  height: 16px;
-  margin-left: -1px;
-  background: var(--label-tertiary);
-}
-
-.planner-timeline-sector.done {
-  background: var(--brand-500);
-}
-
-.planner-timeline-car {
-  position: absolute;
-  top: -6px;
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
-  border: 3px solid var(--brand-500);
-  border-radius: 50%;
-  background: var(--surface);
-  box-sizing: border-box;
-  transition: left var(--motion-slow) var(--ease-out);
-}
-
-.planner-timeline-labels {
-  position: relative;
-  height: 18px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.planner-timeline-labels li {
-  position: absolute;
-  top: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transform: translateX(-50%);
-  color: var(--label-tertiary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.planner-timeline-labels li:first-child { transform: translateX(-8px); }
-.planner-timeline-labels li:last-child { transform: translateX(calc(-100% + 8px)); }
-.planner-timeline-labels li.done { color: var(--label-secondary); }
-.planner-timeline-labels li.current { color: var(--label); }
-
-/* ── The list: the plan columns ─────────────────────────────────────────── */
-
-.planner-plan-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 104px minmax(0, 0.8fr) 72px 128px 16px;
-  align-items: center;
-  gap: 12px;
-}
-
-.planner-row {
-  min-height: 44px;
-  cursor: pointer;
-}
-
-.planner-row-plan {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.planner-row-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* The row's keyboard target: reads as the row's bold title, not as a button. */
-.planner-row-name {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  font-weight: 600;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The car and the track side by side. */
-.planner-row-context {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--label-secondary);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* The car stays whole beside a track; the track's name shortens. */
-.planner-row-context > .car-name:not(:last-child) {
-  flex: none;
-}
-
-.planner-row-laps {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.planner-row-chevron {
-  color: var(--label-tertiary);
-}
-
-/* Lap strips: neutral bars, the best lap in full label colour. */
-.planner-strip {
-  display: block;
-  flex: none;
-  fill: var(--label-tertiary);
-}
-
-.planner-strip .best {
-  fill: var(--label);
-}
-
-.planner-strip-empty {
-  flex: none;
-  color: var(--label-tertiary);
-}
-
-/* ── An opened plan ─────────────────────────────────────────────────────── */
-
-.planner-plan-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.planner-plan-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.planner-plan-name {
-  margin: 0;
-  font: 600 20px/28px var(--font-display);
-}
-
-.planner-sessions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
-}
-
-.planner-session {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-}
-
-/* The session coming next stands out by its edge, not by brand colour. */
-.planner-session.next,
-.planner-session.live {
-  border-color: var(--label-tertiary);
-}
-
-.planner-session.skipped {
-  color: var(--label-secondary);
-}
-
-.planner-session-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.planner-session-head h3 {
-  flex: 1;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.planner-session-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-control);
-  background: var(--control-fill);
-  color: var(--label-secondary);
-}
-
-.planner-session-figure {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 72px;
-}
-
-.planner-session-figure > .muted {
-  grid-column: 1 / -1;
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.planner-session-figure .planner-sub {
-  grid-column: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.planner-big {
-  font: 600 32px/40px var(--font-display);
-}
-
-.planner-change {
-  grid-column: 2;
-  grid-row: 2 / 4;
-  align-self: center;
-}
-
-.planner-session-empty {
-  min-height: 72px;
-  margin: 0;
 }
 
 .planner-facts {
@@ -332,20 +73,299 @@
   padding-inline: 0;
 }
 
-.planner-notes {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+/* ── The plan list ──────────────────────────────────────────────────────────
+   The header and each row are flex lines (.list-header/.list-row) whose cells take the same
+   widths by column, so the heads line up with whatever Display shows; the plan's own column leads
+   and gives way last. A narrow list drops the race kind tag, Target and When — the panel beside it
+   says them. */
+
+.planner-list {
+  container-type: inline-size;
 }
 
-.planner-notes p {
+.planner-list .list-header {
+  padding: 0 10px;
+}
+
+.planner-cell-plan {
+  flex: 1.6 1 0;
+  min-width: 0;
+}
+
+.planner-cell-track {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.planner-cell-where {
+  flex: 0 0 128px;
+}
+
+.planner-cell-race {
+  flex: 0 0 64px;
+}
+
+.planner-cell-target {
+  flex: 0 0 80px;
+}
+
+.planner-cell-when {
+  flex: 0 0 72px;
+}
+
+@container (max-width: 720px) {
+  .planner-row-plan > .chip,
+  .planner-list .planner-cell-target,
+  .planner-list .planner-cell-when {
+    display: none;
+  }
+}
+
+.planner-row-plan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.planner-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planner-row-plan > .chip {
+  flex: none;
+}
+
+.planner-row > span:not(.planner-row-plan) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planner-row > .planner-cell-target {
+  color: var(--label);
+}
+
+.planner-figure {
+  text-align: right;
+}
+
+.planner-none {
+  margin: 16px 12px;
+}
+
+/* The panel's car over its track. */
+.planner-panel-place {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.planner-session-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ── The plan page: the sessions as steps down a line ───────────────────────
+   The line runs from each step's dot to the next; it is brand orange behind a driven session and
+   reaches a little way out of the one the game is in. */
+
+.planner-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin: 0;
-  white-space: pre-wrap;
+  padding: 0;
+  list-style: none;
+}
+
+.planner-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.planner-step::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: -30px;
+  left: 9px;
+  width: 2px;
+  background: var(--card-stroke);
+}
+
+.planner-step:last-child::before {
+  display: none;
+}
+
+.planner-step.done::before {
+  background: var(--brand-500);
+}
+
+.planner-step.now::before {
+  background: linear-gradient(var(--brand-500) 40%, var(--card-stroke) 40%);
+}
+
+.planner-step-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 10px;
+  border: 2px solid var(--card-stroke);
+  border-radius: 50%;
+  background: var(--layer);
+  box-sizing: border-box;
+  color: var(--on-brand);
+}
+
+.planner-step-dot > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.planner-step.done .planner-step-dot,
+.planner-step.now .planner-step-dot {
+  border-color: var(--brand-500);
+  background: var(--brand-500);
+}
+
+.planner-step.now .planner-step-dot {
+  box-shadow: inset 0 0 0 3px var(--layer);
+}
+
+.planner-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.planner-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.planner-step-head .card-title {
+  margin: 0;
+}
+
+.planner-step-icon {
+  flex: none;
+  color: var(--label-secondary);
+}
+
+.planner-step-body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 96px;
+  gap: 24px;
+  align-items: start;
+}
+
+.planner-step-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.planner-step-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* A step's facts as small tiles: energy in its wheel colour (light blue), fuel in its (light red). */
+.planner-fact-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 150px));
+  gap: 8px;
+}
+
+.planner-fact-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+}
+
+.planner-fact-tile-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planner-fact-tile-value {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.planner-fact-tile-sub {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.planner-energy {
+  color: var(--blue-300);
+}
+
+.planner-fuel {
+  color: var(--red-300);
+}
+
+/* The energy the race takes against what it allows: the laps' share, then the spare laps'. */
+.planner-meter {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.planner-meter > span {
+  height: 100%;
+  background: var(--blue-300);
+}
+
+.planner-meter > span.spare {
+  background: var(--label-tertiary);
+}
+
+.planner-notes {
+  width: 100%;
+  min-height: 72px;
+  padding: 6px 8px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  color: var(--label);
+  resize: vertical;
+  box-sizing: border-box;
 }
 
 @media (max-width: 1100px) {
-  .planner-sessions { grid-template-columns: minmax(0, 1fr); }
+  .planner-step-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .planner-step-facts-slot {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 /* ── The target picker ──────────────────────────────────────────────────── */
@@ -398,7 +418,7 @@
   background: var(--control-fill);
 }
 
-/* The selection bar, as in On track's lap list. */
+/* The selection bar beside the picked row. */
 .planner-pick.picked::before {
   content: '';
   position: absolute;
@@ -436,28 +456,6 @@
   width: min(440px, 100%);
 }
 
-.planner-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.planner-form-wide {
-  grid-column: 1 / -1;
-}
-
-.planner-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.planner-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .planner-race-length {
   display: flex;
   align-items: center;
@@ -473,88 +471,6 @@
 
 .planner-unit-input input {
   width: 96px;
-}
-
-/* Step indicator: done = brand check, current = brand marker, ahead = neutral; the
-   connector turns brand behind you. Each step is a button, so a step can be revisited. */
-.planner-steps {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.planner-steps li {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.planner-steps li:last-child {
-  flex: none;
-}
-
-.planner-steps li:not(:last-child)::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  margin: 0 8px;
-  background: var(--divider);
-}
-
-.planner-steps li.done::after {
-  background: var(--brand-500);
-}
-
-.planner-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--label-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.planner-step:hover {
-  background: var(--subtle-hover);
-}
-
-.planner-step-marker {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  border: 1px solid var(--control-stroke);
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.planner-steps li.done .planner-step-marker,
-.planner-steps li.current .planner-step-marker {
-  border-color: var(--brand-500);
-  background: var(--brand-500);
-  color: var(--on-brand);
-}
-
-.planner-steps li.current .planner-step {
-  color: var(--label);
-  font-weight: 600;
-}
-
-.planner-step-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ── New plan: race type, car and track tiles (SessionPlannerView `RacePlanDialog`, PlanPicker.tsx) ──

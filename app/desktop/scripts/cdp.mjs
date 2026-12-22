@@ -26,7 +26,7 @@ const port = cdpPort(where)
 if (!port) fail(`no CDP port for ${where} (is the run up yet?)`)
 
 // SPRINT_CDP_PAGE=<text> drives another window instead, the first whose URL holds that text (e.g. pitwall=main).
-const page = await connect(port, process.env.SPRINT_CDP_PAGE ?? 'backdrop=window').catch((error) => fail(error.message))
+const page = await connect(port, process.env.SPRINT_CDP_PAGE ?? 'window=main').catch((error) => fail(error.message))
 
 try {
   if (command === 'shot') {

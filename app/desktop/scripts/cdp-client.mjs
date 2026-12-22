@@ -28,7 +28,7 @@ export const knownKeys = Object.keys(KEYS)
  * nothing listens or no window matches. `on(method, handler)` hears CDP events once their
  * domain is enabled (e.g. `send('Runtime.enable')`).
  */
-export async function connect(port, pick = 'backdrop=window') {
+export async function connect(port, pick = 'window=main') {
   const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then(
     (response) => response.json(),
     () => {

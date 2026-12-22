@@ -1,6 +1,6 @@
-/* Overview (HomeView.tsx). Composed from the shared primitives in styles.css (.card,
-   .card.list-card, .list-row, .status, .chip; the loader from shell/Skeleton.tsx); this file lays them out: the plan card,
-   the rig strip, and the recent sessions with the newest opened up. 12px gaps throughout. */
+/* Overview (HomeView.tsx): the quick navigation, then the figures and the charts as widgets.
+   Cards are the shared `.card`; charts draw yours in the label colour and a friend dashed in the
+   compare set's blue, never orange. Marks are HTML over a stretched SVG, so text never scales. */
 
 .overview {
   display: flex;
@@ -9,327 +9,652 @@
   container-type: inline-size;
 }
 
-/* The page header's own bottom margin is replaced by the 12px column gap. */
 .overview > .page-header {
   margin-bottom: 0;
 }
 
-.overview-secondary {
+.overview-dim,
+.overview-note {
   color: var(--label-secondary);
 }
 
-.overview-eyebrow,
-.overview-fact-label {
+.overview-note {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Quick navigation: six features in one fixed strip ── */
+
+.overview-quick {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@container (max-width: 980px) {
+  .overview-quick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card.overview-quick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card.overview-quick-item:hover {
+  background: var(--control-fill-hover);
+}
+
+.overview-quick-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-control);
+  color: var(--label-secondary);
+}
+
+.overview-quick-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.overview-quick-name,
+.overview-quick-fact {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-quick-name {
+  font-weight: 500;
+}
+
+.overview-quick-fact {
   color: var(--label-secondary);
   font-size: 12px;
   line-height: 16px;
 }
 
-.overview-eyebrow {
-  font-weight: 600;
+/* ── The widgets, and Edit page's list beside them ── */
+
+.overview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 
-.overview-chevron {
-  width: 14px;
-  height: 14px;
+.overview-body.editing {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.overview-widgets {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.overview-figures {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+}
+
+.overview-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@container (max-width: 760px) {
+  .overview-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card.overview-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px 12px 14px;
+}
+
+.card.overview-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px 14px 14px;
+}
+
+/* A drag over a widget of its kind: where it goes. */
+.card.overview-figure.over,
+.card.overview-chart.over {
+  border-color: var(--label-tertiary);
+}
+
+.overview-widgets.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.overview-widget-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.overview-widget-head > .kpi-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.overview-chart-title {
   flex: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.overview-widget-head > .overview-note {
+  flex: 1;
+  min-width: 0;
+}
+
+.overview-more {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
   color: var(--label-tertiary);
 }
 
-/* Cards that are one big button (plan, rig): the Devices tile's hover. */
-.overview button.card {
-  width: 100%;
-  color: inherit;
-  font: inherit;
-  text-align: left;
+.overview-grip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  margin-left: -6px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control-small);
+  background: transparent;
+  color: var(--label-tertiary);
+  cursor: grab;
 }
 
-.overview button.card:hover {
-  border-color: var(--control-stroke);
+.overview-grip:hover {
+  color: var(--label);
+}
+
+.card.overview-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--label-secondary);
+}
+
+.overview-add {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+}
+
+.overview-add-head {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 4px;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.overview-add-sub,
+.overview-add-group-head {
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+.overview-add-sub {
+  font-weight: 400;
+}
+
+.overview-add-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overview-add-group-head {
+  padding: 8px 0 2px;
+  font-weight: 600;
+}
+
+.overview-add-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  color: var(--label);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-add-item:hover {
+  background: var(--control-fill-hover);
+}
+
+/* One on the page is muted: a click takes it off again. */
+.overview-add-item[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--label-tertiary);
+}
+
+.overview-add-item[aria-pressed='true']:hover {
   background: var(--subtle-hover);
 }
 
-/* ── Plan ─────────────────────────────────────────────────────────────────── */
-
-.overview-plan {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.overview-add-icon {
+  flex: none;
+  color: var(--label-secondary);
 }
 
-.overview-plan-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
+.overview-add-item[aria-pressed='true'] .overview-add-icon {
+  color: var(--label-tertiary);
 }
 
-.overview-plan-text {
+.overview-add-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Charts ── */
+
+.overview-chart-empty {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: 0;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 120px;
+  color: var(--label-secondary);
 }
 
-.overview-plan-name {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 28px;
+.overview-plot-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 40px;
 }
 
-.overview-facts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  padding-top: 16px;
+/* The plot: gridlines and their labels at the left, marks over them. */
+.overview-plot {
+  position: relative;
+  height: 140px;
+}
+
+.overview-plot.trend {
+  margin-right: 104px;
+}
+
+.overview-grid {
+  position: absolute;
+  right: 0;
+  left: 0;
   border-top: 1px solid var(--divider);
 }
 
-.overview-fact {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.overview-fact-value {
-  overflow: hidden;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 24px;
-  text-overflow: ellipsis;
+.overview-tick {
+  position: absolute;
+  right: calc(100% + 8px);
+  color: var(--label-tertiary);
+  font-size: 11px;
+  line-height: 14px;
   white-space: nowrap;
+  transform: translateY(-50%);
 }
 
-@container (max-width: 640px) {
-  .overview-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* No plan / no laps: icon, two lines, optional trailing action. */
-.overview-empty-card {
+.overview-bars {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: center;
-  gap: 16px;
 }
 
-.overview-empty-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-card);
-  background: var(--layer);
-  color: var(--label-secondary);
-}
-
-.overview-empty-icon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.overview-empty-text {
+.overview-bar-slot {
+  position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
   min-width: 0;
-}
-
-.overview-draft {
-  white-space: nowrap;
-}
-
-/* ── Rig ──────────────────────────────────────────────────────────────────── */
-
-.overview-rig {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.overview-rig-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-}
-
-.overview-rig-add {
-  border-style: dashed;
-  background: transparent;
-}
-
-.overview-rig-picture {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 56px;
-  height: 40px;
-  overflow: hidden;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control-small);
-  background: var(--layer);
-  color: var(--label-secondary);
+  background: transparent;
+  cursor: default;
 }
 
-.overview-rig-picture img {
-  max-width: 52px;
-  max-height: 36px;
+.overview-bar-slot:hover {
+  background: var(--subtle-hover);
 }
 
-.overview-rig-picture > svg {
-  width: 20px;
-  height: 20px;
+/* A bar: rounded on top, square on the baseline, 2px apart at the narrowest. */
+.overview-bar {
+  width: calc(100% - 4px);
+  max-width: 40px;
+  border-radius: 4px 4px 0 0;
+  background: var(--label-tertiary);
 }
 
-.overview-rig-text {
+.overview-bar.current {
+  background: var(--label);
+}
+
+.overview-x {
   display: flex;
+}
+
+.overview-x-label {
   flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.overview-rig-name,
-.overview-rig-detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.overview-rig-name {
-  font-weight: 600;
-}
-
-.overview-rig-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.overview-rig-detail {
   min-width: 0;
   color: var(--label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-/* ── Sessions ─────────────────────────────────────────────────────────────── */
-
-/* The newest session: its row opened up into best lap, gap and sectors. */
-.list-row.overview-last {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-  padding: 4px 10px 12px;
-}
-
-.overview-last-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.overview-last-meta {
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
   white-space: nowrap;
 }
 
-.overview-last-best {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
-  margin-top: 4px;
+.overview-x.trend {
+  justify-content: space-between;
+  margin-right: 104px;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  line-height: 14px;
 }
 
-.overview-last-time {
-  font-size: 34px;
+.overview-lines {
+  position: absolute;
+  inset: 0;
+}
+
+.overview-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.overview-line {
+  fill: none;
+  stroke: var(--label);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.overview-friend-line {
+  stroke: var(--blue-500);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A session's best: an 8px dot ringed in the card's fill, with a larger hit area. */
+.overview-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--label);
+  box-shadow: 0 0 0 2px var(--control-fill);
+  cursor: default;
+  transform: translate(-50%, -50%);
+}
+
+.overview-dot::before {
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  content: '';
+}
+
+.overview-dot.last {
+  width: 10px;
+  height: 10px;
+}
+
+/* The direct labels at the line's right end; the friend's in text, not in blue. */
+.overview-direct {
+  position: absolute;
+  left: calc(100% + 10px);
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateY(-120%);
+}
+
+.overview-direct.strong {
+  color: var(--label);
   font-weight: 600;
-  line-height: 40px;
-  letter-spacing: -0.01em;
+  transform: translateY(20%);
 }
 
-.overview-sectors {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
+.overview-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0 0 8px -40px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 14px;
 }
 
-.overview-sector {
+.overview-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overview-swatch {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--label);
+}
+
+.overview-swatch.friend {
+  border-top: 2px dashed var(--blue-500);
+}
+
+.menu-flyout.overview-tip {
+  position: absolute;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
-  background: var(--layer);
+  min-width: 140px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(14px, -50%);
 }
 
-.overview-sector-time {
+.menu-flyout.overview-tip.left {
+  transform: translate(calc(-100% - 14px), -50%);
+}
+
+.overview-tip-value {
+  color: var(--label);
   font-size: 15px;
   font-weight: 600;
+  line-height: 20px;
 }
 
-.overview-gap {
-  color: var(--label-secondary);
-  font-weight: 600;
+/* Where you drive: a bar per track, the top one in the label colour. */
+.overview-hbars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.overview-gap.faster {
-  color: var(--success-text);
-}
-
-.overview-gap.slower {
-  color: var(--danger-text);
-}
-
-.overview-last + .list-rows {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--divider);
-}
-
-.list-row.overview-session-columns {
+.overview-hbar {
   display: grid;
-  grid-template-columns: 96px 92px minmax(0, 1.4fr) minmax(0, 1fr) 48px 88px 14px;
-  gap: 16px;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
 }
 
-.overview-cell {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.overview-hbar-track {
+  height: 8px;
 }
 
-.overview-num {
+.overview-hbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--label-tertiary);
+}
+
+.overview-hbar-fill.top {
+  background: var(--label);
+}
+
+.overview-hbar > .tabular {
   text-align: right;
 }
 
-.overview-best {
+/* Against your friends. */
+.overview-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.overview-trow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 80px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.overview-trow + .overview-trow:not(.head) {
+  border-top: 1px solid var(--divider);
+}
+
+.overview-trow.head {
+  min-height: 20px;
+  color: var(--label-tertiary);
+  font-size: 11px;
   font-weight: 600;
 }
 
-@container (max-width: 720px) {
-  .list-row.overview-session-columns {
-    grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr) 88px 14px;
-  }
-
-  .overview-session-columns > :nth-child(2),
-  .overview-session-columns > :nth-child(5) {
-    display: none;
-  }
+.overview-trow > .num {
+  text-align: right;
 }
 
-.overview-sessions-empty {
-  padding: 4px 16px 12px;
+.overview-trow > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.overview-sessions-skeleton {
+/* Days driven: a column a week, darker is longer. */
+.overview-calendar {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 4px 16px 12px;
+  gap: 10px;
+}
+
+.overview-calendar-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+  gap: 4px;
+}
+
+.overview-cell {
+  display: inline-block;
+  aspect-ratio: 1;
+  border-radius: var(--radius-control-small);
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+}
+
+.overview-cell.small {
+  width: 10px;
+  border-radius: 2px;
+}
+
+.overview-cell.l1 {
+  background: color-mix(in srgb, var(--label) 25%, transparent);
+}
+
+.overview-cell.l2 {
+  background: color-mix(in srgb, var(--label) 50%, transparent);
+}
+
+.overview-cell.l3 {
+  background: color-mix(in srgb, var(--label) 85%, transparent);
+}
+
+.overview-cell.future {
+  visibility: hidden;
+}
+
+.overview-calendar-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.overview-spacer {
+  flex: 1;
 }

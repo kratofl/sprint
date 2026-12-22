@@ -4,8 +4,8 @@ The driver's-rig desktop app: a headless **.NET 10** native host paired with an
 **Electron + React** UI (`app/desktop`). The host reads live telemetry, draws and
 drives the USB screens with the Rust dash renderer (`packages/dashboard/renderer`),
 and owns all native/platform logic; the Electron app draws dashes in the editor
-with the same renderer as WebAssembly, and hosts the Home / Session Planner / Analysis / Dashes / Devices
-/ Setups / Race Engineer / Settings / Help shell.
+with the same renderer as WebAssembly, and hosts the Overview / Sessions / Plans / Setups / Dashes / Devices
+/ Race Engineer / Settings / Help shell.
 
 > Read [`docs/internals/overview.md`](../docs/internals/overview.md) before
 > changing `app/`: why the Electron/Core/Host split looks the way it does.

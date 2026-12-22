@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { macMenuTemplate } from './appMenu'
+import { macMenuTemplate, readWindowAction } from './appMenu'
 
-test('a packaged macOS build gets only the standard menus plus View zoom — no reload, DevTools or debug window', () => {
-  const template = macMenuTemplate({ packaged: true, onToggleLook: () => {}, onOpenDebug: () => {}, onZoom: () => {} })
-  assert.deepEqual(template.map((menu) => menu.role ?? menu.label), ['appMenu', 'fileMenu', 'editMenu', 'View', 'windowMenu'])
-  const view = template[3].submenu
-  assert.ok(Array.isArray(view))
-  assert.deepEqual(view.map((item) => item.label), ['Actual Size', 'Zoom In', 'Zoom Out'])
+test('the macOS menu bar keeps only the standard menus; dev builds add the Developer menu', () => {
+  const packaged = macMenuTemplate({ packaged: true, onOpenDebug: () => {} })
+  assert.deepEqual(packaged.map((menu) => menu.role ?? menu.label), ['appMenu', 'fileMenu', 'editMenu', 'windowMenu'])
+  const dev = macMenuTemplate({ packaged: false, onOpenDebug: () => {} })
+  assert.deepEqual(dev.map((menu) => menu.role ?? menu.label), ['appMenu', 'fileMenu', 'editMenu', 'windowMenu', 'Developer'])
+})
+
+test('only the known window actions get through', () => {
+  assert.equal(readWindowAction('paste'), 'paste')
+  assert.equal(readWindowAction('zoomIn'), 'zoomIn')
+  assert.equal(readWindowAction('reload'), null)
+  assert.equal(readWindowAction(1), null)
 })

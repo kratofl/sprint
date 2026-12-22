@@ -86,9 +86,10 @@ ${ref.version ?? ''}`
 
 /**
  * How each version of setup `id` drove, over the runs the driver put it on in Analysis; null
- * while loading, for no setup, or when it could not be read.
+ * while loading, for no setup, or when it could not be read. Fetched again when `refresh` changes
+ * (a save adds a version), keeping the last answer meanwhile.
  */
-export function useSetupDriven(id: string | null): SetupDriven[] | null {
+export function useSetupDriven(id: string | null, refresh = 0): SetupDriven[] | null {
   const [state, setState] = useState<{ id: string; driven: SetupDriven[] | null } | null>(null)
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function useSetupDriven(id: string | null): SetupDriven[] | null {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, refresh])
 
   return state !== null && state.id === id ? state.driven : null
 }

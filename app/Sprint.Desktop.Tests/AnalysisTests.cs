@@ -557,6 +557,61 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ALapCarriesItsSectorsAndASessionHowWetItWas()
+    {
+        // The Sessions page's pace chart shows a lap's sectors on hover and the weekend's weather.
+        LapHistorySession session = HistorySession("hs-1", "Spa-Francorchamps", "Hypercar", "Porsche 963", Evening, traced: true);
+        session.Laps[0].SectorsSeconds = [40.1, 35.2, 25.7];
+        session.Conditions.PathWetness = 0.4;
+        LapCorpusBrowser browser = BrowserFor(session);
+
+        CorpusSession listed = Assert.Single(browser.Sessions());
+        IReadOnlyList<CorpusLap> laps = browser.Laps(listed);
+
+        Assert.Equal(0.4, listed.Wetness);
+        Assert.Equal([40.1, 35.2, 25.7], laps.Single(lap => lap.LapNumber == 1).Sectors);
+        Assert.Empty(laps.Single(lap => lap.LapNumber == 2).Sectors);
+    }
+
+    [Fact]
+    public void ASessionBelongsToThePlanOfItsNewestLapThatHadOne()
+    {
+        // Sessions groups a plan's weekend by this id; a session no plan ran during has none.
+        LapHistorySession planned = HistorySession("hs-1", "Spa-Francorchamps", "Hypercar", "Porsche 963", Evening, traced: true);
+        planned.Laps[0].PlanId = "plan-old";
+        planned.Laps[1].PlanId = "plan-new";
+        LapHistorySession unplanned = HistorySession("hs-2", "Spa-Francorchamps", "Hypercar", "Porsche 963", Evening.AddHours(1), traced: true);
+
+        IReadOnlyList<CorpusSession> listed = BrowserFor(planned, unplanned).Sessions();
+
+        Assert.Equal("plan-new", listed.Single(session => session.Id == "hs-1").PlanId);
+        Assert.Null(listed.Single(session => session.Id == "hs-2").PlanId);
+    }
+
+    [Fact]
+    public void ASessionSaysItsTimeOnTrackAndItsCleanLaps()
+    {
+        // The Overview's figures: every timed lap is time on track, an invalid one too; a lap
+        // counts as clean by the run-pace rule (no out-lap, no in-lap, within 7 % of the run's best).
+        LapHistorySession session = HistorySession("hs-1", "Spa-Francorchamps", "Hypercar", "Porsche 963", Evening, traced: true);
+        foreach (LapHistoryRecord lap in session.Laps)
+        {
+            lap.Outing = 1;
+            lap.PitLane = false;
+        }
+
+        session.Laps[0].PitLane = true;
+        session.Laps.Add(new LapHistoryRecord { LapNumber = 4, Outing = 1, PitLane = false, IsValid = true, LapTimeSeconds = 130 });
+        session.Laps.Add(new LapHistoryRecord { LapNumber = 5, Outing = 1, PitLane = false, IsValid = false, LapTimeSeconds = 99 });
+
+        CorpusSession listed = Assert.Single(BrowserFor(session).Sessions());
+
+        Assert.Equal(101 + 102 + 103 + 130 + 99, listed.DrivenSeconds, 6);
+        Assert.Equal(4, listed.LapCount);
+        Assert.Equal(2, listed.CleanLaps);
+    }
+
+    [Fact]
     public void AnInvalidLapIsNotOfferedAsSomethingToShapeACornerAgainst()
     {
         LapHistorySession session = HistorySession("hs-1", "Spa-Francorchamps", "Hypercar", "Porsche 963", Evening, traced: true);

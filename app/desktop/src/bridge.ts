@@ -4,13 +4,13 @@ import { dashAlertDefaults, parseHostFrame, type DashAlertSettings } from '@spri
 import { parseHudMessage } from './hud/hudModel'
 import type { HudMessage } from './hud/hudModel'
 import { parseUpdateStatus } from './shell/updates'
-import { parseSetupDriven, parseSetupLibrary, parseSetupSheet } from './views/SetupsDomain'
-import type { SetupDriven, SetupLibrary, SetupSheet } from './views/SetupsDomain'
+import { parseSetupDeleteResult, parseSetupDriven, parseSetupImportResult, parseSetupLibrary, parseSetupSheet } from './views/SetupsDomain'
+import type { SetupDeleteResult, SetupDriven, SetupImportResult, SetupLibrary, SetupSheet } from './views/SetupsDomain'
 import { EMPTY_MOVES, EMPTY_TRACE, parsePitWall, parsePitWallLayout, parsePitWallMoves, parsePitWallTrace } from './pitwall/pitWallData'
 import type { PitWall, PitWallLayout, PitWallMoves, PitWallTrace, TraceLap } from './pitwall/pitWallData'
 import { parseRaceFuelEstimate } from './views/SessionPlannerDomain'
 
-export type AppView = 'Home' | 'SessionPlanner' | 'OnTrack' | 'Analysis' | 'Dashes' | 'Devices' | 'Setups' | 'RaceEngineer' | 'Settings' | 'Help'
+export type AppView = 'Home' | 'SessionPlanner' | 'Analysis' | 'Dashes' | 'Devices' | 'Setups' | 'RaceEngineer' | 'Settings' | 'Help'
 /** Mirrors `TelemetryConnectionState` in Sprint.Desktop.Api; the host sends enum names. */
 export type TelemetryLinkState =
   | 'Disconnected' | 'Connecting' | 'WaitingForGame' | 'Connected'
@@ -355,7 +355,7 @@ export type DiscoveredServer = { url: string; version: string }
  */
 export type GameFolder = { folder: string; chosen: boolean; found: boolean; setupCount: number; resultsCount: number }
 
-/** The first-run setup (host: `firstRun`). `game` is null where the game is not supported (macOS). */
+/** The first-run setup (host: `firstRun`), sent before and after it is done. `game` is null where the game is not supported (macOS). */
 export type FirstRun = { done: boolean; game: GameFolder | null }
 
 export type SprintState = {
@@ -376,8 +376,6 @@ export type SprintState = {
   sessionCount: number
   /** Moves whenever the host saw the game's setups change; the Setups pages fetch again then (0 from an older host). */
   setupsRevision: number
-  /** Home's recent sessions, built on the host (`RecentSessions`); HomeDomain narrows it. Null with no sessions. */
-  recentSessions: unknown
   resultsImport: ResultsImportSource
   firstRun: FirstRun
   account: Account
@@ -465,6 +463,15 @@ export type UpdateStatus =
   | { kind: 'installing'; version: string }
   | { kind: 'failed'; reason: string }
 
+/**
+ * What a menu item, or the key it shows, asks of this window: text editing on the focused field,
+ * the UI zoom (electron/uiZoom.ts), full screen, or closing it (electron/main.ts).
+ */
+export type WindowAction = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'fullScreen' | 'close'
+
+/** The text-editing actions: the Edit menu's items. */
+export type EditAction = Extract<WindowAction, 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'>
+
 export type SprintBridge = {
   getState(): Promise<SprintState>
   sendCommand(command: SprintCommand): Promise<void>
@@ -501,6 +508,12 @@ export type SprintBridge = {
   setupDriven(id: string): Promise<SetupDriven[] | null>
   /** Opens a save dialog and writes one setup version as the game's own file; never into the game's folder. */
   exportSetup(id: string, version: string): Promise<LapExportResult>
+  /** Reads dropped .svm files or zips for the import dialog to review. */
+  reviewSetupImport(files: readonly File[]): Promise<SetupImportResult>
+  /** Opens a file picker for .svm files or zips and reads what was picked for review. */
+  pickSetupImport(): Promise<SetupImportResult>
+  /** Puts a setup's file in the recycle bin; Sprint keeps its versions, so setups.restore can bring it back. */
+  deleteSetup(id: string): Promise<SetupDeleteResult>
   /** `includeDeclined` is false for the startup prompt only, so "Not now" stays answered there. */
   resultsImportScan(includeDeclined: boolean): Promise<ResultsImportOffer>
   resultsImport(entries: readonly string[]): Promise<ResultsImportResult>
@@ -545,6 +558,8 @@ export type SprintBridge = {
   subscribeDebug(listener: (message: unknown) => void): () => void
   /** The debug window's Keep on top switch. */
   setDebugOnTop(onTop: boolean): void
+  /** Text editing, zoom, full screen or close, on this window. */
+  windowAction(action: WindowAction): void
 }
 
 type RawBridge = {
@@ -570,6 +585,10 @@ type RawBridge = {
   setupDriven(id: string): Promise<unknown>
   /** Absent in an older preview stub. */
   exportSetup?(id: string, version: string): Promise<unknown>
+  /** All three absent in an older preview stub. */
+  reviewSetupImport?(files: readonly File[]): Promise<unknown>
+  pickSetupImport?(): Promise<unknown>
+  deleteSetup?(id: string): Promise<unknown>
   resultsImportScan(includeDeclined: boolean): Promise<unknown>
   resultsImport(entries: readonly string[]): Promise<unknown>
   resultsImportDecline(entries: readonly string[]): Promise<unknown>
@@ -604,9 +623,11 @@ type RawBridge = {
   openDebugWindow?(): Promise<unknown>
   subscribeDebug?(listener: (message: unknown) => void): () => void
   setDebugOnTop?(onTop: boolean): void
+  /** Absent in the preview harness's stub. */
+  windowAction?(action: string): void
 }
 declare global { interface Window { sprint?: RawBridge } }
-const emptyState = (): SprintState => ({ telemetry: { frame: null, link: noLink(), hz: 0 }, targets: null, settings: {}, controls: {}, catalog: {}, devices: [], dashLayouts: [], setupTemplates: [], setupPrograms: [], plans: [], planFuel: {}, planMarks: {}, linkMarks: null, sessionCount: 0, setupsRevision: 0, recentSessions: null, resultsImport: { available: false }, firstRun: { done: true, game: null }, account: { signedIn: false, serverUrl: '' }, cloud: emptyCloud(), link: { phase: 'Off' }, pitWallLayout: null, features: { sprintWeb: false }, foundDevices: [], multiDials: [], buttons: { functions: {}, listening: null }, dashCategories: { builtIn: [], custom: [] }, dashModes: [], dashAlerts: [...dashAlertDefaults], dashRefitLosses: {}, screens: [] })
+const emptyState = (): SprintState => ({ telemetry: { frame: null, link: noLink(), hz: 0 }, targets: null, settings: {}, controls: {}, catalog: {}, devices: [], dashLayouts: [], setupTemplates: [], setupPrograms: [], plans: [], planFuel: {}, planMarks: {}, linkMarks: null, sessionCount: 0, setupsRevision: 0, resultsImport: { available: false }, firstRun: { done: true, game: null }, account: { signedIn: false, serverUrl: '' }, cloud: emptyCloud(), link: { phase: 'Off' }, pitWallLayout: null, features: { sprintWeb: false }, foundDevices: [], multiDials: [], buttons: { functions: {}, listening: null }, dashCategories: { builtIn: [], custom: [] }, dashModes: [], dashAlerts: [...dashAlertDefaults], dashRefitLosses: {}, screens: [] })
 const emptyCloud = (): CloudState => ({ setupDone: true, server: 'None', storage: 'Local', officialServerUrl: null, progress: null, lastSync: null, live: liveOff() })
 const liveOff = (): LiveUplink => ({ status: 'Off', detail: null })
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -636,23 +657,23 @@ const parseResultsImportSource = (value: unknown): ResultsImportSource =>
     ? { available: true, sourceName: typeof value.sourceName === 'string' && value.sourceName.length > 0 ? value.sourceName : 'the results archive' }
     : { available: false }
 
-/** Narrows the host's `firstRun` once. Anything malformed reads as done, so a confused host never locks the app. */
-const parseFirstRun = (value: unknown): FirstRun => {
-  if (!isRecord(value) || value.done !== false) return { done: true, game: null }
-  const game = value.game
-  return {
-    done: false,
-    game: isRecord(game)
-      ? {
-          folder: typeof game.folder === 'string' ? game.folder : '',
-          chosen: game.chosen === true,
-          found: game.found === true,
-          setupCount: count(game.setupCount),
-          resultsCount: count(game.resultsCount),
-        }
-      : null,
-  }
-}
+const parseGameFolder = (game: unknown): GameFolder | null =>
+  isRecord(game)
+    ? {
+        folder: typeof game.folder === 'string' ? game.folder : '',
+        chosen: game.chosen === true,
+        found: game.found === true,
+        setupCount: count(game.setupCount),
+        resultsCount: count(game.resultsCount),
+      }
+    : null
+
+/**
+ * Narrows the host's `firstRun` once. Anything malformed reads as done, so a confused host never locks
+ * the app. The game folder is kept after the setup is done too: Overview's Setups tile reads it.
+ */
+const parseFirstRun = (value: unknown): FirstRun =>
+  isRecord(value) ? { done: value.done !== false, game: parseGameFolder(value.game) } : { done: true, game: null }
 
 /** Narrows the host's `ResultsImportOffer` once, here. Anything malformed reads as "nothing new". */
 const parseResultsImportOffer = (value: unknown): ResultsImportOffer => {
@@ -1227,6 +1248,7 @@ const parseLapImportResult = (value: unknown): LapImportResult => {
 const noLapFiles = 'Lap files need the Sprint app.'
 const noDashFiles = 'Dash files need the Sprint app.'
 const noSetupFiles = 'Exporting setups needs the Sprint app.'
+const noSetupAdding = 'Adding and deleting setups needs the Sprint app.'
 
 const raw = window.sprint
 export const bridge: SprintBridge = raw
@@ -1256,6 +1278,10 @@ export const bridge: SprintBridge = raw
       setupDriven: (id) => raw.setupDriven(id).then(parseSetupDriven, () => null),
       exportSetup: async (id, version) =>
         raw.exportSetup ? parseLapExportResult(await raw.exportSetup(id, version).catch(() => null)) : { outcome: 'failed', error: noSetupFiles },
+      reviewSetupImport: async (files) =>
+        raw.reviewSetupImport ? parseSetupImportResult(await raw.reviewSetupImport(files).catch(() => null)) : { outcome: 'failed', error: noSetupAdding },
+      pickSetupImport: async () => (raw.pickSetupImport ? parseSetupImportResult(await raw.pickSetupImport().catch(() => null)) : { outcome: 'failed', error: noSetupAdding }),
+      deleteSetup: async (id) => (raw.deleteSetup ? parseSetupDeleteResult(await raw.deleteSetup(id).catch(() => null)) : { outcome: 'failed', error: noSetupAdding }),
       resultsImportScan: async (includeDeclined) => parseResultsImportOffer(await raw.resultsImportScan(includeDeclined)),
       resultsImport: async (entries) => parseResultsImportResult(await raw.resultsImport(entries)),
       resultsImportDecline: async (entries) => { await raw.resultsImportDecline(entries) },
@@ -1293,6 +1319,7 @@ export const bridge: SprintBridge = raw
       openDebugWindow: async () => { await raw.openDebugWindow?.() },
       subscribeDebug: (listener) => (raw.subscribeDebug ? raw.subscribeDebug(listener) : () => undefined),
       setDebugOnTop: (onTop) => raw.setDebugOnTop?.(onTop),
+      windowAction: (action) => raw.windowAction?.(action),
     }
   : {
       // Outside Electron (plain `vite dev` in a browser) there is no host to talk to.
@@ -1315,6 +1342,9 @@ export const bridge: SprintBridge = raw
       setupSheet: async () => null,
       setupDriven: async () => null,
       exportSetup: async () => ({ outcome: 'failed', error: noSetupFiles }),
+      reviewSetupImport: async () => ({ outcome: 'failed', error: noSetupAdding }),
+      pickSetupImport: async () => ({ outcome: 'failed', error: noSetupAdding }),
+      deleteSetup: async () => ({ outcome: 'failed', error: noSetupAdding }),
       resultsImportScan: async () => ({ entries: [], counts: [] }),
       resultsImport: async () => ({ outcome: 'failed', error: 'There is no Sprint host to import into.' }),
       resultsImportDecline: async () => undefined,
@@ -1343,4 +1373,5 @@ export const bridge: SprintBridge = raw
       openDebugWindow: async () => undefined,
       subscribeDebug: () => () => undefined,
       setDebugOnTop: () => undefined,
+      windowAction: () => undefined,
     }

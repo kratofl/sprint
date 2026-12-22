@@ -6,45 +6,38 @@ reason exists. The rendered wheel dash is not app UI; its rules are in
 
 The desktop app wears the **pro look**: Apple's pro apps (Final Cut Pro, Logic, Xcode) as the rules —
 the HIG's hierarchy, inspectors, toolbars and native Mac behaviour — with a Linear-style density and a
-workbench layout (sidebar, page, status bar). Dense and flat, no decoration; every control has a
+workbench layout (rail, panel, status bar). Dense and flat, no decoration; every control has a
 light fill and a hairline, and colour marks state, not chrome. Measure a desktop change against it.
 
-Token values live in `packages/tokens/` (`desktop.css`, `macos.css`, `web.css`); this file holds the
+The desktop is being redesigned page by page; [`redesign.md`](redesign.md) says where each page is
+going. This file stays binding for what is built until a page's rules move here.
+
+Token values live in `packages/tokens/` (`desktop.css`, `web.css`); this file holds the
 rules for using them. The web app's system is described in [Web app](#web-app); [Web token
 roles](#web-token-roles) says what each web token is for.
 
 ## Reference mockups
 
-In [`mockups/`](mockups/), for the macOS look. Their copy is a German sample app ("Haushalt"), not
-Sprint; take the shell, materials, geometry and component shapes, never the screens or the words.
-The brand look (the web app, and the desktop on Windows and Linux) has no mockup: [Web app](#web-app)
-and its components in `web/components/` are the reference.
-
-| Look | Mockup |
-| --- | --- |
-| Desktop on macOS | `macos-light.html`, `macos-dark.html` — shell, materials and geometry |
-| Component sheet | `components-web.html` — the source of the macOS buttons, cards and inline alerts |
-
-Where the mockups are silent, the macOS look follows Apple's Human Interface Guidelines for macOS 27.
+The brand look (the web app, and the desktop on every OS) has no app mockup: [Web app](#web-app)
+and its components in `web/components/` are the reference. [`mockups/`](mockups/) keeps the web
+app's sheets (`web-light.html`, `web-dark.html`, `web-sheet.html`) and `components-web.html`.
 
 ## Surfaces
 
 | Surface | Look | Tokens | Type |
 | --- | --- | --- | --- |
-| Desktop app on Windows and Linux (`app/desktop`, Electron) | The Sprint brand look on a tool's shell: a full-height 224px sidebar with every page by name (a 56px rail of icons when folded) and the Sprint mark in its top band, a 48px toolbar that carries the page's name and actions with the OS caption buttons at its right end, a 24px status bar, and the page as one flat sheet (cards are sections under a hairline). Glass menus, palette and notifications, solid dialogs. 24px controls with 12px text, a light fill, a hairline and 6px corners; 10px cards in dialogs and flyouts, 14px dialogs. | `@sprint/tokens/desktop.css` | Bundled Figtree, 13px/20px base |
-| Desktop app on macOS (`app/desktop`, Electron) | macOS 27 on the same shell: the 224px sidebar on vibrancy with the traffic lights in its top band (folding hides it, as in Finder), a 52px toolbar that carries the page's name and actions, opaque content scrolling under the toolbar, the status bar, glass menus, palette, notifications and dialogs. Borderless grey-filled 24px controls with 8px corners, 16px dialogs. | `@sprint/tokens/macos.css` over `desktop.css` | SF (system font, nothing bundled), 13px/20px base |
+| Desktop app on every OS (`app/desktop`, Electron) | The Sprint brand look on a tool's shell: on the window's colour a 32px menu strip across the top (the Sprint mark over the rail, the six menus; Windows' caption buttons at its right end, macOS's traffic lights at its left, in the mark's place), a 56px rail of page icons down the left and a 24px status bar; inside them one rounded panel with a hairline, its 40px toolbar carrying the page's name and actions over the page (cards are rounded boxes one step lighter than the panel). Glass menus, palette and notifications, solid dialogs. 24px controls with 12px text, a light fill, a hairline and 6px corners; 10px cards, 14px dialogs. | `@sprint/tokens/desktop.css` | Bundled Figtree, 13px/20px base |
 | Web app (`web/`) | Calm web app: cards one step off the canvas, defined by a hairline edge rather than fill or shadow, small controls, frosted glass only on the shell chrome and small floating layers, solid sheets. Dense desktop scale from 1024px, touch-sized pills below. See [Web app](#web-app). | `@sprint/tokens/web.css` | Bundled Figtree on every platform |
 | Wheel dash (`packages/dashboard`) | Hardware instrument with its own color domain. Not restyled with the app. | Dash palette in `packages/dashboard` | Saira Semi Condensed numerics, Inter labels |
 
-- The web app and the desktop on Windows and Linux share one brand look: the same neutrals
-  (`desktop.css` copies them from `web.css`), Figtree and flat fills. The desktop's shell is a
-  tool's (sidebar, toolbar, status bar, the page as one sheet); the web keeps its sidebar and
-  hairline-edged cards. The desktop on macOS wears the native look on the same shell; only the brand
-  and status colors carry over to it. NEVER use Material Design patterns (FABs with elevation, ripple,
-  underlined text fields with floating labels, app bars with shadows).
-- Desktop views are shared between the two looks, and so is the shell layout; only shapes and
-  materials change. Mac shapes live in `app/desktop/src/styles.mac.css`, scoped to
-  `[data-platform="mac"]`, so the brand look is untouched by them.
+- The web app and the desktop share one brand look: the same neutrals (`desktop.css` copies them
+  from `web.css`), Figtree and flat fills. The desktop's shell is a tool's (rail, panel, status
+  bar); the web keeps its sidebar and hairline-edged cards. NEVER use Material
+  Design patterns (FABs with elevation, ripple, underlined text fields with floating labels, app
+  bars with shadows).
+- The desktop looks the same on every OS. A Mac changes only the shortcuts (⌘ in place of Ctrl;
+  ⌘H stays the system's Hide) and leaves each title bar a left inset for the traffic lights; NEVER
+  style anything else by platform.
 - Every surface ships **light and dark**, following the OS (`prefers-color-scheme`, or
   `data-theme` on `<html>`).
 - Desktop shell and shared primitives (`.button`, `.card`, `.infobar`, `.list-row`, `PageHeader`,
@@ -55,24 +48,25 @@ Where the mockups are silent, the macOS look follows Apple's Human Interface Gui
 
 ### Flat first, glass on chrome
 
-- The chrome is quiet and colourless: neutral greys carry the sidebar and status bar; colour is
-  for state only (the one primary action, progress, status). On the desktop's brand look the
-  toolbar is `surface`, one plane with the page.
-- Content is flat: cards (`surface` on `bg`), lists, tables, inputs, the sidebar — no shadow, no
+- The chrome is quiet and colourless: neutral greys carry the strip, rail and status bar; colour is
+  for state only (the one primary action, progress, status). On the desktop the toolbar is
+  `surface`, one plane with the page, with no line under it; a list page's tool row runs into the
+  page the same way.
+- Structure is felt, not seen: spacing and rounded cards carry the layout, not lines. Before adding
+  a line, try space or a card.
+- Content is flat: cards, lists, tables, inputs, the rail — no shadow, no
   gradients. Depth is for controls only, as emphasis: a hard 1px edge straight down
   (`--control-edge`, `--primary-edge`), never a blur and no movement, under buttons and the picked
   segment (flattening while pressed); a segmented trough and a field are milled in by the same edge
-  inside. The current area and row are a flat fill. On a Mac the controls stay native and flat.
-- What only orients you recedes: the sidebar's icons are dimmed until their page is current, and
-  the shell's hairlines (`--layer-stroke`) are softer than a card's. In the desktop's main window the page is the one `surface` sheet on the `window`
-  chrome, and a card in it is a section under a hairline, not a framed box.
+  inside. The current area and row are a flat fill.
+- What only orients you recedes: the rail's icons are dimmed until their page is current, and
+  the shell's hairlines (`--layer-stroke`) are softer than a card's. In the desktop's main window the page is the one `surface` panel on the `window`
+  chrome, which is darker, so the eye lands on the panel. A card in it is a rounded box
+  (`--radius-card`) one step lighter than the panel (`--control-fill`) with its `--card-stroke`
+  hairline all round; dialogs and flyouts keep their own fill.
 - **Glass only on:** context menus, the toolbar, alerts/notifications, toasts, popovers and dialogs.
-  The desktop's brand look puts it on menus, the palette and notifications (dialogs are solid); on
-  macOS, glass on menus, the palette, notifications and dialogs, vibrancy behind the sidebar only.
-  The web's glass and elevation rules are under [Web app](#web-app).
-- **macOS scroll edge:** content scrolls under the toolbar. At rest the toolbar has no bar of its
-  own and the content's colour shows through; once the content scrolls, a translucent blurred bar
-  with a hairline fades in over the first 24px. With Reduce Transparency the bar is solid.
+  The desktop puts it on menus, the palette and notifications (dialogs are solid). The web's glass
+  and elevation rules are under [Web app](#web-app).
 - **Light-trails backdrop:** the web app sits on the light-trails artwork
   (`web/components/Backdrop.tsx`, its desktop copy `app/desktop/src/shell/Backdrop.tsx`): vivid
   behind the web sign-in card and the desktop first-run setup card (`--glass`), blurred and
@@ -88,30 +82,36 @@ Where the mockups are silent, the macOS look follows Apple's Human Interface Gui
 ### Color
 
 - `brand-500` (`#ff6a00`) is the only brand color: the one primary button per view, progress, the
-  highlighted chart value, the menu highlight. Where you are is not coloured: the current area, page
-  tab and row are neutral (a flat fill, the label colour), so orange always means act or progress. Text on it is
+  highlighted chart value. Where you are is not coloured: the current area, page tab, row and the
+  highlighted menu item are neutral (a flat fill, the label colour), so orange always means act or progress. Text on it is
   always the dark `on-brand` — white on orange fails contrast (2.9:1).
 - Brand as text uses `link` / `brand-700`, never `brand-500` on white.
+- Greys are pure neutrals, no blue tint (`desktop.css`). Every raised thing — a card, a tag, a
+  filter chip, the selected tab, a toolbar button — has a 1px edge one step over its fill; the
+  panel's own edge is a step quieter than a card's.
+- Four text levels: content (`label`), meta such as dates and counts (`label-secondary`), hints
+  and units (`label-tertiary`), the rail's icons (`label-disabled`). Never pure white.
 - Status is **dot + word, never color alone**: `green-500` good/connected, `blue-500` informational,
   `yellow-500` waiting/paused, `red-500` failed/risk. Status text uses the -700 step.
 - Scale steps: -100 backgrounds (tags, inline banners), -300 graphics only (never text), -500 the
   token itself (dots, chart series; not text on white), -700 text on white and on -100 tags, -900
   text on -100 banners.
 - Desktop charts: one primary series in `brand-500`, a comparison series in `blue-500`; further
-  series in `purple-500`, `green-500`, `yellow-500`. Web charts keep context in grey (see
-  [Web app](#web-app)).
+  series in `purple-500`, `green-500`, `yellow-500`. Laps compared are the exception: the lap
+  shown solid in the label colour, the next dashed `blue-500`, then `purple-500`, `green-500`,
+  `yellow-500`, the same on every page (the compare set, its charts, the rings on the pace chart).
+  Web charts keep context in grey (see [Web app](#web-app)).
 - No hardcoded hex in `app/desktop` or `packages/dashboard`. A missing token goes into the token
   file for both themes.
 
 ### Type
 
-- Desktop on Windows and Linux: Figtree — the 15px semibold toolbar title names the page, after its
+- Desktop, on every OS: Figtree — the 15px semibold toolbar title names the page, after its
   area in 13px secondary text (the
   in-content page `<h1>` is visually hidden and stays the accessible title), 14px semibold card
   titles, 13px/20px body, 12px captions, 11px semibold column heads.
-- Desktop on macOS: SF — the 17px bold toolbar title names the page (the in-content page `<h1>` is
-  visually hidden and stays the accessible title), 14px semibold card titles, 13px/20px body, 11px
-  captions and list headers.
+- Desktop weights: 400 to read, 500 for emphasis (button labels, the picked segment or tab,
+  `<strong>`), 600 for titles and big figures. NEVER 700.
 - Web: the type styles under [Web app](#web-app) — 13px `callout` base on desktop, the 17px semibold
   toolbar title names the page, 14px semibold card titles, 11px caption column heads.
 - Continuously changing values use tabular figures (`.tabular`).
@@ -121,16 +121,16 @@ Where the mockups are silent, the macOS look follows Apple's Human Interface Gui
 
 ### Shape and spacing
 
-- Desktop on Windows and Linux: 24px controls with 12px text and 6px corners (4px segments, chips and
+- Desktop: a 4px grid. 24px controls with 12px text and 6px corners (4px segments, tags and
   small items): buttons, fields and selects on a light fill with a `--control-stroke` hairline, the
   primary on brand with none; icon buttons have no fill until hover; a segmented control is a `--track`
   trough whose picked segment is lifted (its own fill and a hairline). Small buttons are 22px. Rows:
-  28px list rows, 36–40px form rows; cards pad 12px 16px, the page 16px 20px. 10px cards and menus,
-  14px dialogs (`--radius-dialog`); the 2px focus ring sits 2px off the control.
-- macOS: the same sizes, borderless (its `--control-stroke` and `--input-stroke` are transparent):
-  buttons 24px with 8px corners on a grey fill (small buttons 22px, 6px corners);
-  toolbar items, the search field, chips and tabs are capsules; 14px cards (`--radius-card`) with a
-  hairline edge, 16px dialogs; focus is a 3px half-opacity brand halo hugging the control.
+  32px list rows with no divider, hover and selection a rounded fill; 36–40px form rows; cards pad
+  12px 16px, the page 16px 20px. Group heads over a page's rows or tiles are 28px, sticky, the
+  name with its count after it (`.group-head`); a click on one, or T on a row in it, folds its rows
+  away and back, the chevron before the name turning (`shell/GroupHead.tsx`). 10px cards, menus and popovers, 14px dialogs (`--radius-dialog`);
+  filter chips, tabs and labelled toolbar buttons are pills (`--radius-pill`). The 2px focus ring
+  sits 2px off the control.
 - Web: the radius scale under [Web app](#web-app) — 6px controls, 10px cards on desktop; pills
   below 1024px.
 - Chart bars: rounded on top only, square at the baseline, with a `separator` baseline.
@@ -153,7 +153,7 @@ appears only when it adds interaction or state meaning.
 
 | # | If the control … | Use | Never use |
 |---|---|---|---|
-| 1 | navigates between app pages | The sidebar, every page by name (desktop and web) | Segmented control, select |
+| 1 | navigates between app pages | The rail (desktop) · the sidebar, every page by name (web) | Segmented control, select |
 | 2 | starts actions | 1–2 actions: buttons · 3+ related actions: **pull-down button** / CommandBar overflow | Select, segmented control |
 | 3 | switches between **separate panes of content** on one page (2–6) | **Tabs** (desktop) · separate sidebar destinations (web) | Segmented control, select |
 | 4 | steps through consecutive periods or ordered steps | **Stepper** ‹ › | Select with every value |
@@ -181,7 +181,7 @@ grows past the screen once the corpus holds hundreds of entries.
 ### All selection controls
 
 - Text-only OR icon-only per control — never both in one control. Exception: navigation carries an
-  icon before or over every label (all or none), as the sidebar's pages and the dash designer's sections.
+  icon before or over every label (all or none), as the web sidebar's pages and the dash designer's sections; the desktop rail is icons with tooltips.
 - Labels are short nouns; actions are verbs.
 - Selections and actions never share one control.
 - A choice always has a visible default; a select never starts empty unless the field is optional.
@@ -261,8 +261,9 @@ on Windows, ⌘K on macOS.
 
 - **MUST:** search as you type (debounced) · Esc clears · an empty result says so and offers a reset.
 - **NEVER:** a separate "Search" button · two fields that search the same thing. On desktop the
-  toolbar's field is the palette and goes anywhere; a list page's strip field (`ListTools`) filters
-  that list, and Settings' explorer field its sections.
+  toolbar's field is the palette and goes anywhere; a list page narrows through
+  [Filter](#filter) (a page not rebuilt yet through its strip field, `ListTools`), and Settings'
+  explorer field its rows.
 - Every search field in a page, flyout or dialog is `SearchField` (`shell/SearchField.tsx`): the
   magnifier inside the field, never beside it.
 
@@ -294,9 +295,11 @@ text-only segments; on desktop the selected segment NEVER has a shadow, border, 
 
 ### Tabs / tab switcher
 
-Switches between 2–6 separate panes of one page. Desktop uses `.tabs`; the web has none yet and
-splits such panes into sidebar destinations. One per page, NEVER inside a card. Renders as
-`role="tablist"` with `role="tabpanel"` panes. A window
+Switches between 2–6 separate panes of one page. Desktop uses `.tabs`: compact pills, the
+selected one a neutral fill with a hairline, never orange; the web has none yet and
+splits such panes into sidebar destinations. One per page, NEVER inside a card. View tabs — views
+of the same thing, such as the lap detail's pages — sit after the name in the toolbar, + at their
+end adds one; never full width. Renders as `role="tablist"` with `role="tabpanel"` panes. A window
 whose sections are its whole content shows them as a rail instead
 (the dash designer: Layout, Lap review, Pit limiter, Settings at the foot); arrow keys run down it.
 
@@ -312,50 +315,107 @@ checked state positively. NEVER for an instant action.
 
 ### Navigation
 
-Desktop: one sidebar with every page by name (`app/desktop/src/shell/Sidebar.tsx`). User tests
-found it faster than a rail of areas with page tabs: every page is one click.
+Desktop: three levels (`styles.css`, the app frame). The rail is the app, a sidebar is an area's own
+navigation, the panel is the content. Every page is one click on the rail.
 
-- **Sidebar** (224px): the Sprint mark and name with the fold toggle in its top band; Overview,
-  then the pages under their groups — Drive (Session planner, On track, Analysis), Car & rig
-  (Setups, Dashes, Devices), Team (Race engineer) — each a 16px icon and its name, the group
-  headings category labels (11px semibold, uppercase, tracked); Settings and Help at its foot,
-  Settings with the update dot. The current page has the strong fill with icon and label in full
-  colour (the other icons are dimmed), no brand colour. Folded (kept across launches) it is a 56px
-  rail of icons with names as tooltips; on macOS folding hides it, as in Finder, and the toolbar
-  offers it back.
-- **No explorer beside a page.** A page carries its own list: a list page, then an item's page;
-  switching to a sibling (another session of this car here) is a switcher on the item's name, not a
-  list kept on screen. Settings alone keeps its section list beside it (`shell/Explorer.tsx`), with a
-  search.
+- **Menu strip** (32px, every OS; `shell/MenuStrip.tsx`): across the top of the window on the
+  window's colour, no line under it. At its left a 56px cell over the rail holds the Sprint mark,
+  with no hairlines round it; then File, Edit, View, Session, Tools and Help — the same six on every
+  page — as 13px neutral titles. Windows' caption buttons sit at its right end; on a Mac the traffic
+  lights take the mark's cell (84px wide there, the mark hidden, as in the designer). It is the
+  window's title bar: its empty part drags the window.
+  The open or hovered title takes the neutral hover fill, never orange. Menus are the glass
+  `.menu-flyout`, one look for every menu (the strip's, right-click's, a ⋯'s): small 11px group
+  heads name the groups instead of separator lines, every item leads with its icon and ends with its
+  key as a small key cap (`<kbd className="kbd">`), the highlighted item is a neutral fill, and a
+  destructive item is red. A list of values to pick from (Filter's, Display's pickers, a lap list)
+  ticks the picked one instead of an icon. An item that does not apply right now is greyed, never
+  hidden, and a menu with nothing in it yet is greyed. Alt or F10 puts the keyboard on it
+  (Left/Right between menus, Down opens, Enter runs, Escape backs out); opening a menu never takes
+  the focus or the selection from the page. macOS's own menu bar keeps only its standard menus
+  (Quit, Close, text editing, Window). One command registry (`shell/commands.ts`) feeds the strip,
+  the palette and the keys; `shell/menus.ts` arranges it into the six menus and their groups, every
+  command in one menu (Settings and Help also under Go to):
+  - **File:** New plan… (Ctrl+N), New dash… | Import the game's results…, Import setups…, Import a
+    friend's lap…, Share this lap… (the shown lap as a lap file) | Settings (Ctrl+,), Exit.
+  - **Edit:** Undo, Redo | Cut, Copy, Paste, Select all | Find… (Ctrl+F, the sidebar's search).
+  - **View:** Go to › every area (G then a letter), Back (Esc), Command menu (Ctrl+K) | Filter…
+    (F), Display… (D), Edit page, Reset to Sprint's layout (the pages with Edit page: Overview, the
+    lap detail) | Zoom in, Zoom out, Actual size, Full screen.
+  - **Session:** see [Sessions](#sessions). **Tools:** Fuel calculator… | HUD while driving, Arrange
+    HUD, HUD settings… | Open the pit wall, Share your driving…. **Help:** Keyboard shortcuts
+    (Ctrl+/, Help's list), Help | Open debug window (development builds), Check for updates….
+- **Rail: the app** (56px, under the strip; `shell/Rail.tsx`): 16px icons, each page's name as its
+  tooltip, in groups parted by space, not lines or headings: Overview; Sessions, Plans, Setups;
+  Dashes, Devices; Race engineer; Settings (with the update dot) and Help at the foot. Alt+1…7
+  (⌘1…7) follow its order, and G then a letter goes to an area ([Keyboard](#keyboard)). Inactive icons are the dimmest text colour; the current one has a
+  neutral fill and full colour, never brand colour. It is above navigation, not a sidebar: no names,
+  no fold. There is no On track page: the session being recorded is the newest entry in
+  [Sessions](#sessions), and the HUD is Tools' (HUD while driving, Arrange HUD, HUD settings…).
+- **Panel: the content.** One panel inset 8px in the window, rounded, a `--layer-stroke` hairline
+  round it, on `surface`: the 40px toolbar on top runs into the page with no line under it.
+- **Sidebar: an area's own navigation** (248px, the explorer slot beside the rail;
+  `shell/Explorer.tsx`). On the window's colour with its own hairline edge, rounded at the left and
+  square at the right, where the panel goes square too, so sidebar and panel read as one shape. It
+  names the area at its top (15px semibold, level with the toolbar's title), then its search, then
+  what the area is made of under quiet 12px group heads, each folding its rows away on a click; rows are quiet (secondary) until they are
+  where you are, with their value at the right; what stays put sits at its foot. Its search takes
+  Ctrl+F (⌘F) and Escape clears it; the area's + (Add device, New dash) sits at the right of its
+  name. Settings and Help have one (each its sheet's index, see [One-sheet
+  pages](#one-sheet-pages-settings-help)), and so do [Devices](#devices), [Dashes](#dashes),
+  [Sessions](#sessions) and [Setups](#setups); an item opened full width (a weekend, a setup) drops
+  it. The other areas have none: Plans and Race engineer are one flat list with a property panel,
+  the Overview a dashboard.
 - **Every page opens the same way:** one strip under a hairline, no big heading on the sheet. A
-  list page's strip is its tools (`shell/ListTools.tsx`: search, filter chips, count, sort); an
-  item's page's strip is its facts (car, track, day, glance readouts).
-- **Status bar** (24px, along the foot of the window): the game link (opens Help & diagnostics),
+  list page's strip is its filter sentences with the count at its right, shown once a filter is
+  set ([Filter](#filter)); a list page not rebuilt yet keeps its tool row (`shell/ListTools.tsx`:
+  search, filter chips, count, sort). An item's page's strip is its facts (car, track, day, glance
+  readouts).
+- **Status bar** (24px, along the foot of the window on its colour, no line above it): the game link (opens Help & diagnostics),
   the screen devices counted by state however many there are ("2 connected · 1 not found", each
   by name in the tooltip; opens Devices), then the account and the running build at the right.
 
 Web sidebar: see [Web app](#web-app). NEVER put actions in navigation or nest deeper than one level.
+
+### Keyboard
+
+Desktop: every key runs a command of the registry (`shell/commands.ts`), so the menus show it and
+Help's Keyboard shortcuts lists it. ⌘ takes Ctrl's place on a Mac (`shell/shortcuts.ts`).
+
+| Key | Does | Key | Does |
+| --- | --- | --- | --- |
+| Ctrl+K | Command menu | Ctrl+F | Find (the sidebar's search) |
+| G then a letter | Go to an area: O Overview, S Sessions, P Plans, U Setups, D Dashes, W Devices, R Race engineer | Alt+1…7 | The rail's areas in order |
+| Esc, Alt+← | Close what floats, then up one level | Ctrl+/ | Help's shortcut list |
+| ↑ ↓, J K | The next or previous row on a list page (Sessions, Plans, Setups, Dashes, the Devices sidebar) | Enter | Open the picked row |
+| Space | Pick the focused row, as a click does | T | Fold or unfold the picked row's group |
+| F | Filter | D | Display |
+
+A key on its own never fires while typing in a field or inside a dialog or menu, and stays with the
+button, tab or slider that has the keyboard (Space presses a button, arrows move a tab); a view that
+handled a key (Esc closing its own popover) keeps it.
 
 ### Toolbar / CommandBar
 
 Web: one frosted band — title, scope control and caption leading; icon actions, search and the one
 primary action trailing (see [Web app](#web-app)).
 
-Desktop: the toolbar has two zones; it is 48px and the window's title bar on Windows (the OS
-caption buttons at its right end), 52px on macOS. The game link is not in the toolbar: it sits in
+Desktop: the toolbar has two zones; it is 48px, under the menu strip. The game link is not in the toolbar: it sits in
 the status bar, so page controls never compete with it.
 
-- Leading: the page's name as the title (on macOS while the sidebar is hidden, the button that
-  brings it back first); on an item's page its path instead, "Analysis › Practice · 20:02 ⌄"
+- Leading: the page's name as the title; on an item's page its path instead, "Sessions › Practice · 20:02 ⌄"
   (`shell/PageCrumbs.tsx`): the levels above are links back, the item is last and strongest, its
-  sibling switcher beside it. Below a page's top level a back chevron leads, up one level as
-  Alt+Left / ⌘[ goes (`shell/pageUp.ts`), never to the page visited before. No back button on
+  sibling switcher beside it. Beside a sidebar that names the area, the toolbar names what the
+  panel shows alone, never the area again (the picked device, the picked category of dashes). Below a page's top level a back chevron leads, up one level as
+  Esc, Alt+← or ⌘[ (View › Back) goes (`shell/pageUp.ts`), never to the page visited before. No back button on
   the sheet itself.
 - Trailing: the page's actions, then search. `PageHeader` moves its CommandBar here: secondary
-  actions show icon-only with their label as tooltip (ghost icon buttons in the brand look, shared
-  capsules on macOS), groups are split by fixed space instead of dividers, and the one primary is a
-  brand button (a capsule on macOS). The primary keeps its
-  place first in the group, so the visual order is the Tab order; the group as a whole is trailing.
+  actions show icon-only with their label as tooltip (ghost icon buttons), groups are split by fixed
+  space instead of dividers, and the one primary is a brand button. A toolbar button that keeps its
+  label (`.button.subtle.tool`: Filter, Display) is a pill with a hairline, its label secondary
+  until hover, and its key in a key cap after it (`<kbd className="kbd">`). The order is Filter,
+  Display, the page's other actions, then the one primary last; views write them in that order, so
+  the visual order is the Tab order.
   When the actions do not fit, the same items move to a row at the top of the content, and return once they fit with room to spare.
 - A `detail` header — a title naming an item (the dash being edited), not the page — keeps its
   title and CommandBar in the content.
@@ -366,11 +426,274 @@ Everywhere:
   write one CommandBar in `PageHeader` and leave its placement to the shell.
 - **NEVER:** a second toolbar row (the web's phone scope row excepted) · the app name as page title.
 
+### One-sheet pages (Settings, Help)
+
+A page that is read top to bottom rather than picked from: every section runs down one sheet in a
+centred 720px column (`.sheet`), each a 14px semibold heading over its cards; the area's sidebar
+is its index, marking the section in view as the page scrolls and jumping to one on a click
+(`shell/sheetIndex.ts`). No tabs, no page per section.
+
+- **Settings:** the sidebar is "Settings", a search (Ctrl+F, ⌘F), then the sections in their groups
+  (You; Dash & wheel; App; Sprint web), each with its current value beside it. Each section is
+  grouped rows: the label and a second line at the left, the control at the right, hairlines
+  between. Every setting applies at once; risky ones confirm first. The search filters the rows
+  themselves (by label, second line and keywords; a section whose name matches keeps all of its),
+  keeping their section headings, and says so when none are left. Dashes keeps Dash settings (the
+  alerts and Ack); colours, units and the rest are here.
+- **Help:** Checks, Logs and Keyboard shortcuts, the sidebar's entries saying when something needs
+  a look ("1 to look at", "1 error") and the driver guide at its foot. Checks list the game, then
+  every wheel and screen with its picture, each problem saying what to do; Logs are flat rows (time,
+  level, the line) with the level, a filter and refresh beside the heading, the build and the
+  diagnostics folder (Copy path) under them. No primary button; updates live in Settings.
+
+### Property panel
+
+On the right of a page, for what is picked there (`shell/PropertyPanel.tsx`, `.property-split` in
+`styles.css`): its picture, what it is or where it comes from over its name and one line, at most
+three big figures, groups of facts and related items, and the one action at its foot. It is a
+card beside the page's own column, the two scrolling apart, and fills the content's height so the
+action stays at its foot. A view, never a form to save: a picker in it applies at once (`.property-picker`,
+a menu with the current value checked).
+
+### Filter
+
+A list page's Filter (`shell/FilterBar.tsx`, the model in `shell/listView.ts`): the toolbar's
+`Filter F` pill opens the properties the list filters by (Class, Car, Track…); a property opens its
+values, each with how many items it would leave and the picked ones checked, and the menu stays open
+for several picks. What is picked reads as a sentence under the toolbar, "Track is Monza", "Car is
+any of 2 cars": the verb flips is / is not on a click, the values open that property's menu again,
+× removes it. Several sentences narrow together. The count at the strip's right says what is left
+("3 of 7 plans"). F opens it, as does View › Filter…; a page without one greys that item. A filter
+lasts while the page is open.
+
+- **NEVER:** a search field or chips for what a sentence says · a filter that hides its own state.
+
+### Display
+
+How a list page looks, never what it holds (`shell/DisplayButton.tsx`): the toolbar's `Display D`
+pill opens a popover of choices, each a picker that applies at once (Layout, Grouping, Ordering),
+the properties the rows show as pills under "Shown", and "Reset to Sprint's layout" at its foot,
+greyed while nothing differs. D opens it, as does View › Display…. It lasts while Sprint runs; a
+choice settings already keep (Dashes' tiles or list) stays kept there. On a session page its
+"Shown" pills are what the page shows (cards and charts), kept with the page.
+
+### Edit page
+
+A session page is Sprint's layout until you change it. Edit page (a toolbar pill) shows every
+display's grip and, beside the page, what can be added to it ("Add to the page": a channel dragged
+onto a chart or clicked, the cards clicked); Reset page returns Sprint's (greyed while nothing differs),
+Remove page removes a page you added, Done ends it as the one primary. Out of it the page has no
+grips or handles.
+
+### Overview
+
+A dashboard (`views/HomeView.tsx`, its figures from `views/OverviewDomain.ts`). The toolbar holds
+the time range (a pill, Last 30 days; 7 days to all time), Edit page and the primary: Open the
+running session, Open last session while the game is closed, Import the game's results before there
+is any. Under it the quick navigation, fixed: one strip of the features (Sessions, Drive against a
+lap, Fuel calculator, Dashes, Setups, Race engineer), each with what it holds now ("2:04.880 · Ada
+Brandt", "Not linked") and opening its feature. Then the widgets: four figures (time on track, laps,
+personal bests, clean laps) and a grid of charts two wide: time on track per week (per day or month
+as the range needs), your best lap per session at the track you drive most against the fastest
+friend's, time per track, your best per track against your friends. Each has ⋯ (change it to another
+of its kind, remove it); [Edit page](#edit-page) moves them and adds one (a calendar of the days
+driven, among others), and Reset to Sprint's layout returns the default. The layout and the range
+are kept on this computer. Clean laps are the laps that count by the run-pace rule (no out, in or pit
+laps, within 107 %). Charts draw yours in the label colour and a friend dashed in the compare set's
+blue; no orange, no class colours; every bar and dot has a tip. A chart with nothing in the range
+says so and offers Show all time.
+
+### Devices
+
+No overview page. The sidebar is "Devices" with its search and + (Add device), then the devices
+themselves grouped Wheels and Screens, each row its picture, name and status (Connected, Not found,
+Off). Picking one shows its page: the toolbar names it, with Turn off (Turn on, the primary, while it
+is off) and Remove; under the heading (picture, the name renamed in place, status and frame rate,
+the hardware) sit the tabs Screen, Output and Controls. The page opens on the first device; with
+none, an empty state offers Add device.
+
+### Dashes
+
+The sidebar is "Dashes" with its search and + (New dash), then All dashes and the categories, each
+with its count, the built-in ones first and your own marked "yours" (right-click renames or deletes
+one); Dash settings (the alerts every dash shares and their Ack; colours stay in Settings) sits at its
+foot. The toolbar names the picked category, then Filter (screen, category), Display (tiles or
+list, grouped by category or not, by name or screen size, screen and page count shown or not),
+Import… and New dash, the primary, last. The dashes are grouped by category, each a still of its
+first page (a picture, never live) with its name, screen size and page count. A click picks one for the property panel: a large still,
+its screen, its category as a picker, its pages by name, then Duplicate… and Open in the designer
+(its own window). Enter or a double-click opens the designer, right-click is the dash's menu, Delete
+asks to delete it. Every dash has one category and none is a default; nothing about devices shows
+here, a device picks its dash on its own page. Scopes and variants live in the designer.
+
+### Dash designer
+
+Its own window (`designer/DashDesigner.tsx`), in the main window's levels; the canvas, the grid, the
+one dash look and the widget rules are [`dash-rendering.md`](../internals/dash-rendering.md)'s. On
+the window's colour: the rail (Layout, Lap review, Pit limiter; Settings at its foot), the window's
+left column from the Sprint mark at the top to the status bar; the title bar right of it, holding
+the scope as a path (Device › Game › Class › Car) with View and undo/redo at its end; the status bar
+(where the dash is used, its versions, saved). Each level of the path opens the app's dropdown
+(`.menu-flyout`: the picked one ticked, "Own version" beside the choices that have one), never a
+native select's list. Under the title bar one rounded panel with a hairline: the Layout section's
+pages as tabs in the pit wall's look as its toolbar (the idle page first; ⋯ and × on the shown tab;
++ at the end adds a page or the idle page; drag a tab to reorder, double-click renames), another
+section's name in their place; under them the widget library, the canvas and the inspector side by
+side, flat on the panel and parted by hairlines. The page tabs run the panel's full width, the one
+exception to view tabs sitting after a name.
+
+### Sessions
+
+Three steps: the list picks what to look at, an entry's page says how it went, the lap page says
+where the time went. The session being recorded is the newest entry ("Still running"); its page
+fills as laps complete.
+
+- **List.** The sidebar is "Sessions" with its search and import (the game's results), then the
+  cars by class with their entry counts, and "Shared with you" (the laps friends sent, with Import a
+  friend's lap…) at its foot. The toolbar names the picked car, then Filter (track, type, driven)
+  and Display (newest or fastest first; day, laps and best lap shown or not). The car's tracks are
+  sticky group heads (flag, name, the layout where the circuit has several, your best), their
+  entries grouped Weekends, Race, Qualifying, Practice. A plan's sessions are one entry, the
+  weekend, named after the plan with its sessions beside the name; a plan holds the sessions driven
+  while it was armed or tracking, and only while it exists and is not a draft again. Any other
+  session is its own entry, named by its day. A click picks an entry for the property panel: what it is over
+  its name, car, track and when, best lap, laps and sessions (a lone session: runs), its sessions
+  with their laps and best, its conditions (weather from how wet the line was, the layout), and
+  Open at its foot. Enter or a double-click opens it.
+- **Entry page.** Full width, the sidebar gone, the path "Sessions › name", Compare runs and the
+  primary Open best lap (the entry's fastest lap with a line). The strip holds its facts: car,
+  track, day, weather, the setups driven, the origin unless recorded, the totals at the right. Its
+  centre is one pace chart: every lap a dot, faster higher; the sessions as bands side by side, on
+  the panel's colour (a lone session is one band); a run's clean laps joined; out, in and pit laps,
+  a race's start and laps far off the pace hollow on the floor with their name, breaking the line (as
+  a missing lap does); a neutral ring on each run's best, never a compare colour; a friend's best
+  here a dashed `--blue-500` line across, named. A
+  dot's tip gives its lap, its time against the entry's best, its sectors and what a click does. A
+  click opens the lap; Shift+click adds it to the compare set (or takes it out) and rings it in its
+  line colour, the one it keeps on the lap detail; a lap with only its time opens nothing. Under the chart a card per session, its best and one telling figure
+  (practice: the spread of its clean laps; qualifying: against your practice best; race: the tyre
+  drop a lap). A card focuses the chart on its session; a focused or lone session adds its run
+  sheet, whose runs Compare runs takes. The lap tables come last, never the page's centre.
+- **Lap detail.** Full width; the toolbar "‹ Practice" (back to the entry's page, focused on that
+  session), then the workbook's pages as view tabs: Summary, Driving, Tyres, Brakes, Energy, and +
+  adds one (`views/AnalysisWorkbook.ts`). 1–9 and Session › Next page, Previous page switch them;
+  Display and [Edit page](#edit-page) change one. Each page is cards (Where the time goes, the track
+  map, the car) over one full-width chart stack on lap distance with one cursor. Under the toolbar,
+  the compare set: the lap shown, then up to four more, each a pill in its line colour opening its
+  session's laps (pick one to swap it, or Remove from compare); then + Lap; at the right the run and
+  the lap before, fastest and after (`[` ⚡ `]`). Every lap of the set is in every chart, the gap
+  chart a line for each; the map, Where the time goes and the settings lanes compare the shown lap
+  with the next. A lap opens against your best
+  here; the set stays while you go back to the entry and clears with another entry.
+- **+ Lap** (Ctrl+L, Session › Add a lap to compare…): a popover under the button, its search line
+  first with the car and track it is limited to as chips, then one list — Suggested (your best here,
+  the fastest friend), This weekend, Earlier at this track, Friends — each row who, what and when,
+  time and gap to the shown lap ("In the set" for one already there). Enter or a click adds,
+  Shift+Enter or Shift+click replaces the shown lap, Esc closes.
+- **Session menu:** Open best lap, Lap before, Lap after, Fastest lap | Add a lap to compare…,
+  Remove from compare (the last added), Drive against this lap | Next page, Previous page — each
+  greyed where it does not apply.
+- **Driving against a lap.** Session › Drive against this lap (also a lap's ⋯ and the lap page)
+  makes it the HUD's. Tools › HUD while driving shows the HUD over the game, Arrange HUD puts its
+  windows up on the monitor to move, and HUD settings… names the lap and sets how much track it
+  shows. A game in exclusive fullscreen hides the HUD; a toast says so.
+
+### Plans
+
+A plan says what to aim for in a race and the fuel it takes. It follows the game: no arm or start.
+The host arms the newest plan made for the car and track the game is at, opens qualifying and
+the race as the game reaches them, and finishes the plan once the game leaves its race (another
+session, the menu, or another car or track, for 5 s). Three subtle buttons show only while they
+apply, in the plan page's toolbar and at the property panel's foot, and in Session › Plan: Not
+this one on an armed plan, Finish on a tracking one, and Follow this plan on a draft at the game's
+car and track while no plan is active (after Not this one, or once a plan ended there).
+
+- **List.** No sidebar: one flat list, Coming up then Done as group heads, each row the plan's name
+  with its race kind, the track, where it is (the session the game is in, "Not driven yet", or
+  "Finished · 14 laps"), the race's length, the race target and when. Filter (race kind, class,
+  car, track) and Display (grouped by coming up and done, race kind, track or not; newest first, by
+  name or track; the columns shown); Plan settings, then New plan, the primary. A click picks a
+  plan for the property panel: what it is for over its name, car and track, three figures
+  (qualifying target, race pace, the race's energy or else its fuel), its sessions with where each
+  stands, its rules, and Open plan at its foot. Enter or a double-click opens it, Delete asks to
+  delete it, right-click is its menu.
+- **Plan page.** Full width, the toolbar's path "Plans › name", with Delete… and Open weekend (the
+  plan's weekend page in Sessions, once the plan has driven a session). The sessions run down the page as steps (Practice,
+  Qualifying when the plan has one, Race) on a line filled in brand orange up to the session the
+  game is in; a session the plan passed without a lap reads "Not driven", never Done. Each step is a card: its one figure and where it comes from (Practice: best lap and
+  clean pace; Qualifying: the target lap; Race: the target pace), then its facts, and Change (or
+  Pick…) for a target. Targets come only from driven laps, never a typed time.
+- **Facts as tiles.** Small tiles in a row, each its icon, a big figure and one line under it:
+  Practice has Laps, Energy (a lap's share, laps on a full charge) and Fuel (a lap); Qualifying has
+  Gap (the target against your practice best) and Delta (on the wheel, against the target lap); the
+  Race has Length, Energy, Fuel and Stops. The race's Energy tile holds a meter: what the race takes with its
+  spare laps against what the race allows ("96 %", "of 100 % · 1 lap spare"). Energy's icon is a
+  bolt in `--blue-300`, fuel's a pump in `--red-300`, the wheel's colours for them. Energy shows
+  only on a car the game reports virtual energy for (the data decides, not a class list); a car
+  without it shows fuel alone.
+- **Properties.** The plan page's property panel holds its properties, each a picker that applies at
+  once (race kind, length, qualifying, tank, energy, spare laps; car and track stay what the plan
+  was made for), and its notes, saved on leaving the field. There is no Edit dialog.
+
+### Setups
+
+Setups stay in step with the game's setup folder: what Sprint changes, adds or copies is written
+there, what the game saves shows up here, and every save keeps a version.
+
+- **List.** The sidebar is "Setups" with its search and + (add files), then the cars by class, each
+  with its count. The toolbar names the picked car, then Filter (track, category, conditions,
+  style), Display (newest first or by track; laps, best lap and saved shown or not) and New setup,
+  the primary, which adds files too: a setup comes from a file or the game. The car's setups are
+  grouped Race, then Quali, then "Not sorted" for those without a category, one row per track; its
+  variants (Dry or Wet, Esport or Safe) are pills in the row, the picked one filled, and the row's
+  figures are the picked one's. A + after the pills (on the picked row, or under the pointer or the
+  keyboard) lists the four variants, those the track has ticked and greyed; one copies this setup
+  into a new file named after it. A click picks a setup for the property panel: what it is over its
+  name, car and track, best lap, median and laps, its category, conditions and style as pickers that
+  apply at once, when the game file was saved, how it drove against the track's other variants, and
+  Open setup at its foot. Enter or a double-click opens it; right-click is its menu (Open setup, New
+  variant from this, Export…, Delete); Delete deletes it at once. There is no setup compare.
+- **Delete** moves the file to the recycle bin and keeps its versions in Sprint; a glass bar at the
+  page's foot says so with Undo (Ctrl+Z, ⌘Z) for ten seconds. A setup deleted in the folder leaves
+  the list too.
+- **Adding files.** Drop `.svm` files or a setup shop's zip on the page, or pick them (the sidebar's
+  +, New setup, File › Import setups…). The "Add setups" dialog reviews them before anything is
+  written: each file with its track as a picker (from the zip's folders or the name; dashed "Pick a
+  track" when neither says) and what it is as (category and variant from the name, else Not sorted);
+  a file named as a setup already at that track says it becomes its new version. Its primary adds
+  the files with a track.
+- **Setup page.** Full width, the sidebar gone, the path "Setups › name". Every section (Power,
+  Wheels & brakes, Suspension, Dampers, Chassis & aero) runs down one sheet as a card under a "Find a
+  value" line; the section names at the left are its index, following the scroll, a dot on a section
+  with unsaved changes. Each value is a stepper (‹ value ›; ← → step it too) per side, Front and
+  Rear, an axle's two corners moving together; a changed one carries a hairline and says what it was
+  ("was 52 mm"). A step no setup for the car was saved at reads from the nearest named one ("P2 + 1").
+  Changes are a draft: the toolbar says how many are not saved, with Discard and the primary "Save to
+  the game"; leaving with a draft asks first. The property panel holds the properties (category,
+  conditions, style as pickers, the file), On track (best, median, laps, against the other variants)
+  and the versions, newest first, each saying what it changed and whether the game or Sprint saved
+  it; the draft heads them as "Not saved yet". A version opens read-only with "Show now"; Export… at
+  the panel's foot saves the version shown elsewhere.
+
+### Race engineer
+
+The page is the live link, with no sidebar: there is only ever one link, and the pages belong to the
+pit wall, its own instrument in its own windows. Not linked, the page offers the two ways in (Watch a
+driver, Share your driving); while the codes are traded, the steps. Linked as the engineer, the
+toolbar's primary is Open the pit wall; the page says who you are watching (car, track, session,
+lap), then flat rows: the pit wall's pages (their tiles, on the wall or in their own window, with New
+window or Bring forward) and what was sent to the driver, each with what became of it. Linked as the
+driver, the rows are what you share (the telemetry, and the session plan as a switch) and what your
+engineer sent. Linked either way, the property panel holds the link: its status, the connection
+(route, delay, telemetry rate, loss), on the engineer's side what the driver shares (session plan,
+radio), and Disconnect at its foot.
+
 ### Context menu
 
-Glass menu for actions on the current item (right-click, Shift+F10, "…"). Most frequent
-first, grouped with separators, destructive last in danger text, shortcuts right-aligned. On macOS
-menu items are text only (an item without a label keeps its icon). The same actions MUST be
+Glass menu for actions on the current item (right-click, Shift+F10, "…"), in the menus' one look
+([Navigation](#navigation)). Most frequent first, groups named by small heads (never separator
+lines; a menu of one group needs none), each item with its icon and its key as a key cap,
+destructive last in danger text. The same actions MUST be
 reachable another way. NEVER put value selections in a context menu.
 
 ### Notification and InfoBar
@@ -380,10 +703,9 @@ unless they carry actions. Persistent page-level states use an inline InfoBar (`
 errors belong at the field, never in a notification.
 
 - The InfoBar is a flat inline alert: the status tint, bold title and message in the tint's text
-  colour (`--infobar-*-text`). The brand look leads with a small status icon disc; macOS draws the
-  component sheet's alert with no disc.
+  colour (`--infobar-*-text`), led by a small status icon disc.
 - A state that is informational and offers no action is an indicator, not a banner. The game
-  link is the status bar's first item and the Overview's game card; Help & diagnostics lists it
+  link is the status bar's first item; Help & diagnostics lists it
   first in its Checks, with the source's own reason when it is not live.
 
 ### Toast
@@ -410,7 +732,7 @@ in production; NEVER put a chart inside a KPI card.
 ## Content
 
 - English copy. Short labels, nouns for segments, verbs for actions. No emoji.
-- No redundant captions: the page title (the toolbar on macOS) names the page; headers carry status
+- No redundant captions: the page title (the toolbar) names the page; headers carry status
   and actions only.
 
 ## Iconography
@@ -420,7 +742,7 @@ Line icons on a 24px grid, consistent stroke, round caps and joins, `currentColo
 ## Accessibility
 
 - Text meets 4.5:1 on its ground in both themes; `label-secondary` is the lightest allowed text color.
-- 2px focus ring on every focusable control (the 3px brand halo on macOS); focus is distinct from
+- 2px focus ring on every focusable control; focus is distinct from
   selection.
 - Status is never color-only.
 - Dialogs trap focus and return it to the trigger on close.

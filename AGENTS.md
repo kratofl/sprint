@@ -85,8 +85,8 @@ short, current, and tool-agnostic. Deeper material lives in `docs/` (index:
   Postgres (relational) and InfluxDB (time-series telemetry).
 - `web/`: Next.js frontend.
 - `packages/types/`: shared TypeScript contracts.
-- `packages/tokens/`: design tokens — `desktop.css` (desktop, the brand look),
-  `macos.css` (desktop on macOS, overlaid on `desktop.css`) and `web.css` (web).
+- `packages/tokens/`: design tokens — `desktop.css` (desktop, the brand look on
+  every OS) and `web.css` (web).
 - `packages/dashboard/renderer/`: the dash renderer, a Rust crate. It draws every
   dash picture: natively in the host for USB screens, as WebAssembly for the
   editor, dash stills and browser displays.
@@ -100,7 +100,7 @@ short, current, and tool-agnostic. Deeper material lives in `docs/` (index:
   both the API server and the desktop client; references `Sprint.Desktop.Api`.
 - `app/Sprint.Games`: game adapter implementations against the desktop contract.
 - `packages/types`: shared TypeScript contracts (desktop-mirror telemetry types).
-- `packages/tokens`: design tokens (`desktop.css`, `macos.css`, `web.css`).
+- `packages/tokens`: design tokens (`desktop.css`, `web.css`).
 - `api/Sprint.Api/Data` (`SprintDbContext`) + `api/Sprint.Api/Services`: API
   persistence ownership (Postgres relational; InfluxDB time-series).
 - `web/schema.graphql`: committed GraphQL schema; source for web codegen (`make schema`).
@@ -147,7 +147,7 @@ short, current, and tool-agnostic. Deeper material lives in `docs/` (index:
   data in, `REPLAY=<recording>` replays telemetry); drive it with `app/desktop/scripts/cdp.mjs`, stop
   it with `node app/desktop/scripts/agent-app.mjs stop <run folder>`
 - Smoke test the real app (CI runs it on Windows): `make smoke-app` — hidden run on a replayed
-  race, every page in the sidebar, fails on any uncaught exception or console error
+  race, every page on the rail, fails on any uncaught exception or console error
 - Start the native host alone: `make dev-host` (no UI)
 - Dev runs keep their data in the checkout's `app/desktop/.dev/data`, never the
   installed app's. Without the game, `make dev-data` fills it with the laps of every
@@ -195,9 +195,9 @@ packages; `make test-app` runs the crate's tests with the others.
 - For frontend/browser testing and UI-flow debugging, use Playwright MCP.
 - Do not claim desktop UI work is complete until you have looked at it rendered.
   The preview harness in `app/desktop/scripts/preview/` renders any view from a
-  stubbed `window.sprint` (real or sample state), light or dark, in the Windows
-  or the macOS look (`platform=mac`), and screenshots it with Electron (see its
-  `README.md`).
+  stubbed `window.sprint` (real or sample state), light or dark, with Windows' or
+  (`platform=mac`) macOS's keys and traffic-light inset, and screenshots it with
+  Electron (see its `README.md`).
 - For dash rendering changes, render a preset with the crate's `--dash` example
   at the panel size, look at the PNG and check it against
   `docs/internals/dash-rendering.md`: layout, alignment, clip direction, weights
@@ -282,31 +282,38 @@ more code. Review should converge, not just find more.
 
 - `docs/design/DESIGN.md` is the product design system; its MUST/NEVER rules
   are binding. The wheel dash rules are in `docs/internals/dash-rendering.md`.
-- On Windows and Linux the desktop app wears the Sprint brand look on a tool's
-  shell: a full-height 224px sidebar with every page by name under Drive, Car & rig
-  and Team (Settings and Help at its foot; a 56px rail of icons when folded) and the
-  Sprint mark (`shell/Sidebar.tsx`), no explorer beside a page (Settings alone keeps its
-  section list), a 48px toolbar carrying the page's name and actions (the OS caption
-  buttons at its right end), a 24px status bar, the page as one flat sheet with cards as hairline-topped
-  sections, the pro look (quiet, colourless chrome; 24px controls with a light fill, a hairline and a hard 1px
+- The desktop app wears one look on every OS, the Sprint brand look on a tool's
+  shell in three levels, all on the window's colour but the panel: a 32px menu strip
+  across the top (`shell/MenuStrip.tsx`) with the Sprint mark over the rail, then File,
+  Edit, View, Session, Tools and Help, the same on every page, and the OS window buttons
+  (Windows' caption buttons at its right end, macOS's traffic lights at its left, in the
+  mark's place); under it a 56px rail of page icons with their names as tooltips, in
+  groups parted by space (`shell/nav.ts`, `shell/Rail.tsx`; Settings and Help at its
+  foot); an area's own sidebar beside it where the area has one (Settings, Help, Devices,
+  Dashes, Setups and Sessions; `hasExplorer` in `shell/nav.ts`, `shell/Explorer.tsx`); one rounded, hairline-edged panel with a 40px toolbar carrying
+  the page's name and actions over the page, cards as rounded boxes one step lighter than
+  the panel; a 24px
+  status bar. The pro look (quiet, colourless chrome; 24px controls with a light fill, a hairline and a hard 1px
   edge below; docs/design/DESIGN.md),
   glass only on small floating layers, bundled Figtree;
-  tokens `@sprint/tokens/desktop.css`. On macOS it wears the native look (macOS 27
-  HIG) on the same shell: the sidebar on vibrancy (folding hides it), a 52px toolbar, borderless 24px controls,
-  tokens `@sprint/tokens/macos.css` overlaid on `desktop.css` under the same names. Reference for macOS: the mockups in `docs/design/mockups/`.
-- Electron passes the look as `?platform=mac|windows`; the renderer sets
-  `<html data-platform>`. The shell layout and the brand shapes live in
-  `app/desktop/src/styles.css`; Mac-only shapes go in
-  `app/desktop/src/styles.mac.css`, each rule under
-  `:where([data-platform="mac"])`; views stay platform-neutral (the shell moves a
-  `PageHeader`'s actions into the toolbar on both).
+  tokens `@sprint/tokens/desktop.css`. macOS's own menu bar keeps only its standard
+  roles (`electron/appMenu.ts`).
+- One command registry (`app/desktop/src/shell/commands.ts`, arranged into menus by
+  `shell/menus.ts`) feeds the menu strip, the command palette and the shell's keys. A menu item exists only when something can run it; what does not
+  apply right now is greyed, never hidden.
+- Electron passes the OS as `?platform=mac|windows`; the renderer sets
+  `<html data-platform>`. It changes only the shortcuts (⌘ for Ctrl, via
+  `shell/shortcuts.ts`; ⌘H stays the system's Hide) and, on a Mac, the title bars'
+  left inset for the traffic lights (the end of `app/desktop/src/styles.css`).
+  Nothing else may differ by platform: the shell layout and every shape live in
+  `app/desktop/src/styles.css`, and views stay platform-neutral.
 - The web app uses its own design system (`docs/design/DESIGN.md` → Web app):
   `@sprint/tokens/web.css` mapped to Tailwind in `web/app/globals.css`, shadcn/ui
   primitives in `web/components/ui/` and the shared patterns in
   `web/components/app/` (`PageHeader`, `useToast`, sheets, `MetricStrip`,
   `DataTable`, charts). Pages compose those; the sign-in page and the light-trails
   backdrop keep their own look.
-- Only brand and status colors carry across platforms. Brand `#ff6a00` is
+- Brand `#ff6a00` is
   `--brand-500`: the one primary button per view and progress. Where you are
   (current area, tab, row) is neutral, never orange. Text on it is the dark `--on-brand`, never white. Buttons never glow.
 - Light **and** dark ship everywhere and follow the OS (`prefers-color-scheme`,
@@ -314,11 +321,10 @@ more code. Review should converge, not just find more.
 - Use only the token custom properties (`--window`, `--layer`, `--surface`,
   `--label*`, `--control-*`, `--brand-500`, …). Do not hardcode hex in
   `app/desktop` or `packages/dashboard`; a missing token goes into the token
-  file for both themes, in `desktop.css` and `macos.css` alike
-  (`app/desktop/src/macTokens.test.ts` enforces parity). The Electron main
-  process cannot read CSS, so it repeats `--window`/`--toolbar`/`--label` (Windows caption
-  buttons) and the solid `--sidebar` (macOS Reduce Transparency) in
-  `app/desktop/electron/windowChrome.ts`.
+  file (`desktop.css`) for both themes. The Electron main process cannot read CSS,
+  so it repeats `--window`/`--toolbar`/`--label` (the window background,
+  and Windows' caption buttons on the main window's strip or another window's
+  toolbar) in `app/desktop/electron/windowChrome.ts`.
 - Desktop views use the shared primitives in `app/desktop/src/styles.css`
   (`.button` + `primary`/`subtle`/`destructive`, `.card`, `.kpi`, `.infobar`,
   `.list-row`, `.menu-flyout`, `.segmented`, `.meter`, `.empty-state`,
@@ -343,11 +349,10 @@ more code. Review should converge, not just find more.
 `docs/design/DESIGN.md` is the authority here; this is a summary of it, not a
 second opinion. If the two ever disagree, `docs/design/DESIGN.md` wins.
 
-- Desktop UI on Windows and Linux is the bundled Figtree, the web's face
+- Desktop UI is the bundled Figtree on every OS, the web's face
   (`--font-text`, `--font-display` in `desktop.css`; the font file is in
-  `app/desktop/src/fonts/`). On macOS it is SF, the system font (`macos.css`).
-  13px/20px base, the toolbar title names the page (15px; 17px on macOS), 14px semibold card
-  titles, 11px semibold column heads.
+  `app/desktop/src/fonts/`). 13px/20px base, the toolbar title names the page
+  (15px), 14px semibold card titles, 11px semibold column heads.
 - Web UI is the bundled Figtree on every platform (`--font-sans` in
   `web/app/globals.css`); the sign-in page keeps its own stack.
 - Inter (wheel labels) and Saira Semi Condensed (wheel numerics) are dash faces,

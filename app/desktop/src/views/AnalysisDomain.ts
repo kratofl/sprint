@@ -83,6 +83,14 @@ export type CorpusSession = {
   make: string | null
   /** How its car and track are shown on its page (host: `CarMarks`). */
   marks: CarMarks
+  /** How wet the racing line was, 0 (dry) to 1; null when not recorded. */
+  wetness: number | null
+  /** Its time on track: every timed lap's time, invalid ones too. */
+  drivenSeconds: number
+  /** How many of its laps count by the run-pace rule (`RunPace`): no out-, in- or pit lap, none 7 % off its run's best. */
+  cleanLaps: number
+  /** The plan it was driven for, as the host stamped its laps; null when none was active. Sessions groups a weekend by it. */
+  planId: string | null
 }
 
 export type CorpusLap = {
@@ -105,6 +113,10 @@ export type CorpusLap = {
   fuelUsedLiters: number | null
   /** When the lap ended; null for imported laps. */
   completedAt: string | null
+  /** Whether it went through the pit lane (an out-lap, an in-lap, a stop); null when not recorded. */
+  pitLane: boolean | null
+  /** Its sector times in seconds, in order; empty when the game gave none. */
+  sectors: number[]
   /** Notes left on the lap: the driver's own, then any it was shared with. */
   notes: LapNote[]
 }
@@ -183,6 +195,8 @@ export type AnalysisState = {
   /** Every run of your sessions with the open session's car on its track, newest session first: what Compare runs offers. */
   courseRuns: CorpusRun[]
   notice: string | null
+  /** The session being recorded right now, by id; null out of the game. */
+  recording: string | null
 }
 
 function parseContext(value: unknown): LapHistoryContext {
@@ -225,6 +239,10 @@ function parseSession(value: unknown): CorpusSession | null {
     classTag: typeof value.classTag === 'string' && value.classTag !== '' ? value.classTag : 'Other',
     make: stringOrNull(value.make),
     marks: parseCarMarks(value.marks, context.carType ?? context.carModel),
+    wetness: numberOrNull(value.wetness),
+    drivenSeconds: typeof value.drivenSeconds === 'number' && value.drivenSeconds > 0 ? value.drivenSeconds : 0,
+    cleanLaps: typeof value.cleanLaps === 'number' && value.cleanLaps > 0 ? value.cleanLaps : 0,
+    planId: typeof value.planId === 'string' && value.planId !== '' ? value.planId : null,
   }
 }
 
@@ -248,6 +266,8 @@ export function parseCorpusLap(value: unknown): CorpusLap | null {
     rearCompound: stringOrNull(value.rearCompound),
     fuelUsedLiters: numberOrNull(value.fuelUsedLiters),
     completedAt: stringOrNull(value.completedAt),
+    pitLane: typeof value.pitLane === 'boolean' ? value.pitLane : null,
+    sectors: Array.isArray(value.sectors) ? value.sectors.filter((sector): sector is number => typeof sector === 'number' && sector > 0) : [],
     notes: Array.isArray(value.notes) ? value.notes.map(parseLapNote).filter((note): note is LapNote => note !== null) : [],
   }
 }
@@ -302,6 +322,7 @@ export const EMPTY_ANALYSIS_STATE: AnalysisState = {
   courseLaps: [],
   courseRuns: [],
   notice: null,
+  recording: null,
 }
 
 /** Narrows `SprintState.analysis` (present on the wire, undeclared on the bridge type) once, at this boundary. */
@@ -321,6 +342,7 @@ export function parseAnalysisState(sprint: SprintState): AnalysisState {
     courseLaps: laps(analysis.courseLaps),
     courseRuns: runs(analysis.courseRuns),
     notice: stringOrNull(analysis.notice),
+    recording: stringOrNull(analysis.recording),
   }
 }
 
@@ -494,10 +516,11 @@ export type ChartInterpolation = 'Linear' | 'Stepped'
 
 /**
  * Which colour a line wears: each telemetry channel keeps its own everywhere (`--channel-*`),
- * `other` is the second lap of a comparison, `neutral` a line that is no channel (time gained),
- * `extra` a channel without a colour of its own sharing a chart with another (purple).
+ * `other` is the second lap of a comparison, `neutral` a line that is no channel (time gained)
+ * or the shown lap of a compare set, `extra` a channel without a colour of its own sharing a chart
+ * with another (purple), `lap1`…`lap4` the compare set's other laps (blue, purple, green, yellow).
  */
-export type SeriesTone = 'speed' | 'throttle' | 'brake' | 'steering' | 'gear' | 'other' | 'neutral' | 'extra' | WheelTone
+export type SeriesTone = 'speed' | 'throttle' | 'brake' | 'steering' | 'gear' | 'other' | 'neutral' | 'extra' | WheelTone | 'lap1' | 'lap2' | 'lap3' | 'lap4'
 
 /** A wheel's line: each corner of the car keeps one colour in every chart of the four (`--channel-fl` …). */
 export type WheelTone = 'fl' | 'fr' | 'rl' | 'rr'
@@ -775,10 +798,10 @@ export const buildDeleteLapNote = (lap: CorpusLap, noteId: string): SprintComman
 /** What a page says after a lap file was saved or opened. */
 export type LapFileNotice = { tone: 'success' | 'info' | 'error'; title: string; message: string }
 
-/** A lap file that could not be opened or added, for Analysis and On track alike. */
+/** A lap file that could not be opened or added, for Sessions. */
 export const lapFileFailed = (error: string): LapFileNotice => ({ tone: 'error', title: 'Lap file not opened', message: error })
 
-/** What filing a friend's confirmed `.sprintlap` said, for Analysis and On track alike. */
+/** What filing a friend's confirmed `.sprintlap` said, for Sessions. */
 export const importNotice = (result: LapImportResult): LapFileNotice => {
   switch (result.outcome) {
     case 'failed':

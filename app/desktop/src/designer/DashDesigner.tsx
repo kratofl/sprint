@@ -12,6 +12,8 @@ import { parseSettings } from '../views/SettingsDomain'
 import { useDesignerDoc, type DesignerDocApi } from './useDesignerDoc'
 import { LayoutSection, type VersionInfo } from './LayoutSection'
 import { LapReviewSection } from './LapReviewSection'
+import { PageTabs } from './PageTabs'
+import { shownPage } from './layoutOps'
 import { PitLimiterSection } from './PitLimiterSection'
 import { SettingsSection } from './SettingsSection'
 import { isInOverlay, isTypingTarget } from './keys'
@@ -54,8 +56,8 @@ type PendingCopy = { known: ReadonlySet<string>; then: (copyId: string) => void 
 /**
  * The dash designer window's page (`?designer=<dashId>`, electron/designerWindows.ts): one dash on
  * a stage, no app shell. It keeps its own state subscription, like the app shell does, and
- * renders nothing of the dash once the dash is gone (the window closes with it). The scope in the
- * title bar picks which version of the dash the sections edit (variants.ts).
+ * renders nothing of the dash once the dash is gone (the window closes with it). The scope path in
+ * the title bar picks which version of the dash the sections edit (variants.ts).
  */
 export function DashDesigner({ dashId }: { dashId: string }) {
   const [sprint, setSprint] = useState<SprintState | null>(null)
@@ -353,48 +355,48 @@ function DesignerWindow({
         </div>
       </header>
 
-      <div className="designer-stage" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${section}`}>
-        {section === 'layout' && (
-          <LayoutSection
-            doc={doc}
-            frame={frame}
-            chosenPageId={chosenPageId}
-            onChoosePage={setChosenPageId}
-            modes={modeActions}
-            view={view}
-            previewState={previewState}
-            showGrid={showGrid}
-            version={version}
-          />
-        )}
-        {section === 'review' && (
-          <LapReviewSection doc={doc} frame={frame} previewState={previewState} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />
-        )}
-        {section === 'pitLimiter' && <PitLimiterSection doc={doc} pageId={chosenPageId} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />}
-        {section === 'settings' && (
-          <SettingsSection
-            layout={layout}
-            apply={doc.apply}
-            categories={categories}
-            screens={screens}
-            losses={losses}
-            onCategory={(category) => void runAfterSave(() => send(buildDashSetCategory(layout.id, category)), 'The category could not be changed.')}
-            onScreenProfile={(profileId) => void runAfterSave(() => send(buildDashSetScreenProfile(layout.id, profileId)), 'The screen size could not be changed.')}
-            onDuplicate={() => void runAfterSave(duplicate, 'The dash could not be duplicated.')}
-            onReset={() => void runAfterSave(() => send(buildDashReset(layout.id)), 'The dash could not be reset.')}
-            onOpenDashSettings={() => void bridge.openDashSettings()}
-            onDelete={() => void send(buildDashDelete(layout.id)).catch((error: unknown) => setActionError(error instanceof Error ? error.message : 'The dash could not be deleted.'))}
-          />
-        )}
+      {/* One rounded panel: the pages as tabs (another section's name) as its toolbar, the section's panes under it. */}
+      <div className="designer-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${section}`}>
+        <div className="designer-tabbar">
+          {section === 'layout' ? (
+            <PageTabs layout={layout} pageId={shownPage(layout, chosenPageId)?.id ?? ''} onSelectPage={setChosenPageId} apply={doc.apply} modes={modes} />
+          ) : (
+            <h1 className="designer-tabbar-title">{SECTIONS.find((candidate) => candidate.id === section)?.label}</h1>
+          )}
+        </div>
+        <div className="designer-stage">
+          {section === 'layout' && (
+            <LayoutSection doc={doc} frame={frame} chosenPageId={chosenPageId} modes={modeActions} view={view} previewState={previewState} showGrid={showGrid} version={version} />
+          )}
+          {section === 'review' && (
+            <LapReviewSection doc={doc} frame={frame} previewState={previewState} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />
+          )}
+          {section === 'pitLimiter' && <PitLimiterSection doc={doc} pageId={chosenPageId} modes={modeActions} onOpenDashSettings={() => void bridge.openDashSettings()} />}
+          {section === 'settings' && (
+            <SettingsSection
+              layout={layout}
+              apply={doc.apply}
+              categories={categories}
+              screens={screens}
+              losses={losses}
+              onCategory={(category) => void runAfterSave(() => send(buildDashSetCategory(layout.id, category)), 'The category could not be changed.')}
+              onScreenProfile={(profileId) => void runAfterSave(() => send(buildDashSetScreenProfile(layout.id, profileId)), 'The screen size could not be changed.')}
+              onDuplicate={() => void runAfterSave(duplicate, 'The dash could not be duplicated.')}
+              onReset={() => void runAfterSave(() => send(buildDashReset(layout.id)), 'The dash could not be reset.')}
+              onOpenDashSettings={() => void bridge.openDashSettings()}
+              onDelete={() => void send(buildDashDelete(layout.id)).catch((error: unknown) => setActionError(error instanceof Error ? error.message : 'The dash could not be deleted.'))}
+            />
+          )}
 
-        {actionError && (
-          <div className="infobar error designer-notice" role="alert">
-            <span className="infobar-icon" aria-hidden="true">
-              !
-            </span>
-            <span className="infobar-message">{actionError}</span>
-          </div>
-        )}
+          {actionError && (
+            <div className="infobar error designer-notice" role="alert">
+              <span className="infobar-icon" aria-hidden="true">
+                !
+              </span>
+              <span className="infobar-message">{actionError}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       <footer className="statusbar">

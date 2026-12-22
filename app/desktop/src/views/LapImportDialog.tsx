@@ -11,7 +11,7 @@ import type { LapFileNotice } from './AnalysisDomain'
 type LapImport = { phase: 'closed' } | { phase: 'confirm'; offer: LapFileOffer } | { phase: 'adding'; offer: LapFileOffer }
 
 /**
- * Importing a friend's `.sprintlap` (#198), for Analysis and On track alike: `open` shows the
+ * Importing a friend's `.sprintlap` (#198), for Sessions: `open` shows the
  * file picker, the host reads the file without filing it, and `dialog` shows what it holds until
  * the driver adds it or cancels. Nothing goes into the corpus before Add. A file that cannot be
  * read, and how the add went, come back through `onNotice` for the page's own infobar.
@@ -81,7 +81,7 @@ function LapImportDialog({ offer, adding, onAdd, onCancel }: { offer: LapFileOff
           <span className="infobar-message">Adding it again would change nothing.</span>
         </div>
       ) : (
-        <p className="content-dialog-text">It joins your laps as a shared lap, to compare with in Analysis and to chase on track.</p>
+        <p className="content-dialog-text">It joins your laps as a shared lap, to compare with in Sessions and to chase on track.</p>
       )}
       <dl className="import-breakdown" aria-label="The lap in the file">
         {lapFileFacts(offer, drivenWhen).map((fact) => (

@@ -1,57 +1,12 @@
-/* Devices (DevicesView.tsx), one device's page (DeviceDetail.tsx) and Add device
-   (DevicesAddDialog.tsx). Builds on the shared primitives in styles.css (.card, .list-card,
-   .list-row, .segmented, .tabs, .status, .infobar, .content-dialog, …) and SettingsLayout's
-   setting cards; this file only lays them out. Tokens come from @sprint/tokens/desktop.css only. */
+/* Devices (DevicesView.tsx): the devices in the sidebar, one device's page (DeviceDetail.tsx) and
+   Add device (DevicesAddDialog.tsx). Builds on the shared primitives in styles.css (.list-row,
+   .explorer-row, .tabs, .status, .infobar, .content-dialog, …) and SettingsLayout's setting cards;
+   this file only lays them out. Tokens come from @sprint/tokens/desktop.css only. */
 
 .devices,
 .device-detail {
   display: flex;
   flex-direction: column;
-}
-
-/* ── Overview ─────────────────────────────────────────────────────────────── */
-
-.devices-layout .segmented-item {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  padding: 0;
-}
-
-/* The groups and the empty line start a little under the tool row (ListTools). */
-.list-tools + .devices-group,
-.list-tools + .devices-none,
-.list-tools + .dashes-infobar {
-  margin-top: 16px;
-}
-
-.devices-filter-count {
-  margin-left: 4px;
-  color: var(--label-secondary);
-  font-weight: 400;
-}
-
-.devices-none {
-  margin: 0;
-}
-
-.devices-group + .devices-group {
-  margin-top: 20px;
-}
-
-.devices-group-title {
-  display: flex;
-  gap: 8px;
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.devices-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
 }
 
 .devices-name {
@@ -89,104 +44,20 @@
   filter: grayscale(1);
 }
 
-/* Tile: the whole card opens the device. */
-.devices-tile {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.devices-tile:hover {
-  border-color: var(--control-stroke);
-  background: var(--subtle-hover);
-}
-
-/* A tile is a thing to open, so it keeps its framed box where the page flattens cards into
-   sections (styles.css). Dashes' tiles share it. */
-.card.devices-tile {
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.card.devices-tile:hover {
-  border-color: var(--control-stroke);
-}
-
-/* A tile still loading is nothing to open yet. */
-[aria-busy='true'] .card.devices-tile:hover {
-  border-color: var(--card-stroke);
-  background: var(--surface);
-}
-
-.devices-tile-image {
-  height: 170px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--card-stroke);
-  background: var(--layer);
-}
-
-.devices-tile-image svg {
-  width: 28px;
-  height: 28px;
-}
-
-.devices-tile-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 12px 16px 14px;
-}
-
-.devices-tile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
-.devices-tile-head .devices-name {
-  font-size: 14px;
-  line-height: 20px;
-}
-
-/* List: picture | name | screen | status | chevron, header and rows share the columns. */
-.devices-columns {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1.6fr) minmax(0, 1fr) 160px 16px;
-  align-items: center;
-  gap: 16px;
-}
-
-.list-row.devices-row {
-  min-height: 52px;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.devices-thumb {
-  width: 56px;
+/* A device in the sidebar: its picture on a small stage beside the name and status. */
+.devices-side-image {
+  width: 40px;
   height: 40px;
+  flex: none;
   padding: 2px;
+  border: 1px solid var(--card-stroke);
   border-radius: var(--radius-control-small);
-  background: var(--layer);
+  background: var(--surface);
 }
 
-.devices-thumb svg {
+.devices-side-image svg {
   width: 16px;
   height: 16px;
-}
-
-.devices-chevron {
-  color: var(--label-tertiary);
 }
 
 /* ── One device ───────────────────────────────────────────────────────────── */

@@ -6,7 +6,6 @@ import type { ButtonState, SprintCommand } from '../bridge'
 import { NumberBox } from '../designer/controls'
 import { PageCrumbs } from '../shell/PageCrumbs'
 import { PageHeader } from '../shell/PageHeader'
-import { viewLabel } from '../shell/nav'
 import { Slider } from '../shell/Slider'
 import { Status } from '../shell/Status'
 import { Switch } from '../shell/Switch'
@@ -60,7 +59,7 @@ const alertOf = (alerts: readonly DashAlertSettings[], type: DashAlertType): Das
   alerts.find((alert) => alert.type === type) ?? dashAlertDefaults.find((alert) => alert.type === type) ?? dashAlertDefaults[0]
 
 /**
- * Dashes > Settings, a level below the Dashes overview: what every dash shares. Acknowledge (the
+ * Dash settings, at the foot of the Dashes sidebar: what every dash shares. Acknowledge (the
  * wheel button that takes an alert down on every dash), then every alert in groups, each with its
  * switch. The picked alert plays on a real dash on the right, with its size, colours and duration
  * below it; it plays again on every change and on Play again.
@@ -71,7 +70,6 @@ export function DashSettings({
   alerts,
   buttons,
   send,
-  onBack,
 }: {
   layouts: readonly DashLayout[]
   devices: readonly Device[]
@@ -79,8 +77,6 @@ export function DashSettings({
   alerts: readonly DashAlertSettings[]
   buttons: ButtonState
   send: (command: SprintCommand) => Promise<void>
-  /** Back to all dashes: the "Dashes" in the toolbar's path (Alt+Left is the parent's `usePageUp`). */
-  onBack: () => void
 }) {
   const [picked, setPicked] = useState<DashAlertType>('tc_change')
   const [error, setError] = useState<string | null>(null)
@@ -100,7 +96,7 @@ export function DashSettings({
   return (
     <div className="dash-settings">
       <PageHeader title="Dashes" />
-      <PageCrumbs root={{ label: viewLabel('Dashes'), go: onBack }} trail={[{ label: 'Settings for every dash' }]} />
+      <PageCrumbs root={{ label: 'Dash settings' }} trail={[]} />
       <p className="muted dash-settings-intro">Alerts, the Ack button and the lap review show the same on every dash you drive with.</p>
 
       {error && (
@@ -218,11 +214,14 @@ function AckList({ rows, send }: { rows: readonly AckRow[]; send: (command: Spri
 
   useEffect(() => {
     if (!waiting) return
+    // Ahead of the shell's keys (capture), so Escape stops the wait and does not also go up a level.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') send({ type: 'devices.buttonCancel' })
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      send({ type: 'devices.buttonCancel' })
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [waiting, send])
 
   return (

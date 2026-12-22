@@ -125,7 +125,7 @@ popup's cells (the lap review) keep theirs above.
 Colours are the driver's, not the dash's (the driver's call, 2026-11-23: Sprint draws its own look;
 a driver picks what colours mean, not hex values). One app-wide setting, Settings › Colours
 (`ColourSettings` in Core), reaches every dash in the scene's `settings.colours`; the pit wall and
-Analysis read the same setting through `DashColoursContext`. It holds:
+Sessions read the same setting through `DashColoursContext`. It holds:
 
 - a **colour theme** that sets only the scale's cold and good (`themed_palette`): Sprint (blue,
   green), Calm (grey, and good in the plain value colour, so only trouble is coloured), Strict

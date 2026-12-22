@@ -1,8 +1,7 @@
 @import '@sprint/tokens/desktop.css';
 
-/* Desktop UI type is Figtree, the brand face the web uses too, bundled so nothing
-   loads from the internet (--font-text/--font-display in desktop.css; macos.css
-   swaps in SF on a Mac). The dash faces (Inter, Saira SemiCondensed) are not app
+/* Desktop UI type is Figtree, the brand face the web uses too, on every OS, bundled so
+   nothing loads from the internet (--font-text/--font-display in desktop.css). The dash faces (Inter, Saira SemiCondensed) are not app
    fonts: the dash renderer (packages/dashboard/renderer) compiles them in. App UI
    must never name either family. */
 @font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: block; src: url('./fonts/Figtree-latin.woff2') format('woff2'); }
@@ -12,8 +11,8 @@
    calm canvas, cards one hairline off it, flat fills for controls, glass only
    on small floating layers. Every value in this file comes from
    @sprint/tokens/desktop.css; the geometry follows the web's desktop scale
-   (docs/design/DESIGN.md → Web app). styles.mac.css reshapes the same markup
-   into the macOS look.
+   (docs/design/DESIGN.md → Web app). It is the one look on every OS: a Mac
+   only gets ⌘ in its keys and room for the traffic lights (end of this file).
 
    Load order: main.tsx imports this file before App, so these shared
    primitives come first in the bundle and every view's CSS lands after them.
@@ -74,31 +73,32 @@ body {
   background: var(--window);
 }
 
+/* Weights: 400 to read, 500 for emphasis, 600 for titles and big figures, never 700. */
+b,
+strong {
+  font-weight: 500;
+}
+
 /* Scrollbars are chrome, so they stay as quiet as a card's hairline edge: a rounded thumb in the
    outline tone on no track, darkening under the pointer. The 2px transparent border insets the
-   thumb inside its 10px gutter. macOS keeps its native overlay scrollbars. */
-:where(html:not([data-platform="mac"]))::-webkit-scrollbar,
-:where(html:not([data-platform="mac"])) ::-webkit-scrollbar {
+   thumb inside its 10px gutter. */
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-:where(html:not([data-platform="mac"]))::-webkit-scrollbar-track,
-:where(html:not([data-platform="mac"])) ::-webkit-scrollbar-track,
-:where(html:not([data-platform="mac"]))::-webkit-scrollbar-corner,
-:where(html:not([data-platform="mac"])) ::-webkit-scrollbar-corner {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-:where(html:not([data-platform="mac"]))::-webkit-scrollbar-thumb,
-:where(html:not([data-platform="mac"])) ::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: var(--radius-pill);
   background: var(--control-stroke) padding-box;
 }
 
-:where(html:not([data-platform="mac"]))::-webkit-scrollbar-thumb:hover,
-:where(html:not([data-platform="mac"])) ::-webkit-scrollbar-thumb:hover {
+::-webkit-scrollbar-thumb:hover {
   background-color: var(--label-tertiary);
 }
 
@@ -129,18 +129,22 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* ── App frame: sidebar | explorer | toolbar over content, the status bar below ──
-   One grid on .app. The explorer column is `auto`: only Settings has an explorer, every other
-   page renders none and the column folds to nothing. Chrome (sidebar, explorer, status bar) sits
-   on --window; the toolbar and the page are the one lighter surface, so the eye lands on it. */
+/* ── App frame: three levels (docs/design/DESIGN.md › Shell) ──────────────────
+   One grid on .app. The window's colour carries the chrome: the menu strip across the top, the
+   rail down the left, the status bar along the foot, with no lines between them. The content is
+   one rounded panel inset in the window, a hairline round it: the toolbar is its top, .content
+   the rest. The explorer column is `auto`: a page with its own sidebar (`hasExplorer`, shell/nav.ts) renders one
+   there, framed so it and the panel read as one shape; every other page renders none and the
+   column folds to nothing. */
 
 .app {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  grid-template-rows: 48px minmax(0, 1fr) 24px;
+  grid-template-columns: 56px auto minmax(0, 1fr);
+  grid-template-rows: 32px 48px minmax(0, 1fr) 24px;
   grid-template-areas:
-    "sidebar explorer toolbar"
-    "sidebar explorer content"
+    "strip strip strip"
+    "rail explorer toolbar"
+    "rail explorer content"
     "status status status";
   height: 100vh;
   overflow: hidden;
@@ -148,24 +152,16 @@ a:hover {
   color: var(--label);
 }
 
-/* The sidebar's folded state is restored from persisted settings after the first state load
-   (App.tsx); staying invisible until then avoids painting the wrong width and snapping to the
-   right one a moment later. */
-.app.pending {
-  opacity: 0;
-}
-
-.app.ready {
-  opacity: 1;
-  transition: opacity var(--motion-normal) var(--ease-out);
-}
-
 /* The content scrolls on its own under the toolbar. */
 .content {
   grid-area: content;
   min-width: 0;
   overflow-y: auto;
+  margin: 0 8px 8px 0;
   padding: 16px 20px;
+  border: 1px solid var(--layer-stroke);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
   background: var(--surface);
 }
 
@@ -196,11 +192,120 @@ a:hover {
   }
 }
 
-/* ── Toolbar (48px) ──────────────────────────────────────────────────────────
-   Two zones as one grid: leading (the list toggle, where you are) |
-   trailing (the page's actions, then search), which takes what is left. The
-   bar is the window's title bar: it drags the window, and every control opts
+/* ── Menu strip (32px; shell/MenuStrip.tsx) ───────────────────────────────────
+   Across the top of the window on the window's colour, no line under it: the Sprint mark over the
+   rail, then the six menus. It is the window's title bar: the OS caption buttons overlay its right
+   end (electron/main.ts sizes them to it), its empty part drags the window, and every control opts
    back out. */
+
+.menu-strip-row {
+  grid-area: strip;
+  display: flex;
+  min-width: 0;
+}
+
+/* The Sprint mark, centred over the rail, with no lines round it. */
+.menu-strip-brand {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  flex: none;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.menu-strip-brand img {
+  display: block;
+  width: 20px;
+  height: 20px;
+  -webkit-user-drag: none;
+}
+
+.menu-strip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 8px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* The keyboard's place shows on the title or item it is on (aria-activedescendant), not as a ring
+   round the whole strip. */
+.menu-strip:focus {
+  outline: none;
+}
+
+/* In use, the strip sits over the page, above a layer that closes it on a press anywhere else and
+   keeps the window from dragging under the menu. */
+.menu-strip.active {
+  z-index: 150;
+}
+
+/* Under the strip's menus: two classes, so it beats `.menu-layer`'s z-index further down. */
+.menu-layer.menu-strip-layer {
+  z-index: -1;
+  -webkit-app-region: no-drag;
+}
+
+.menu-strip-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.menu-strip-title {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control-small);
+  background: transparent;
+  color: var(--label);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+
+/* The open menu's title, or the one under the pointer or the keyboard: the neutral hover fill,
+   never the brand colour. */
+.menu-strip-title:hover:not([aria-disabled]),
+.menu-strip-title.open,
+.menu-strip-title.focused {
+  background: var(--subtle-hover);
+}
+
+.menu-strip-title.focused {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* A menu with nothing to pick yet stands greyed. */
+.menu-strip-title[aria-disabled] {
+  color: var(--label-disabled);
+}
+
+/* A menu opens under its title, on the strip's hairline; a submenu beside its item (inline place). */
+.menu-strip-flyout {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  width: 280px;
+  -webkit-app-region: no-drag;
+}
+
+/* Electron reads drag regions in document order, not by what is drawn on top: the toolbar and the
+   explorer's head come after the strip, and would drag the window under a menu hanging over them.
+   While one is open, they stop dragging. */
+.app:has(.menu-strip-flyout) :is(.titlebar, .explorer-head) {
+  -webkit-app-region: no-drag;
+}
+
+/* ── Toolbar (40px): the panel's top, no line under it: it runs into the page ──
+   Two zones as one grid: leading (back, where you are) | trailing (the page's actions, then
+   search), which takes what is left. It drags the window like the strip above it, and every
+   control opts back out. */
 
 .titlebar {
   grid-area: toolbar;
@@ -208,10 +313,13 @@ a:hover {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
-  height: 48px;
+  height: 40px;
   min-width: 0;
-  padding: 0 0 0 16px;
-  border-bottom: 1px solid var(--layer-stroke);
+  margin: 8px 8px 0 0;
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--layer-stroke);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--toolbar);
   user-select: none;
   -webkit-app-region: drag;
@@ -323,10 +431,6 @@ button.titlebar-path-crumb:hover {
   /* The same gap as between the actions, so search sits in their rhythm. */
   gap: 8px;
   min-width: 0;
-  /* The OS caption buttons overlay the right edge. The titlebar-area env()
-     values describe the space left for the app, so nothing lands under them.
-     Outside Electron they fall back to a 12px inset. */
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px);
 }
 
 .titlebar-actions {
@@ -423,187 +527,71 @@ button.titlebar-path-crumb:hover {
   white-space: nowrap;
 }
 
-/* ── Sidebar (224px, full height; a 56px rail of icons when folded; shell/Sidebar.tsx) ── */
+/* ── Rail (56px under the mark; shell/Rail.tsx) ─────────────────────────────────
+   The app's pages as icons on the window's colour, no line beside it. Inactive icons are the
+   dimmest; hover and the current page bring them to full colour, the current one on a neutral
+   fill. The groups part by space. */
 
-.sidebar {
-  grid-area: sidebar;
+.app-rail {
+  grid-area: rail;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  width: 224px;
-  padding: 0 8px 8px;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 8px 0;
   overflow: hidden auto;
-  border-right: 1px solid var(--layer-stroke);
-  background: var(--sidebar);
-  transition: width var(--motion-normal) var(--ease-out);
 }
 
-.sidebar.collapsed {
-  width: 56px;
-}
-
-/* The 48px band at the top, level with the toolbar: the mark and name, then the fold toggle. It
-   drags the window like the toolbar beside it. */
-.sidebar-band {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  flex: none;
-  margin: 0 -8px 4px;
-  padding: 0 10px 0 16px;
-  -webkit-app-region: drag;
-}
-
-.sidebar-brand {
-  display: flex;
+.app-rail-spacer {
   flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 20px;
 }
 
-.sidebar-brand img {
-  display: block;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  -webkit-user-drag: none;
-}
-
-.sidebar-toggle {
+.app-rail-item {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 32px;
   flex: none;
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--label-secondary);
-  -webkit-app-region: no-drag;
+  color: var(--label-disabled);
 }
 
-.sidebar-spacer {
-  flex: 1;
+.app-rail-item.spaced {
+  margin-top: 14px;
 }
 
-/* A page: its icon, dimmed until the page is current, then its name. */
-.sidebar-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  flex: none;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--label);
-  font-size: 13px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.sidebar-item svg {
-  flex: none;
-  color: var(--label-tertiary);
-}
-
-.sidebar-toggle:hover,
-.sidebar-item:hover {
+.app-rail-item:hover {
   background: var(--subtle-hover);
   color: var(--label);
 }
 
-.sidebar-toggle:active,
-.sidebar-item:active {
+.app-rail-item:active {
   background: var(--subtle-pressed);
 }
 
-/* The current page: the strong fill, icon and label in full colour; no brand colour for where
-   you are. */
-.sidebar-item.current {
+.app-rail-item.current {
   background: var(--subtle-selected);
-  font-weight: 600;
-}
-
-.sidebar-item:hover svg,
-.sidebar-item.current svg {
   color: var(--label);
 }
 
-.sidebar-item-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A group heading over its pages: a category label, 11px semibold, uppercase and tracked. */
-.sidebar-group {
-  flex: none;
-  padding: 12px 8px 4px;
-}
-
-.sidebar-group-label {
-  display: block;
-  color: var(--label-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 16px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-/* Update-available dot on Settings. */
-.sidebar-item-badge {
+/* Update-available dot on Settings, on the icon's corner. */
+.app-rail-item-badge {
+  position: absolute;
+  top: 5px;
+  right: 6px;
   width: 6px;
   height: 6px;
-  flex: none;
-  margin-left: auto;
   border-radius: var(--radius-pill);
   background: var(--brand-500);
 }
 
-/* Folded: icons only, each page keeps its name as tooltip and accessible name (Sidebar.tsx); a
-   group heading becomes a hairline, and the update dot moves onto the icon's corner. */
-.sidebar.collapsed .sidebar-band {
-  justify-content: center;
-  padding: 0;
-}
-
-.sidebar.collapsed .sidebar-brand,
-.sidebar.collapsed .sidebar-item-label {
-  display: none;
-}
-
-.sidebar.collapsed .sidebar-item {
-  justify-content: center;
-  padding: 0;
-}
-
-.sidebar.collapsed .sidebar-group {
-  margin: 6px 12px;
-  padding: 0;
-  border-top: 1px solid var(--divider);
-}
-
-.sidebar.collapsed .sidebar-group-label {
-  display: none;
-}
-
-.sidebar.collapsed .sidebar-item-badge {
-  position: absolute;
-  top: 5px;
-  right: 10px;
-  margin: 0;
-}
-
-/* ── Rail (68px, full height): the dash designer's sections (designer/DashDesigner.tsx) ── */
+/* ── Rail (68px, from the mark to the status bar, on the window's colour): the dash designer's
+   sections (designer/DashDesigner.tsx) ── */
 
 .rail {
   grid-area: rail;
@@ -614,10 +602,10 @@ button.titlebar-path-crumb:hover {
   width: 68px;
   padding: 0 0 8px;
   overflow: hidden auto;
-  background: var(--sidebar);
+  background: var(--window);
 }
 
-/* The 48px band at the top, level with the toolbar: the Sprint mark. It drags the window. */
+/* The 48px band at the top, level with the title bar: the Sprint mark. It drags the window. */
 .rail-band {
   display: grid;
   place-items: center;
@@ -694,36 +682,35 @@ button.titlebar-path-crumb:hover {
   background: var(--brand-500);
 }
 
-/* ── Explorer (300px): the page's name, then its list (shell/Explorer.tsx; Settings) ── */
+/* ── Explorer (248px): the area's own sidebar, the page's name, then its list (shell/Explorer.tsx;
+   the pages `hasExplorer` names). On the window's colour with its own hairline, rounded at the left and square at
+   the right, where it meets the panel's edge. ── */
 
 .explorer {
   grid-area: explorer;
   display: flex;
   flex-direction: column;
-  width: 300px;
+  width: 248px;
   min-height: 0;
-  border-right: 1px solid var(--layer-stroke);
+  margin: 8px 0;
+  border: 1px solid var(--layer-stroke);
+  border-right: 0;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
   background: var(--window);
 }
 
-/* A band at the top of the explorer's list, level with the toolbar and closed by the same hairline
-   (Settings' search). It drags the window like the toolbar; its controls opt out. */
-.explorer-band {
-  display: flex;
-  align-items: center;
-  height: 48px;
-  flex: none;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--layer-stroke);
-  -webkit-app-region: drag;
+/* Beside the explorer the panel goes square at the left, where the two meet, so they read as one
+   shape. A page that fills none (an opened setup takes the full width) folds it away. */
+.app.with-explorer:has(.explorer-list) .titlebar {
+  border-top-left-radius: 0;
 }
 
-.explorer-band > * {
-  -webkit-app-region: no-drag;
+.app.with-explorer:has(.explorer-list) .content {
+  border-bottom-left-radius: 0;
 }
 
-.explorer-list:has(> .explorer-band:first-child) {
-  padding-top: 0;
+.app.with-explorer:not(:has(.explorer-list)) .explorer {
+  display: none;
 }
 
 .explorer-body {
@@ -734,36 +721,130 @@ button.titlebar-path-crumb:hover {
   overflow-y: auto;
 }
 
+/* The list fills the column, so a foot (`.explorer-foot`) can sit at its bottom. */
 .explorer-list {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  padding: 6px 0 12px;
+  padding: 0 2px 8px;
 }
 
-/* A heading over a run of rows, with its count at the right: a category label, 11px semibold,
-   uppercase and tracked. */
-.explorer-group {
+/* The area's name, level with the toolbar's title and with no line under it, as the toolbar has
+   none, its actions (+ Add) at the right end. It drags the window like the toolbar. */
+.explorer-head {
   display: flex;
-  justify-content: space-between;
-  margin: 12px 0 4px;
-  padding: 0 16px;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  flex: none;
+  padding: 0 8px 0 14px;
+  font: 600 15px/20px var(--font-display);
+  -webkit-app-region: drag;
+}
+
+.explorer-head-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-head button {
+  -webkit-app-region: no-drag;
+}
+
+/* The area's search, under its name. */
+.explorer-search {
+  display: flex;
+  flex: none;
+  padding: 0 6px 8px;
+}
+
+.explorer-search > .search-field {
+  flex: 1;
+}
+
+/* A quiet heading over a run of rows; a click on it folds them away (its chevron turns). */
+.explorer-group-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.explorer-group {
+  min-height: 28px;
+  margin: 8px 0 0;
   color: var(--label-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
-.explorer-list > .explorer-group:first-child {
-  margin-top: 4px;
+.explorer-search + .explorer-group-rows > .explorer-group {
+  margin-top: 0;
 }
 
+.explorer-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.explorer-group-head:hover {
+  color: var(--label);
+}
+
+.explorer-group-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.explorer-group-meta {
+  color: var(--label-secondary);
+}
+
+/* The fold's chevron: down while the rows show, right once they are folded away. */
+.explorer-group-chevron,
+.group-fold-chevron {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--label-tertiary);
+  transition: transform 120ms ease;
+}
+
+:is(.explorer-group-chevron, .group-fold-chevron).folded {
+  transform: rotate(-90deg);
+}
+
+/* Rows (buttons, or links out) are quiet until they are where you are: the name in the secondary
+   colour, the current one in full colour on the selection fill. */
 .list-row.explorer-row {
   gap: 8px;
-  min-height: 32px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding: 0 8px;
+  color: var(--label-secondary);
+  text-decoration: none;
+}
+
+.list-row.explorer-row:hover,
+.list-row.explorer-row.selected {
+  color: var(--label);
+}
+
+.list-row.explorer-row > svg:first-child {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--label-secondary);
 }
 
 .explorer-row-text {
@@ -785,8 +866,39 @@ button.titlebar-path-crumb:hover {
   font-size: 12px;
 }
 
-.list-row.selected .explorer-row-meta {
-  color: var(--label);
+/* A row with a second line (a device's status under its name), its picture beside both. */
+.list-row.explorer-row.two-line {
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px;
+}
+
+.explorer-row-detail {
+  display: flex;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* A quiet tag after a row's name ("yours"). */
+.explorer-row-tag {
+  margin-left: 6px;
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+.explorer-none {
+  margin: 4px 14px;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+/* What stays at the column's foot (Help's driver guide). */
+.explorer-foot {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  padding-top: 8px;
 }
 
 /* ── Status bar (24px) along the foot of the window (shell/StatusBar.tsx) ─── */
@@ -799,7 +911,6 @@ button.titlebar-path-crumb:hover {
   min-width: 0;
   padding: 0 8px;
   overflow: hidden;
-  border-top: 1px solid var(--layer-stroke);
   background: var(--window);
   color: var(--label-secondary);
   font-size: 12px;
@@ -952,7 +1063,9 @@ button.titlebar-path-crumb:hover {
    return).
    - A `.button.subtle` with a leading icon shows only the icon; its text stays
      for screen readers, and the shell gives it a tooltip (toolbarActions.ts).
-   - The `.button.primary` keeps its DOM place (first), so the Tab order
+     A `.tool` one keeps its label (below).
+   - The order is Filter, Display, the page's other actions, then the one
+     `.button.primary` last; views write them in that order, so the Tab order
      matches what is seen.
    - `.command-spacer` becomes the same fixed space as `.command-divider`. */
 
@@ -974,7 +1087,7 @@ button.titlebar-path-crumb:hover {
   flex: none;
 }
 
-.toolbar-items .button.subtle:has(> svg:first-child) {
+.toolbar-items .button.subtle:has(> svg:first-child):not(.tool) {
   gap: 0;
   padding: 0 6px;
   color: var(--label-secondary);
@@ -988,6 +1101,28 @@ button.titlebar-path-crumb:hover {
 .toolbar-items .button.subtle:has(> svg:first-child) > svg {
   width: 16px;
   height: 16px;
+}
+
+/* A toolbar button that keeps its label (`.button.subtle.tool`: Filter, Display), its key in a
+   cap after it: a pill, the label secondary until hover, a hairline one step over its fill. */
+.button.subtle.tool {
+  gap: 6px;
+  padding: 0 8px;
+  border-color: var(--card-stroke);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.toolbar-items .button.subtle.tool {
+  font-size: 12px;
+}
+
+.button.subtle.tool:hover:not(:disabled),
+.button.subtle.tool[aria-expanded='true'] {
+  background: var(--subtle-hover);
+  color: var(--label);
 }
 
 /* A select among the actions is a flat toolbar control, not a form field. */
@@ -1010,7 +1145,7 @@ button.titlebar-path-crumb:hover {
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────
-   The pro look: 24px, 12px text, a light fill and a hairline (--control-stroke, none on a Mac).
+   The pro look: 24px, 12px text, a light fill and a hairline (--control-stroke).
    .button          secondary
    .button.primary  brand-500 + on-brand text, no hairline. One per view.
    .button.subtle   the same as secondary; kept apart for the toolbar's icon items
@@ -1018,7 +1153,7 @@ button.titlebar-path-crumb:hover {
    .button.destructive-solid  final irreversible step only
    .button.small    22px, for dense rows and card footers
    A leading 14px icon tightens the left padding. Depth is a hard 1px edge straight down
-   (--control-edge, --primary-edge; none on a Mac) that flattens while pressed. Never a blur,
+   (--control-edge, --primary-edge) that flattens while pressed. Never a blur,
    never a glow, no movement. */
 
 .button {
@@ -1034,7 +1169,7 @@ button.titlebar-path-crumb:hover {
   background: var(--control-fill);
   color: var(--label);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
   text-decoration: none;
@@ -1076,7 +1211,6 @@ button.titlebar-path-crumb:hover {
   background: var(--brand-500);
   box-shadow: 0 1px 0 var(--primary-edge);
   color: var(--on-brand);
-  font-weight: 600;
 }
 
 .button.primary:hover {
@@ -1113,7 +1247,6 @@ button.titlebar-path-crumb:hover {
   background: var(--danger-text);
   box-shadow: 0 1px 0 color-mix(in srgb, var(--danger-text) 55%, var(--control-edge));
   color: var(--on-status);
-  font-weight: 600;
 }
 
 .button.destructive-solid:hover {
@@ -1212,9 +1345,20 @@ button.titlebar-path-crumb:hover {
   font-size: 12px;
 }
 
+/* A key cap (`<kbd className="kbd">`): a shortcut beside what it runs, in a toolbar button or a
+   search field. */
+.kbd {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control-small);
+  color: var(--label-tertiary);
+  font: 500 10px/14px var(--font-text);
+}
+
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 
-/* One hairline off the canvas, no shadow: cards are edged, not lifted. */
+/* One hairline round it, no shadow: cards are edged, not lifted. */
 .card {
   background: var(--surface);
   border: 1px solid var(--card-stroke);
@@ -1246,18 +1390,12 @@ button.titlebar-path-crumb:hover {
   overflow: hidden;
 }
 
-/* Inside the page, cards are sections: a hairline over each instead of a framed box, so the page
-   reads as one sheet. Dialogs and flyouts raised from the page keep their own shape. At the weight
-   of .card alone, so a card's own state (a tile's hover) still wins. */
+/* Inside the page, cards are rounded boxes one step lighter than the panel, their hairline all
+   round: space and the box carry the structure, not rules. Dialogs and flyouts raised from the
+   page keep their own fill. At the weight of .card alone, so a card's own state (a tile's hover)
+   still wins. */
 :where(.content) .card:where(:not(.content-dialog *, .menu-flyout *)) {
-  border-width: 1px 0 0;
-  border-color: var(--divider);
-  border-radius: 0;
-  background: transparent;
-}
-
-:where(.content) .card.list-card:where(:not(.content-dialog *, .menu-flyout *)) {
-  padding-bottom: 0;
+  background: var(--control-fill);
 }
 
 .card-header {
@@ -1463,8 +1601,9 @@ button.titlebar-path-crumb:hover {
 }
 
 /* ── Chips (tags and status labels) ───────────────────────────────────────── */
-/* DESIGN.md's tag: caption type on a 4px corner. Neutral by default; a tone is the -100 tint with
-   its -700 text (the InfoBar tints), `chip-default` the brand's, `chip-muted` only an outline. */
+/* DESIGN.md's tag: caption type on a 4px corner. Neutral by default, a hairline one step over its
+   fill; a tone is the -100 tint with its -700 text (the InfoBar tints) and no hairline,
+   `chip-default` the brand's, `chip-muted` only an outline. */
 
 .chip {
   display: inline-flex;
@@ -1473,12 +1612,12 @@ button.titlebar-path-crumb:hover {
   height: 18px;
   flex: none;
   padding: 0 6px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-stroke);
   border-radius: var(--radius-control-small);
   background: var(--subtle-selected);
   color: var(--label-secondary);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
 }
@@ -1490,6 +1629,9 @@ button.titlebar-path-crumb:hover {
   border-color: var(--control-stroke);
   background: transparent;
   font-weight: 400;
+}
+:is(.chip-default, .chip-info, .chip-success, .chip-warning, .chip-danger) {
+  border-color: transparent;
 }
 .chip-default {
   background: color-mix(in srgb, var(--brand-500) 16%, transparent);
@@ -1512,8 +1654,9 @@ button.titlebar-path-crumb:hover {
   color: var(--infobar-error-text);
 }
 
-/* A filter chip (views/FilterChip.tsx): "+ Class" dashed while the list is unfiltered, solid once
-   it narrows it; also any small pill that adds or picks one of several (aria-pressed/checked). */
+/* A filter chip (views/FilterChip.tsx): a pill, "+ Class" dashed while the list is unfiltered,
+   solid once it narrows it; also any small pill that adds or picks one of several
+   (aria-pressed/checked). */
 .filter-chip {
   display: inline-flex;
   align-items: center;
@@ -1521,7 +1664,7 @@ button.titlebar-path-crumb:hover {
   height: 22px;
   padding: 0 8px;
   border: 1px dashed var(--slot-stroke);
-  border-radius: var(--radius-control-small);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--label-secondary);
   font: inherit;
@@ -1548,7 +1691,7 @@ button.titlebar-path-crumb:hover {
   border-color: var(--control-stroke);
   background: var(--segmented-selected);
   color: var(--label);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .filter-chip:disabled {
@@ -1558,8 +1701,9 @@ button.titlebar-path-crumb:hover {
 
 /* ── Segmented control and tabs ───────────────────────────────────────────
    .segmented > .segmented-item: same data, different presentation. A flat
-   --track trough; the selected item is a raised fill, semibold.
-   .tabs > .tab: separate panes of one page; selected = bold + brand underline. */
+   --track trough; the selected item is a raised fill.
+   .tabs > .tab: separate panes or views of one page, compact pills; the selected
+   one is a neutral fill with a hairline, never orange. */
 
 /* The trough is milled in (the edge along its top inside); the picked segment is raised out of it. */
 .segmented {
@@ -1590,15 +1734,14 @@ button.titlebar-path-crumb:hover {
   color: var(--label);
 }
 
-/* The picked segment is raised out of the trough: its own fill, a hairline and the edge (none on a
-   Mac). */
+/* The picked segment is raised out of the trough: its own fill, a hairline and the edge. */
 .segmented-item.active,
 .segmented-item[aria-pressed='true'],
 .segmented-item[aria-checked='true'] {
   background: var(--segmented-selected);
   box-shadow: 0 0 0 1px var(--control-stroke), 0 1px 0 var(--control-edge);
   color: var(--label);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tabs {
@@ -1607,11 +1750,10 @@ button.titlebar-path-crumb:hover {
 }
 
 .tab {
-  position: relative;
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--label-secondary);
   font-size: 12px;
@@ -1624,21 +1766,10 @@ button.titlebar-path-crumb:hover {
 
 .tab.active,
 .tab[aria-selected='true'] {
+  border-color: var(--control-stroke);
+  background: var(--subtle-selected);
   color: var(--label);
-  font-weight: 600;
-}
-
-.tab.active::after,
-.tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 16px;
-  height: 3px;
-  margin-left: -8px;
-  border-radius: 2px;
-  background: var(--label);
+  font-weight: 500;
 }
 
 /* ── Switch (shell/Switch.tsx): an instant on/off, "On"/"Off" beside it ────── */
@@ -1751,7 +1882,7 @@ button.titlebar-path-crumb:hover {
   background: var(--infobar-info-icon);
   color: var(--on-status);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -1850,11 +1981,21 @@ button.titlebar-path-crumb:hover {
   flex: none;
 }
 
-/* The menu highlight is the brand fill, with the dark on-brand text. */
+/* An item's icon leads it, a step quieter than its label. */
+.menu-item > svg:first-child:not(.menu-item-check) {
+  color: var(--label-secondary);
+}
+
+/* Where you are in a menu is a neutral fill, as everywhere else: orange stays for action. */
 .menu-item:hover:not(:disabled),
 .menu-item.selected {
-  background: var(--brand-500);
-  color: var(--on-brand);
+  background: var(--subtle-selected);
+  color: var(--label);
+}
+
+.menu-item:hover:not(:disabled) > svg:first-child:not(.menu-item-check),
+.menu-item.selected > svg:first-child:not(.menu-item-check) {
+  color: var(--label);
 }
 
 .menu-item:hover:not(:disabled) .menu-item-shortcut,
@@ -1862,16 +2003,28 @@ button.titlebar-path-crumb:hover {
   color: inherit;
 }
 
+/* Its key as a key cap at the right end. */
+.menu-item > .kbd {
+  margin-left: auto;
+}
+
 .menu-item:disabled {
   background: transparent;
   color: var(--label-disabled);
 }
 
-.menu-item.destructive {
+.menu-item:disabled > svg:first-child,
+.menu-item:disabled > .kbd {
+  color: var(--label-disabled);
+}
+
+.menu-item.destructive,
+.menu-item.destructive > svg:first-child:not(.menu-item-check) {
   color: var(--danger-text);
 }
 
-.menu-item.destructive:disabled {
+.menu-item.destructive:disabled,
+.menu-item.destructive:disabled > svg:first-child {
   color: var(--label-disabled);
 }
 
@@ -1918,7 +2071,7 @@ button.titlebar-path-crumb:hover {
 
 /* ── Lists ────────────────────────────────────────────────────────────────
    .list-header: 28px caption column heads over a rule. .list-row: 32px row
-   inset 6px, selected = a rounded fill. Views set the columns
+   inset 6px with no divider; hover and selection are a rounded fill. Views set the columns
    (display: grid; grid-template-columns: …) on both. */
 
 .list-header {
@@ -1940,7 +2093,7 @@ button.titlebar-path-crumb:hover {
   align-items: center;
   gap: 12px;
   width: calc(100% - 12px);
-  min-height: 28px;
+  min-height: 32px;
   margin: 1px 6px 0;
   padding: 0 10px;
   border: 0;
@@ -2097,6 +2250,269 @@ button.titlebar-path-crumb:hover {
   text-align: right;
 }
 
+/* ── One sheet (Settings, Help) ─────────────────────────────────────────────
+   A page that runs every section down one centred 720px column, each a heading over its cards;
+   the explorer is its index (shell/sheetIndex.ts). Each section carries `data-section`.
+   <div class="sheet"><section class="sheet-section" data-section="…">
+     <h2 class="sheet-section-title">…</h2> … </section></div> */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 0 32px;
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 28px;
+  /* A jump from the index leaves the content's top padding above the heading. */
+  scroll-margin-top: 16px;
+}
+
+/* The heading, with what acts on the section (a filter, refresh) at its right when it has any. */
+.sheet-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.sheet-section-title {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* ── Property panel (shell/PropertyPanel.tsx) ───────────────────────────────
+   A page with a property panel splits the content in two, each column scrolling on its own: the
+   page's own column, then the panel, a card at the right for what is picked there. The split fills
+   the content's height, so the panel's action sits at its foot.
+   <div class="property-split"><div class="property-split-main">…</div><aside class="property-panel">…</aside></div> */
+
+.property-split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+}
+
+.property-split-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.property-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-card);
+  background: var(--control-fill);
+}
+
+/* Its picture (a dash's still) on the window's colour, as a stage. */
+.property-panel-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 170px;
+  padding: 8px;
+  border-radius: var(--radius-control);
+  background: var(--window);
+}
+
+.property-panel-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.property-panel-origin,
+.property-panel-meta {
+  color: var(--label-secondary);
+}
+
+.property-panel-title {
+  margin: 0 0 2px;
+  font: 600 18px/24px var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.property-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.property-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.property-figure-label {
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.property-figure-value {
+  font: 600 18px/24px var(--font-display);
+}
+
+.property-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.property-group-title {
+  margin: 0 0 2px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.property-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.property-row-label {
+  flex: none;
+  color: var(--label-secondary);
+}
+
+.property-row-value {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A picker in a row: the value and a chevron, quiet until hover; what it picks applies at once. */
+.property-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-right: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--label);
+}
+
+.property-picker:hover,
+.property-picker[aria-expanded='true'] {
+  background: var(--subtle-hover);
+}
+
+.property-picker > svg {
+  width: 12px;
+  height: 12px;
+  color: var(--label-secondary);
+}
+
+.property-panel-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.property-panel-foot > .button {
+  justify-content: center;
+}
+
+/* ── Group heads ──────────────────────────────────────────────────────────────
+   Over a run of rows or tiles in a page's column: the name, its count, and what acts on the group
+   at the right. 28px, sticky at the column's top while its rows scroll under it. */
+
+.group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.group-head-count {
+  color: var(--label-tertiary);
+  font-weight: 400;
+}
+
+/* The head's name as the fold's button (shell/GroupHead.tsx), its chevron before it. */
+.group-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.group-fold:hover .group-fold-chevron {
+  color: var(--label);
+}
+
+.group-head-trail {
+  margin-left: auto;
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Flat rows under a group head: the full width of the column, figures in their own columns. */
+.flat-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.flat-rows .list-row {
+  width: auto;
+  margin: 1px 0 0;
+}
+
+.flat-rows + .flat-rows {
+  margin-top: 16px;
+}
+
 /* ── Content states ───────────────────────────────────────────────────────── */
 
 /* Centred empty state for a view or panel with nothing to show yet. */
@@ -2178,10 +2594,6 @@ button.titlebar-path-crumb:hover {
 
 .skeleton-box {
   border-radius: var(--radius-control);
-}
-
-.skeleton-tools {
-  flex-wrap: nowrap;
 }
 
 /* A chart still loading: its plate with four gridlines, no line drawn yet. */
@@ -2352,61 +2764,7 @@ button.titlebar-path-crumb:hover {
   font-weight: 600;
 }
 
-/* ── Suggest box (shell/SuggestBox.tsx) ───────────────────────────────────
-   A text box that stays free to type in, plus a glass
-   list of known values under it. The list is position: fixed (placed from the
-   box's rect) so a ContentDialog's scrolling body cannot clip it. */
-
-.suggest-box {
-  position: relative;
-  display: flex;
-  min-width: 0;
-}
-
-.suggest-box > input {
-  flex: 1;
-  padding-right: 32px;
-}
-
-.suggest-box-toggle {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  bottom: 2px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--label-secondary);
-}
-
-.suggest-box-toggle:hover {
-  background: var(--subtle-hover);
-  color: var(--label);
-}
-
-.suggest-box-toggle svg {
-  width: 14px;
-  height: 14px;
-}
-
-.suggest-list {
-  position: fixed;
-  z-index: 1;
-  max-height: 232px;
-  margin: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.suggest-list .menu-item {
-  cursor: default;
-}
-
-/* ── Command palette (glass, centred under the toolbar) ────────────────────── */
+/* ── Command palette (glass, centred under the strip and the toolbar) ──────── */
 
 .command-palette-backdrop {
   position: fixed;
@@ -2414,7 +2772,7 @@ button.titlebar-path-crumb:hover {
   z-index: 200;
   display: flex;
   justify-content: center;
-  padding-top: 56px;
+  padding-top: 88px;
 }
 
 .command-palette {
@@ -2624,8 +2982,9 @@ button.titlebar-path-crumb:hover {
 
 /* ── List tools (shell/ListTools.tsx): a list page's one tool row ─────────────
    Search, the filter chips, the count and the order in one 40px row across the
-   whole sheet, a hairline under it. It opens the sheet: it pulls up over the
-   content's top padding and out over its side padding. */
+   whole sheet, with no line under it: it runs into the page as the toolbar does.
+   It opens the sheet: it pulls up over the content's top padding and out over
+   its side padding. */
 
 .list-tools {
   display: flex;
@@ -2635,19 +2994,12 @@ button.titlebar-path-crumb:hover {
   min-height: 40px;
   margin: -16px -20px 0;
   padding: 8px 20px;
-  border-bottom: 1px solid var(--divider);
 }
 
 /* When the toolbar has no room for the page's actions they sit at the top of the
    content (PageHeader); the row then follows them instead of pulling up. */
 .page-header:has(> .command-bar) + .list-tools {
   margin-top: 0;
-  border-top: 1px solid var(--divider);
-}
-
-/* The first section under the row needs no hairline of its own. */
-.content .list-tools + .card {
-  border-top-color: transparent;
 }
 
 /* A search field with its magnifier inside (shell/SearchField.tsx): the label is the `.input`
@@ -2724,3 +3076,188 @@ button.titlebar-path-crumb:hover {
   line-height: 16px;
 }
 
+/* ── Filter and Display (shell/FilterBar.tsx, shell/DisplayButton.tsx) ─────────
+   The filters in force are sentences under the toolbar ("Class is Hypercar"), each a pill of
+   parts: the property, the verb and the values change on click, × removes it. The row opens the
+   sheet as the list tools do, and only while a filter is set. */
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 40px;
+  margin: -16px -20px 0;
+  padding: 8px 20px;
+}
+
+.page-header:has(> .command-bar) + .filter-row {
+  margin-top: 0;
+}
+
+.filter-sentence {
+  display: inline-flex;
+  align-items: stretch;
+  height: 24px;
+  overflow: hidden;
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-pill);
+  background: var(--control-fill);
+  font-size: 12px;
+}
+
+.filter-sentence-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.filter-sentence-part + .filter-sentence-part {
+  border-left: 1px solid var(--card-stroke);
+}
+
+.filter-sentence-part.dim {
+  color: var(--label-secondary);
+}
+
+button.filter-sentence-part:hover {
+  background: var(--subtle-hover);
+  color: var(--label);
+}
+
+.filter-sentence-x {
+  padding: 0 6px;
+  color: var(--label-tertiary);
+}
+
+.filter-sentence-x svg {
+  width: 12px;
+  height: 12px;
+}
+
+.filter-row-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* A small head over a menu's or popover's items, in place of a rule; a little more room above a later group. */
+.menu-head {
+  padding: 6px 10px 2px;
+  color: var(--label-tertiary);
+  font: 600 11px/16px var(--font-text);
+}
+
+.menu-flyout > .menu-head:not(:first-child) {
+  padding-top: 8px;
+}
+
+/* A checkbox menu's tick column, its count at the right, and a submenu's chevron. */
+.menu-item-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+}
+
+.menu-item-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.menu-item-count {
+  flex: none;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.menu-item > svg.menu-item-trail {
+  color: var(--label-secondary);
+}
+
+.menu-item:hover:not(:disabled) :is(.menu-item-count, .menu-item-trail) {
+  color: inherit;
+}
+
+.menu-item.menu-item-back {
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.menu-empty {
+  padding: 6px 10px;
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.display-popover {
+  position: fixed;
+  padding: 6px;
+}
+
+.display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 4px 0 10px;
+}
+
+.display-row-label {
+  color: var(--label-secondary);
+  font-size: 12px;
+}
+
+.display-row .property-picker {
+  margin-right: 0;
+}
+
+.display-properties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px 8px;
+}
+
+
+/* ── macOS traffic lights ──────────────────────────────────────────────────────
+   The one thing a Mac changes in the look besides ⌘ in the keys: its window buttons sit at the
+   left end of each window's title bar (electron/main.ts `trafficLightPosition`: x 16 to 76 screen
+   pixels, centred in the bar) where Windows' caption buttons sit at the right. Each title bar leaves
+   them room, divided by the page zoom (`--chrome-zoom`, main.tsx), because the lights do not zoom.
+   `platform=mac` (src/platform.ts) sets <html data-platform="mac">. */
+
+/* The main window's brand cell: the lights take it in place of the mark, as in the dash designer,
+   so it outgrows the 56px rail under it and the menus start after them. */
+:where([data-platform="mac"]) .menu-strip-brand {
+  width: calc(84px / var(--chrome-zoom, 1));
+}
+
+:where([data-platform="mac"]) .menu-strip-brand img {
+  display: none;
+}
+
+/* The dash designer: the lights take the rail's top band, in place of the mark (DashDesigner.tsx),
+   so the rail is as wide as they need. */
+:where([data-platform="mac"]) .rail {
+  width: calc(80px / var(--chrome-zoom, 1));
+}
+
+/* The debug window and the pit wall: their bar starts after the lights. Two classes deep, because
+   each window's own CSS lands after this file. */
+:where([data-platform="mac"]) .debug-root > .debug-bar {
+  padding-left: calc(88px / var(--chrome-zoom, 1));
+}
+
+:where([data-platform="mac"]) .pw-root > .pw-bar {
+  padding-left: calc(84px / var(--chrome-zoom, 1));
+}

@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sectionMatches } from './SettingsDomain'
+import { matchesQuery } from './SettingsDomain'
 
-const general = { label: 'General', group: 'Dash & wheel', keywords: 'units metric imperial delta session best' }
+const units = 'Units Dashes show km/h, °C, kPa and litres metric imperial'
 
-test('the settings search finds a section by its name, its group or a keyword, in any case', () => {
-  assert.ok(sectionMatches(general, 'gen'))
-  assert.ok(sectionMatches(general, 'WHEEL'))
-  assert.ok(sectionMatches(general, 'imperial'))
+test('the settings search finds a row by any of its words, in any case', () => {
+  assert.ok(matchesQuery(units, 'uni'))
+  assert.ok(matchesQuery(units, 'KPA'))
+  assert.ok(matchesQuery(units, 'imperial'))
 })
 
 test('every word of the search has to match', () => {
-  assert.ok(sectionMatches(general, 'delta  best'))
-  assert.ok(!sectionMatches(general, 'delta storage'))
+  assert.ok(matchesQuery(units, 'metric  litres'))
+  assert.ok(!matchesQuery(units, 'metric storage'))
+})
+
+test('an empty search matches everything', () => {
+  assert.ok(matchesQuery(units, '   '))
 })
