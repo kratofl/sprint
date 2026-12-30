@@ -940,6 +940,12 @@ app.MapPost("/api/laps/import", async (HttpRequest request, CancellationToken ct
         return Results.Json(new { outcome = "Failed", error = offer.Message }, json);
     }
 
+    return FileSharedLap(lap);
+});
+
+// Files a lap the driver confirmed, and says what it was.
+IResult FileSharedLap(SharedLap lap)
+{
     SharedLapImportResult imported = sharedLapImporter.Import(lap);
     if (imported.Added)
     {
@@ -956,6 +962,59 @@ app.MapPost("/api/laps/import", async (HttpRequest request, CancellationToken ct
         lapTimeSeconds = lap.LapTimeSeconds,
         hasPositions = lap.Trace.TryGetChannel(LapTraceChannels.WorldX, out float[] _),
     }, json);
+}
+
+// A lap as a telemetry CSV (TelemetryCsvLap), in the same two steps. The file does not say what was
+// driven, so the first answers with the cars and tracks to pick from and the track its length
+// suggests, and the second takes what the driver picked.
+async Task<(TelemetryCsvReadResult Read, PlanPicker Picker)> ReadTelemetryCsvAsync(HttpRequest request, CancellationToken ct)
+{
+    if (request.ContentLength is > maxLapFileBytes)
+    {
+        return (new TelemetryCsvReadResult(null, "That file is far too large to be one lap."), PlanPicker.Empty);
+    }
+
+    using StreamReader body = new(request.Body);
+    using StringReader text = new(await body.ReadToEndAsync(ct));
+    TelemetryCsvReadResult read = TelemetryCsvLap.Read(text);
+    return (read, read.Lap is null ? PlanPicker.Empty : planContext.Picker(PlanContext.Empty));
+}
+
+app.MapPost("/api/laps/import/csv/preview", async (HttpRequest request, CancellationToken ct) =>
+{
+    (TelemetryCsvReadResult read, PlanPicker picker) = await ReadTelemetryCsvAsync(request, ct);
+    if (read.Lap is not { } lap)
+    {
+        return Results.Json(new { outcome = "Failed", error = read.Error }, json);
+    }
+
+    PlanPickerTrack? suggested = lap.SuggestTrack(picker.Tracks);
+    return Results.Json(new
+    {
+        outcome = "NeedsDetails",
+        lapNumber = lap.LapNumber,
+        lapTimeSeconds = lap.LapTimeSeconds(suggested?.LengthMeters),
+        suggestedTrack = suggested?.Track,
+        // The suggested circuit leads, so it stays in view once another is picked.
+        picker = picker with { Tracks = [.. picker.Tracks.OrderByDescending(track => track.CircuitId == suggested?.CircuitId)] },
+    }, json);
+});
+
+app.MapPost("/api/laps/import/csv", async (string track, string car, string? driver, HttpRequest request, CancellationToken ct) =>
+{
+    (TelemetryCsvReadResult read, PlanPicker picker) = await ReadTelemetryCsvAsync(request, ct);
+    if (read.Lap is not { } csv)
+    {
+        return Results.Json(new { outcome = "Failed", error = read.Error }, json);
+    }
+
+    if (picker.Tracks.FirstOrDefault(option => option.Track == track) is not { } where || !picker.Cars.Any(option => option.Name == car))
+    {
+        return Results.Json(new { outcome = "Failed", error = "Pick the car and the track." }, json);
+    }
+
+    SharedLapOffer offer = csv.ToSharedLap(where, car, driver, DateTimeOffset.UtcNow);
+    return offer.Lap is { } lap ? FileSharedLap(lap) : Results.Json(new { outcome = "Failed", error = offer.Message }, json);
 });
 
 // Dash files: a dash as a .sprintdash to share, and one back. Electron owns the file dialogs and

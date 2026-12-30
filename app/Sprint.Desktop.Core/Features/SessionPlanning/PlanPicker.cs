@@ -8,9 +8,10 @@ public sealed record PlanPickerCar(string Name, CarMarks Marks, int Laps);
 /// <summary>
 /// One track layout the New plan dialog offers: the track as the plan stores it, its circuit (the
 /// tile, as drivers call it: "Spa-Francorchamps") and layout (picked after the circuit when it has
-/// several), the country for its flag, and the driver's valid laps on it.
+/// several), the country for its flag, the driver's valid laps on it, and its length as the game
+/// gave it (null for a layout neither driven nor known to the catalog).
 /// </summary>
-public sealed record PlanPickerTrack(string Track, string CircuitId, string Circuit, string Layout, string? Country, int Laps);
+public sealed record PlanPickerTrack(string Track, string CircuitId, string Circuit, string Layout, string? Country, int Laps, double? LengthMeters);
 
 /// <summary>A car and track driven together, newest first: one click in the dialog's Recent row.</summary>
 public sealed record PlanPickerPair(string Car, string Track);
@@ -127,19 +128,23 @@ public sealed record PlanPicker(IReadOnlyList<PlanPickerCar> Cars, IReadOnlyList
                     .ToList();
                 string track = driven.Count > 0 ? driven[0].Track : layout.TrackName;
                 used.UnionWith(driven.Select(entry => entry.Track));
-                tracks.Add(new PlanPickerTrack(track, circuit.Id, shown, layout.Label, country, driven.Sum(entry => entry.Laps)));
+                tracks.Add(new PlanPickerTrack(track, circuit.Id, shown, layout.Label, country, driven.Sum(entry => entry.Laps), LengthOf(track)));
             }
         }
 
         // Recorded tracks the catalog does not know: each its own circuit, as recorded.
         foreach ((string track, int laps) in recorded.Where(entry => !used.Contains(entry.Track)))
         {
-            tracks.Add(new PlanPickerTrack(track, GameTrackCatalog.CircuitId(game, track), track.Trim(), track.Trim(), null, laps));
+            tracks.Add(new PlanPickerTrack(track, GameTrackCatalog.CircuitId(game, track), track.Trim(), track.Trim(), null, laps, LengthOf(track)));
         }
 
         // A circuit's tile carries all its layouts' laps, so order circuits by that and keep layouts in catalog order.
         Dictionary<string, int> circuitLaps = tracks.GroupBy(track => track.CircuitId).ToDictionary(group => group.Key, group => group.Sum(track => track.Laps));
         return [.. tracks.OrderByDescending(track => circuitLaps[track.CircuitId])];
+
+        double? LengthOf(string track) =>
+            sessions.FirstOrDefault(session => session.Context.TrackCourse == track && session.Context.TrackLengthMeters is > 0)?.Context.TrackLengthMeters
+            ?? GameTrackCatalog.LengthMeters(game, track);
     }
 
     private static IReadOnlyList<PlanPickerPair> RecentPairs(List<LapHistorySession> sessions) =>

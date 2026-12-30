@@ -42,7 +42,8 @@ is at the top and fills as you go.
 
 A lap opens with its line on the track and every channel the car recorded, against your best here.
 Up to four more laps join it with + Lap (Ctrl+L): your own, imported or one a friend sent as a lap
-file. Drop a lap file anywhere on the window to import it. Every chart draws them all, and Where the
+file. Drop a lap file anywhere on the window to import it; a telemetry CSV from Bealien works too,
+once you say which car it was. Every chart draws them all, and Where the
 time goes says which corners it gains and loses.
 [ and ] step to the lap before or after. A wheel button set to Mark this spot leaves a note on the
 lap where you pressed it, to read and rewrite here afterwards.

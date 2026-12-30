@@ -51,8 +51,9 @@
 //                         (Settings' search: type=.explorer-search%20input=delta)
 //   key=<key>             after the focus, press that key on the focused element (KeyboardEvent.key,
 //                         URL-encoded: %2B for +); repeat it to press several, e.g. zooming the lap charts
-//   lapFile=duplicate|damaged  the lap file a friend sent, opened from Import…: already in your laps
-//                         (duplicate) or unreadable (damaged); default: Ada's new lap at Spa
+//   lapFile=duplicate|damaged|csv|csvRefused  the lap file a friend sent, opened from Import…: already
+//                         in your laps (duplicate), unreadable (damaged), or a telemetry CSV that asks for
+//                         its car and track (csv; csvRefused turns Add away); default: Ada's new lap at Spa
 //   setupExport=refused   a setup's Export… is saved into the game's folder and turned away; default:
 //                         saved as "<name>.svm". A setup's oldest kept version (of two or more) has no
 //                         original, so its Export… is unavailable
@@ -316,6 +317,7 @@
       ['Lusail International Circuit', 'lusail', 'Lusail', 'Grand Prix', 'QA'], ['Silverstone Grand Prix Circuit', 'silverstone', 'Silverstone', 'Grand Prix', 'GB'],
       ['Circuit Paul Ricard', 'paul-ricard', 'Paul Ricard', 'Grand Prix', 'FR'], ['Circuit de Barcelona', 'barcelona', 'Barcelona', 'Grand Prix', 'ES'],
       ['Michelin Raceway Road Atlanta', 'road-atlanta', 'Road Atlanta', 'Grand Prix', 'US'],
+      ['Watkins Glen International', 'watkins-glen', 'Watkins Glen', 'Grand Prix', 'US'],
     ]
     // The sample payload files laps under the model ("Porsche 963"), as Sprint did before car names.
     const nameOf = (carModel) => sampleCars.find(([name, car]) => carModel === name || carModel === car)?.[0] ?? carModel
@@ -1220,11 +1222,17 @@
     openLapFile: async () =>
       params.get('lapFile') === 'damaged'
         ? { outcome: 'Failed', error: 'That lap file is damaged and could not be read.' }
+        : params.get('lapFile')?.startsWith('csv')
+          ? { outcome: 'NeedsDetails', token: 'preview-lap-file', lapNumber: 5, lapTimeSeconds: 91.197, suggestedTrack: 'Watkins Glen International', picker: previewPicker({ game: '', car: '', track: '' }) }
         : {
             outcome: 'Ready', token: 'preview-lap-file', sharedBy: 'Ada Brandt', track: 'Circuit de Spa-Francorchamps', car: 'Porsche 963',
             lapTimeSeconds: 124.88, drivenAt: '2026-10-02T19:10:00+00:00', alreadyPresent: params.get('lapFile') === 'duplicate',
           },
     importLapFile: async () => ({ outcome: 'Imported', sharedBy: 'Ada Brandt', track: 'Circuit de Spa-Francorchamps', car: 'Porsche 963', lapTimeSeconds: 124.88 }),
+    importTelemetryCsv: async (token, details) =>
+      params.get('lapFile') === 'csvRefused'
+        ? { outcome: 'Failed', error: 'This lap is 5448 m long and Monza is 5781 m. Pick the track it was driven on.' }
+        : { outcome: 'Imported', sharedBy: details.driver || 'Unknown driver', track: details.track, car: details.car, lapTimeSeconds: 91.197 },
     discardLapFile: async () => null,
     // A capture holds no setups: the run's game folder was an empty stand-in (capture-run.mjs).
     setups: async () => (loading ? never() : capture ? { available: true, folder: null, setups: [] } : setupsMode === 'unavailable' ? { available: false, folder: null, setups: [] } : { available: true, folder: 'C:\\Games\\Le Mans Ultimate\\UserData\\player\\Settings', setups: sampleSetups, driven: setupLaps }),

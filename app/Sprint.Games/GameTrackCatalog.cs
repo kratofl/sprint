@@ -33,7 +33,9 @@ public sealed record GameCircuit(string Id, string Name, IReadOnlyList<GameTrack
 /// </summary>
 public static class GameTrackCatalog
 {
-    private sealed record LayoutDefinition(string Label, IReadOnlyList<string> Aliases);
+    // Length is the layout's in metres as the game reports it, null until a session there showed it:
+    // the circuit's published length is a different figure and would not match a recorded lap.
+    private sealed record LayoutDefinition(string Label, IReadOnlyList<string> Aliases, double? Length = null);
 
     // ShortName is the circuit as drivers call it ("Spa-Francorchamps", "Le Mans"), for tiles too narrow
     // for its full name. Country is the ISO 3166-1 alpha-2 code of where the circuit is, for its flag.
@@ -43,33 +45,33 @@ public static class GameTrackCatalog
     [
         new("algarve", "Algarve International Circuit", "Portimão", "PT",
         [
-            new("Grand Prix", ["Algarve International Circuit", "Portimao", "Portimão"]),
+            new("Grand Prix", ["Algarve International Circuit", "Portimao", "Portimão"], 4635.3),
         ]),
         new("bahrain", "Bahrain International Circuit", "Bahrain", "BH",
         [
-            new("Grand Prix", ["Bahrain International Circuit", "Bahrain"]),
+            new("Grand Prix", ["Bahrain International Circuit", "Bahrain"], 5386.8),
         ]),
         new("barcelona", "Circuit de Barcelona-Catalunya", "Barcelona", "ES",
         [
-            new("Grand Prix", ["Circuit de Barcelona", "Circuit de Barcelona-Catalunya", "Barcelona", "Catalunya"]),
+            new("Grand Prix", ["Circuit de Barcelona", "Circuit de Barcelona-Catalunya", "Barcelona", "Catalunya"], 4655.1),
         ]),
         new("cota", "Circuit of the Americas", "COTA", "US",
         [
-            new("Grand Prix", ["Circuit of the Americas", "COTA", "Austin"]),
+            new("Grand Prix", ["Circuit of the Americas", "COTA", "Austin"], 5497.4),
         ]),
         new("daytona", "Daytona International Speedway", "Daytona", "US",
         [
             // "Daytonarc" is the road course's setup folder.
-            new("Road Course", ["Daytona International Speedway Road Course", "Daytona International Speedway", "Daytona", "Daytonarc"]),
+            new("Road Course", ["Daytona International Speedway Road Course", "Daytona International Speedway", "Daytona", "Daytonarc"], 5733.8),
         ]),
         new("fuji", "Fuji Speedway", "Fuji", "JP",
         [
             new("Grand Prix", ["Fuji Speedway", "Fuji"]),
-            new("Classic", ["Fuji Speedway Classic"]),
+            new("Classic", ["Fuji Speedway Classic"], 4502),
         ]),
         new("imola", "Autodromo Enzo e Dino Ferrari", "Imola", "IT",
         [
-            new("Grand Prix", ["Autodromo Enzo e Dino Ferrari", "Imola"]),
+            new("Grand Prix", ["Autodromo Enzo e Dino Ferrari", "Imola"], 4900.7),
         ]),
         new("indianapolis", "Indianapolis Motor Speedway", "Indianapolis", "US",
         [
@@ -79,12 +81,12 @@ public static class GameTrackCatalog
         ]),
         new("interlagos", "Autódromo José Carlos Pace", "Interlagos", "BR",
         [
-            new("Grand Prix", ["Autódromo José Carlos Pace", "Interlagos"]),
+            new("Grand Prix", ["Autódromo José Carlos Pace", "Interlagos"], 4273.2),
         ]),
         new("le-mans", "Circuit de la Sarthe", "Le Mans", "FR",
         [
-            new("24 Heures du Mans", ["Circuit de la Sarthe", "Circuit des 24 Heures du Mans", "Le Mans"]),
-            new("Mulsanne", ["Circuit de la Sarthe Mulsanne"]),
+            new("24 Heures du Mans", ["Circuit de la Sarthe", "Circuit des 24 Heures du Mans", "Le Mans"], 13624),
+            new("Mulsanne", ["Circuit de la Sarthe Mulsanne"], 13560.9),
         ]),
         new("long-beach", "Long Beach Street Circuit", "Long Beach", "US",
         [
@@ -96,26 +98,26 @@ public static class GameTrackCatalog
         ]),
         new("monza", "Autodromo Nazionale Monza", "Monza", "IT",
         [
-            new("Grand Prix", ["Autodromo Nazionale Monza", "Monza"]),
-            new("Curva Grande", ["Monza Curva Grande Circuit", "Monza Curva Grande"]),
+            new("Grand Prix", ["Autodromo Nazionale Monza", "Monza"], 5780.6),
+            new("Curva Grande", ["Monza Curva Grande Circuit", "Monza Curva Grande"], 5745.1),
         ]),
         new("paul-ricard", "Circuit Paul Ricard", "Paul Ricard", "FR",
         [
             new("Grand Prix", ["Circuit Paul Ricard", "Paul Ricard"]),
-            new("ELMS", ["Paul Ricard - ELMS", "Circuit Paul Ricard - ELMS"]),
+            new("ELMS", ["Paul Ricard - ELMS", "Circuit Paul Ricard - ELMS"], 5807.3),
         ]),
         new("road-atlanta", "Michelin Raceway Road Atlanta", "Road Atlanta", "US",
         [
-            new("Grand Prix", ["Michelin Raceway Road Atlanta", "Road Atlanta"]),
+            new("Grand Prix", ["Michelin Raceway Road Atlanta", "Road Atlanta"], 4083.5),
         ]),
         new("sebring", "Sebring International Raceway", "Sebring", "US",
         [
-            new("International", ["Sebring International Raceway", "Sebring"]),
+            new("International", ["Sebring International Raceway", "Sebring"], 5820.3),
         ]),
         new("silverstone", "Silverstone Circuit", "Silverstone", "GB",
         [
             new("Grand Prix", ["Silverstone Grand Prix Circuit", "Silverstone"]),
-            new("Grand Prix · ELMS", ["Silverstone Grand Prix Circuit - ELMS"]),
+            new("Grand Prix · ELMS", ["Silverstone Grand Prix Circuit - ELMS"], 5869.2),
             new("Grand Prix · WEC", ["Silverstone Grand Prix Circuit - WEC"]),
             // The setup folders of the shorter layouts ("Silverstone_National" as LMU files them).
             new("National", ["Silverstone National"]),
@@ -123,12 +125,12 @@ public static class GameTrackCatalog
         ]),
         new("spa", "Circuit de Spa-Francorchamps", "Spa-Francorchamps", "BE",
         [
-            new("Grand Prix", ["Circuit de Spa-Francorchamps", "Spa-Francorchamps", "Spa"]),
-            new("Endurance", ["Circuit de Spa-Francorchamps Endurance", "Spa-Francorchamps Endurance"]),
+            new("Grand Prix", ["Circuit de Spa-Francorchamps", "Spa-Francorchamps", "Spa"], 6981.6),
+            new("Endurance", ["Circuit de Spa-Francorchamps Endurance", "Spa-Francorchamps Endurance"], 6981.6),
         ]),
         new("watkins-glen", "Watkins Glen International", "Watkins Glen", "US",
         [
-            new("Grand Prix", ["Watkins Glen International", "Watkins Glen"]),
+            new("Grand Prix", ["Watkins Glen International", "Watkins Glen"], 5454.9),
             // The short layout's own name is unconfirmed; "Watkinsglen Short" is its setup folder.
             new("Short", ["Watkins Glen International Short", "Watkins Glen Short", "Watkinsglen Short"]),
         ]),
@@ -231,6 +233,9 @@ public static class GameTrackCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(trackName);
         return Find(game, trackName)?.Circuit.ShortName;
     }
+
+    /// <summary>The layout's length in metres as the game reports it, or null when no session there has shown it yet.</summary>
+    public static double? LengthMeters(string? game, string trackName) => Find(game, trackName)?.Layout.Length;
 
     /// <summary>Whether the catalog recognises this track name for this game.</summary>
     public static bool IsKnown(string? game, string trackName) => Find(game, trackName) is not null;

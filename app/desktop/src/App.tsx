@@ -439,7 +439,7 @@ export function App({ mockup }: { mockup?: { view: AppView; content: ReactNode }
       {draggingFiles && (
         <div className="file-drop" aria-hidden="true">
           <FileUp size={24} strokeWidth={1.5} />
-          <span>Drop setups (.svm, .zip) or a lap file (.sprintlap) to import</span>
+          <span>Drop setups (.svm, .zip) or a lap (.sprintlap, .csv) to import</span>
         </div>
       )}
       <StatusBar
