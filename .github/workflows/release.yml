@@ -61,8 +61,9 @@ jobs:
     name: Desktop (${{ matrix.label }})
     needs: tag
     runs-on: ${{ matrix.os }}
+    # Read only: this job runs every dependency's build code, so it must not be able to write a release.
     permissions:
-      contents: write
+      contents: read
     env:
       RELEASE_TAG: ${{ needs.tag.outputs.tag }}
     strategy:
@@ -111,17 +112,9 @@ jobs:
       - name: Setup Rust
         run: rustup target add wasm32-unknown-unknown
 
-      - name: Extract version and channel
+      - name: Extract version
         shell: bash
-        run: |
-          version="${RELEASE_TAG#v}"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          lower=$(printf '%s' "$version" | tr '[:upper:]' '[:lower:]')
-          if [[ "$lower" == *alpha* || "$lower" == *beta* || "$lower" == *rc* ]]; then
-            echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
-          else
-            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
-          fi
+        run: echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -144,14 +137,47 @@ jobs:
         shell: bash
         run: pnpm --filter @sprint/desktop package "$VERSION"
 
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - name: Hand over to publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          fail_on_unmatched_files: true
-          files: ${{ matrix.assets }}
-          generate_release_notes: true
-          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          name: desktop-${{ matrix.rid }}
+          path: ${{ matrix.assets }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # One job publishes everything at once: releases are immutable, so no file can be added later.
+  publish:
+    name: Publish
+    needs: [tag, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+
+      # gh uploads to a draft and publishes it last. Every file is named, so a missing one fails here.
+      - name: Publish the GitHub Release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          flags=(--verify-tag --generate-notes --title "$RELEASE_TAG")
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" "${flags[@]}" \
+            "sprint-$version-setup.exe" \
+            "sprint-$version-setup.exe.blockmap" \
+            latest.yml \
+            "sprint-$version-linux-x64.tar.gz"
 
   images:
     name: Images
