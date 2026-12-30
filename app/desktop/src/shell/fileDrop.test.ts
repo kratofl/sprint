@@ -9,7 +9,7 @@ test('a drop takes setups and zips together, leaving out what is neither', () =>
 })
 
 test('a drop takes one lap file', () => {
-  assert.deepEqual(sortDrop(files('ada.sprintlap')), { kind: 'lap', file: { name: 'ada.sprintlap' } })
+  for (const name of ['ada.sprintlap', 'telemetry-L5.csv']) assert.deepEqual(sortDrop(files(name)), { kind: 'lap', file: { name } })
 })
 
 test('a drop is refused with several laps, setups and a lap at once, or nothing Sprint knows', () => {

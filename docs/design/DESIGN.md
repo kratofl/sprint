@@ -659,7 +659,7 @@ there, what the game saves shows up here, and every save keeps a version.
 - **Delete** moves the file to the recycle bin and keeps its versions in Sprint; a glass bar at the
   page's foot says so with Undo (Ctrl+Z, ⌘Z) for ten seconds. A setup deleted in the folder leaves
   the list too.
-- **Adding files.** Drop `.svm` files or a setup shop's zip anywhere on the window (a `.sprintlap`
+- **Adding files.** Drop `.svm` files or a setup shop's zip anywhere on the window (a `.sprintlap` or a lap's `.csv`
   dropped the same way opens on Sessions; `shell/fileDrop.ts`), or pick them (the sidebar's
   +, New setup, File › Import setups…). The "Add setups" dialog reviews them before anything is
   written: each file with its track as a picker (from the zip's folders or the name; dashed "Pick a

@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('sprint', {
   /** The same for a lap file dropped on the window; only its path crosses. */
   openDroppedLapFile: (file: File): Promise<unknown> => ipcRenderer.invoke('sprint:lap-open-dropped', webUtils.getPathForFile(file)),
   importLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-import', token),
+  /** The same for a telemetry CSV, with what the file does not say: the track, the car and who drove. */
+  importTelemetryCsv: (token: string, details: unknown): Promise<unknown> => ipcRenderer.invoke('sprint:lap-import-csv', token, details),
   discardLapFile: (token: string): Promise<unknown> => ipcRenderer.invoke('sprint:lap-discard', token),
   /** A dash as a .sprintdash file, and one back as a dash of its own. */
   exportDash: (dashId: string): Promise<unknown> => ipcRenderer.invoke('sprint:dash-export', dashId),

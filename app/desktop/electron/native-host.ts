@@ -224,6 +224,17 @@ export class NativeHost {
     return this.json('/api/laps/import', { method: 'POST', body: bytes, headers: { 'content-type': 'application/octet-stream' } }, 60_000)
   }
 
+  /** Reads a telemetry CSV without filing it: the lap's time, the track its length suggests and the cars and tracks to pick from. */
+  async previewTelemetryCsv(bytes: Uint8Array<ArrayBuffer>): Promise<unknown> {
+    return this.json('/api/laps/import/csv/preview', { method: 'POST', body: bytes, headers: { 'content-type': 'text/csv' } }, 60_000)
+  }
+
+  /** Files a telemetry CSV as the lap the driver said it is. */
+  async importTelemetryCsv(bytes: Uint8Array<ArrayBuffer>, details: { track: string; car: string; driver: string }): Promise<unknown> {
+    const query = new URLSearchParams(details)
+    return this.json(`/api/laps/import/csv?${query}`, { method: 'POST', body: bytes, headers: { 'content-type': 'text/csv' } }, 60_000)
+  }
+
   /** A dash as `.sprintdash` text, or the host's reason it cannot be shared. The filename is a suggestion for the save dialog. */
   async dashFile(dashId: string): Promise<{ ok: true; text: string; fileName: string } | { ok: false; error: string }> {
     if (!this.address) throw new Error('Native runtime is not ready.')

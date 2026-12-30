@@ -156,6 +156,12 @@ and the primary/comparison laps in state; no page sends or reads them any more.
   (`/api/laps/import/preview`: the lap, or which way the file is unreadable, and whether it is already
   here), the page shows that, and only Add files it. Electron keeps the file's bytes until then, so what
   is added is exactly what was shown.
+- A telemetry CSV (`TelemetryCsvLap`, Bealien's export) comes in the same way, but it names no track,
+  car or driver, so its dialog asks. The track is suggested from the lap's length against the lengths
+  the game reports (`GameTrackCatalog.LengthMeters`, never a circuit's published one, which differs by
+  tens of metres). Its distance is written ten times a second, so the rows stop up to ten metres short
+  of the line and the lap time is carried on to it: a few hundredths off, not to the thousandth. Its
+  `tcActive`/`absActive` columns are dropped: no trace channel holds them.
 - A shared lap enters the corpus as a third-party lap with its provenance, so it can be a target.
 - A lap file credits its driver by the Settings driver name, never an email address; passing on a
   shared lap keeps its original driver.

@@ -440,8 +440,24 @@ export type LapFileOffer = {
   alreadyPresent: boolean
 }
 
-/** Opening a `.sprintlap`: what it holds, or that the driver cancelled the picker, or which way the file is unreadable. */
-export type LapFileOpenResult = { outcome: 'opened'; offer: LapFileOffer } | { outcome: 'cancelled' } | { outcome: 'failed'; error: string }
+/**
+ * A telemetry CSV opened to be imported (host `POST /api/laps/import/csv/preview`). The file does not
+ * say what was driven: `suggestedTrack` is the one its length fits, null when none does, and the driver
+ * picks from `picker` what `importTelemetryCsv` files it as.
+ */
+export type TelemetryCsvOffer = {
+  token: string
+  lapNumber: number
+  lapTimeSeconds: number
+  suggestedTrack: string | null
+  picker: PlanPicker
+}
+
+/** What a telemetry CSV leaves out. A blank `driver` files it under an unknown one. */
+export type TelemetryCsvDetails = { track: string; car: string; driver: string }
+
+/** Opening a lap file: what it holds (a CSV still needs details), or that the driver cancelled the picker, or which way the file is unreadable. */
+export type LapFileOpenResult = { outcome: 'opened'; offer: LapFileOffer } | { outcome: 'needsDetails'; offer: TelemetryCsvOffer } | { outcome: 'cancelled' } | { outcome: 'failed'; error: string }
 
 /** Filing an opened `.sprintlap` once the driver confirmed it (`sprint:lap-import`, host `POST /api/laps/import`). */
 export type LapImportResult =
@@ -480,12 +496,14 @@ export type SprintBridge = {
   analysisTrace(sessionId: string, lapNumber: number): Promise<unknown>
   /** Opens a save dialog and writes the lap as a `.sprintlap`. */
   exportLap(sessionId: string, lapNumber: number): Promise<LapExportResult>
-  /** Opens a file dialog and has the host read the chosen `.sprintlap`; nothing is filed until `importLapFile`. */
+  /** Opens a file dialog and has the host read the chosen `.sprintlap` or telemetry CSV; nothing is filed until `importLapFile` or `importTelemetryCsv`. */
   openLapFile(): Promise<LapFileOpenResult>
-  /** The same for a `.sprintlap` dropped on the window. */
+  /** The same for one dropped on the window. */
   openDroppedLapFile(file: File): Promise<LapFileOpenResult>
   /** Files the opened lap file into the corpus: the driver confirmed what `openLapFile` showed. */
   importLapFile(token: string): Promise<LapImportResult>
+  /** Files the opened telemetry CSV as what the driver said it is. After a failure it stays open, to be asked again. */
+  importTelemetryCsv(token: string, details: TelemetryCsvDetails): Promise<LapImportResult>
   /** Forgets the opened lap file: the driver cancelled. */
   discardLapFile(token: string): Promise<void>
   /** Opens a save dialog and writes the dash as a `.sprintdash`. */
@@ -570,6 +588,7 @@ type RawBridge = {
   openLapFile?(): Promise<unknown>
   openDroppedLapFile?(file: File): Promise<unknown>
   importLapFile?(token: string): Promise<unknown>
+  importTelemetryCsv?(token: string, details: TelemetryCsvDetails): Promise<unknown>
   discardLapFile?(token: string): Promise<unknown>
   exportDash?(dashId: string): Promise<unknown>
   importDash?(): Promise<unknown>
@@ -1225,6 +1244,18 @@ const parseLapFileOpenResult = (value: unknown): LapFileOpenResult => {
       },
     }
   }
+  if (isRecord(value) && value.outcome === 'NeedsDetails' && typeof value.token === 'string' && typeof value.lapTimeSeconds === 'number' && typeof value.lapNumber === 'number') {
+    return {
+      outcome: 'needsDetails',
+      offer: {
+        token: value.token,
+        lapNumber: value.lapNumber,
+        lapTimeSeconds: value.lapTimeSeconds,
+        suggestedTrack: optionalString(value.suggestedTrack),
+        picker: parsePlanPicker(value.picker),
+      },
+    }
+  }
   return { outcome: 'failed', error: isRecord(value) && typeof value.error === 'string' && value.error.length > 0 ? value.error : unexpected }
 }
 
@@ -1260,6 +1291,8 @@ export const bridge: SprintBridge = raw
         raw.openDroppedLapFile ? parseLapFileOpenResult(await raw.openDroppedLapFile(file).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       importLapFile: async (token) =>
         raw.importLapFile ? parseLapImportResult(await raw.importLapFile(token).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
+      importTelemetryCsv: async (token, details) =>
+        raw.importTelemetryCsv ? parseLapImportResult(await raw.importTelemetryCsv(token, details).catch(() => null)) : { outcome: 'failed', error: noLapFiles },
       discardLapFile: async (token) => { await raw.discardLapFile?.(token).catch(() => null) },
       exportDash: async (dashId) => (raw.exportDash ? parseLapExportResult(await raw.exportDash(dashId).catch(() => null)) : { outcome: 'failed', error: noDashFiles }),
       importDash: async () => (raw.importDash ? parseDashImportResult(await raw.importDash().catch(() => null)) : { outcome: 'failed', error: noDashFiles }),
@@ -1327,6 +1360,7 @@ export const bridge: SprintBridge = raw
       openLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       openDroppedLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
       importLapFile: async () => ({ outcome: 'failed', error: noLapFiles }),
+      importTelemetryCsv: async () => ({ outcome: 'failed', error: noLapFiles }),
       discardLapFile: async () => undefined,
       exportDash: async () => ({ outcome: 'failed', error: noDashFiles }),
       importDash: async () => ({ outcome: 'failed', error: noDashFiles }),

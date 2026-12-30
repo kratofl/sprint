@@ -297,8 +297,9 @@ ipcMain.on('sprint:updates-subscribe', (event: IpcMainEvent) => updates.subscrib
 ipcMain.handle('sprint:updates-check', () => updates.check())
 ipcMain.handle('sprint:updates-install', () => updates.install())
 
-/** The lap file filter for both dialogs. The extension matches `SharedLapFile.Extension`. */
+/** The lap file filters. The extension matches `SharedLapFile.Extension`; a telemetry CSV can only be opened. */
 const LAP_FILE_FILTERS = [{ name: 'Sprint lap', extensions: ['sprintlap'] }]
+const LAP_OPEN_FILTERS = [{ name: 'Laps', extensions: ['sprintlap', 'csv'] }]
 const MAX_LAP_FILE_BYTES = 32 * 1024 * 1024
 
 /** Saves a lap as a .sprintlap wherever the driver picks; the host only produces the bytes. */
@@ -329,28 +330,31 @@ ipcMain.handle('sprint:lap-export', async (event: IpcMainInvokeEvent, sessionId:
  * Its bytes stay here, where the disk was read, so Add files exactly what the dialog showed.
  * One at a time: opening another forgets it.
  */
-let openedLapFile: { token: string; bytes: Uint8Array<ArrayBuffer> } | undefined
+let openedLapFile: { kind: 'lap' | 'csv'; token: string; bytes: Uint8Array<ArrayBuffer> } | undefined
 
-/** Has the host read a .sprintlap, without filing it yet. */
+const isTelemetryCsv = (filePath: string): boolean => path.extname(filePath).toLowerCase() === '.csv'
+
+/** Has the host read a .sprintlap or a telemetry CSV, without filing it yet. */
 async function openLapFile(filePath: string): Promise<unknown> {
   openedLapFile = undefined
   try {
-    if ((await stat(filePath)).size > MAX_LAP_FILE_BYTES) return { outcome: 'failed', error: 'That file is far too large to be a Sprint lap file.' }
+    if ((await stat(filePath)).size > MAX_LAP_FILE_BYTES) return { outcome: 'failed', error: 'That file is far too large to be one lap.' }
     const bytes = Uint8Array.from(await readFile(filePath))
-    const preview = await nativeHost.previewLap(bytes)
-    if (!isRecord(preview) || preview.outcome !== 'Ready') return preview
+    const csv = isTelemetryCsv(filePath)
+    const preview = await (csv ? nativeHost.previewTelemetryCsv(bytes) : nativeHost.previewLap(bytes))
+    if (!isRecord(preview) || preview.outcome !== (csv ? 'NeedsDetails' : 'Ready')) return preview
     const token = randomUUID()
-    openedLapFile = { token, bytes }
+    openedLapFile = { kind: csv ? 'csv' : 'lap', token, bytes }
     return { ...preview, token }
   } catch (error) {
     return { outcome: 'failed', error: error instanceof Error ? error.message : 'The file could not be read.' }
   }
 }
 
-/** Opens a .sprintlap a friend sent, picked in an open dialog. */
+/** Opens a .sprintlap a friend sent, or a telemetry CSV, picked in an open dialog. */
 ipcMain.handle('sprint:lap-open', async (event: IpcMainInvokeEvent) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
-  const options = { properties: ['openFile' as const], filters: LAP_FILE_FILTERS }
+  const options = { properties: ['openFile' as const], filters: LAP_OPEN_FILTERS }
   const choice = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
   const filePath = choice.filePaths[0]
   return choice.canceled || !filePath ? { outcome: 'cancelled' } : openLapFile(filePath)
@@ -358,17 +362,36 @@ ipcMain.handle('sprint:lap-open', async (event: IpcMainInvokeEvent) => {
 
 /** The same for one dropped on the window (its path, from the preload). */
 ipcMain.handle('sprint:lap-open-dropped', (_event: IpcMainInvokeEvent, filePath: unknown) => {
-  if (typeof filePath !== 'string' || path.extname(filePath).toLowerCase() !== '.sprintlap') throw new Error('A lap file is required.')
+  if (typeof filePath !== 'string' || (path.extname(filePath).toLowerCase() !== '.sprintlap' && !isTelemetryCsv(filePath))) throw new Error('A lap file is required.')
   return openLapFile(filePath)
 })
 
 /** The driver confirmed: files the opened lap into the corpus. */
 ipcMain.handle('sprint:lap-import', async (_event: IpcMainInvokeEvent, token: unknown) => {
   const opened = openedLapFile
-  if (!opened || opened.token !== token) return { outcome: 'failed', error: 'That lap file is no longer open. Open it again.' }
+  if (opened?.kind !== 'lap' || opened.token !== token) return { outcome: 'failed', error: 'That lap file is no longer open. Open it again.' }
   openedLapFile = undefined
   try {
     return await nativeHost.importLap(opened.bytes)
+  } catch (error) {
+    return { outcome: 'failed', error: error instanceof Error ? error.message : 'The lap could not be added.' }
+  }
+})
+
+/**
+ * The driver said what the opened telemetry CSV is: files it. A refusal (a track of another length)
+ * keeps it open, so the dialog can ask again.
+ */
+ipcMain.handle('sprint:lap-import-csv', async (_event: IpcMainInvokeEvent, token: unknown, details: unknown) => {
+  const opened = openedLapFile
+  if (opened?.kind !== 'csv' || opened.token !== token) return { outcome: 'failed', error: 'That CSV is no longer open. Open it again.' }
+  if (!isRecord(details) || typeof details.track !== 'string' || typeof details.car !== 'string' || typeof details.driver !== 'string') {
+    throw new Error('A track, a car and a driver are required.')
+  }
+  try {
+    const result = await nativeHost.importTelemetryCsv(opened.bytes, { track: details.track, car: details.car, driver: details.driver })
+    if (isRecord(result) && result.outcome !== 'Failed' && openedLapFile === opened) openedLapFile = undefined
+    return result
   } catch (error) {
     return { outcome: 'failed', error: error instanceof Error ? error.message : 'The lap could not be added.' }
   }

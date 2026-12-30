@@ -3,6 +3,7 @@ import { Check, History } from 'lucide-react'
 import type { PlanPicker as Picker, PlanPickerTrack } from '../bridge'
 import { classTone } from '../carMarks'
 import { Flag, MakerLogo } from './CarBadges'
+import './SessionPlannerView.css'
 import { carForClass, carsInClass, circuitTiles, classGroup, classGroups } from './SessionPlannerDomain'
 
 /** How many circuits show before "N more tracks": driven ones come first. */
@@ -20,7 +21,7 @@ const lapsLabel = (laps: number): string | null => (laps > 0 ? String(laps) : nu
 const mostDriven = (layouts: readonly PlanPickerTrack[]): PlanPickerTrack => layouts.reduce((best, layout) => (layout.laps > best.laps ? layout : best))
 
 /**
- * The New plan dialog's car and track picker, as tiles rather than long lists (the driver's call,
+ * The car and track picker of the New plan dialog and the telemetry CSV import, as tiles rather than long lists (the driver's call,
  * 2026-12-05): the last pairings as one click each, the classes as their own badges (the picked one
  * ringed in its colour; picking one moves the car into it), the class's cars as tiles with the maker's logo, and the circuits as tiles
  * with their flag, the driven ones first with the driver's laps; a circuit with several layouts asks

@@ -13,11 +13,11 @@ const hasExtension = (name: string, ...extensions: readonly string[]): boolean =
 /** Sorts a drop by its files' names; files Sprint does not know are left out beside ones it does. */
 export function sortDrop<F extends { name: string }>(files: readonly F[]): DroppedFiles<F> {
   const setups = files.filter((file) => hasExtension(file.name, '.svm', '.zip'))
-  const laps = files.filter((file) => hasExtension(file.name, '.sprintlap'))
+  const laps = files.filter((file) => hasExtension(file.name, '.sprintlap', '.csv'))
   const [lap] = laps
   if (lap && setups.length > 0) return { kind: 'refused', reason: 'Drop setups and laps separately.' }
   if (setups.length > 0) return { kind: 'setups', files: setups }
-  if (!lap) return { kind: 'refused', reason: 'Sprint takes setups (.svm, .zip) and lap files (.sprintlap).' }
+  if (!lap) return { kind: 'refused', reason: 'Sprint takes setups (.svm, .zip) and laps (.sprintlap, .csv).' }
   return laps.length === 1 ? { kind: 'lap', file: lap } : { kind: 'refused', reason: 'Drop one lap file at a time.' }
 }
 
