@@ -3,7 +3,8 @@
 The **Release** workflow (`.github/workflows/release.yml`) is the only way to release: Actions →
 Release → Run workflow on `main`, pick stable or pre-release. It picks the next version
 (`scripts/next-version.mjs`, see [Versions](#versions)) and pushes that tag. Then it builds Windows
-and Linux packages the same way `make build-app` does and attaches them to one GitHub Release: the
+and Linux packages the same way `make build-app` does and, once both are built, publishes them in one
+GitHub Release (see [Immutable releases](#immutable-releases)): the
 Windows installer `sprint-<version>-setup.exe` with its `.blockmap` and `latest.yml` (what installed
 apps update from; keep the names as built), and `sprint-<version>-linux-x64.tar.gz`. Pre-release
 versions are marked pre-release. The same run publishes the server images (see
@@ -40,6 +41,18 @@ update forward.
 The tag minus its `v` is stamped through `-p:InformationalVersion=…`; `BuildInfo.Version` reads it
 back.
 
+## Immutable releases
+
+The workflow is built for GitHub's release immutability (repo Settings → General → Releases): once
+published, a release's files cannot be changed and its tag cannot be moved, so nobody can swap the
+installer under a version drivers already trust. It covers only releases published while the setting
+is on, and does not stop someone with write access from publishing a new one.
+
+- Everything is uploaded to a draft and published last, by one job. Never add a file to a published
+  release or upload from the build jobs.
+- A published version number is used up for good, even after its release and tag are deleted.
+- `gh release verify <tag>` checks a release, `gh release verify-asset <tag> <file>` a download.
+
 ## Server images
 
 `.github/workflows/images.yml` builds `ghcr.io/<owner>/sprint-api` and `sprint-web` for
@@ -71,8 +84,14 @@ and the views render. Run the
 Then run Release.
 
 A failed build: re-run its failed jobs in that run; a new run refuses a commit that is already
-released. A bad release: delete the GitHub Release (`gh release delete <tag> --yes`) and the tag
-(`git push origin :refs/tags/<tag>`), then run Release again. Both are destructive, so ask first.
+released. Until the run is through, pre-release installs fail their update check: GitHub's feed lists
+the tag before its release exists.
+
+A bad release: merge the fix and run Release again; installed apps only update forward. To stop more
+installs until then, delete the GitHub Release (`gh release delete <tag> --yes`, destructive, so ask
+first) but keep its tag. Without the tag, `next-version.mjs` would pick the same number again, and
+GitHub refuses it. Deleting a pre-release also fails the update check of pre-release installs until
+the next release, for the same reason as above.
 
 ## What `make build-app` does
 
