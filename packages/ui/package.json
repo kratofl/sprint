@@ -30,7 +30,7 @@
     "@types/react": "^19.3.0",
     "react": "^19.3.1",
     "tsx": "^4.23.12",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "react": "^19.3.1"
